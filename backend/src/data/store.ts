@@ -80,6 +80,7 @@ export type ExpenseAllocation = {
   amount: number;
   assignedAt: string;
   assignedBy: string;
+  receipt?: string;
 };
 
 export type SiteVisit = {

@@ -1001,6 +1001,10 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       const progressAttachments = modal === "progress" ? await readFileDataUrls(progressFiles) : undefined;
       const attachment = modal === "expense" || modal === "expense-log" ? await readFileDataUrl(form.get("attachment")) : progressAttachments?.[0];
       const proofImage = modal === "payment" && form.get("method") === "Online" ? await readFileDataUrl(form.get("proofImage")) : undefined;
+      const allocationReceipt = modal === "expense-allocation" ? await readFileDataUrl(form.get("receipt")) : undefined;
+      if (modal === "expense-allocation" && !allocationReceipt) {
+        throw new Error("Choose an image for the fund allocation receipt.");
+      }
       if (modal === "payment" && form.get("method") === "Online" && !proofImage) {
         throw new Error("Choose an image showing the online payment confirmation.");
       }
@@ -1052,6 +1056,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         entryType: modal === "expense-log" ? "log" : "request",
         method: form.get("method"),
         proofImage,
+        receipt: allocationReceipt,
         requestId: form.get("requestId"),
         allocationId: form.get("allocationId"),
         attachment,

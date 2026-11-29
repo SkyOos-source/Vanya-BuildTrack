@@ -27,14 +27,14 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       image: "test.jpg"
     });
 
-    const allocationResult = createExpenseAllocation({ engineer: "Expense Test Engineer", amount: 1000 });
+    const allocationResult = await createExpenseAllocation({ engineer: "Expense Test Engineer", amount: 1000 });
     assert.equal(allocationResult.status, 201);
     const allocation = allocationResult.body.record as { id: string; remainingAmount: number };
     assert.equal(allocation.remainingAmount, 1000);
     for (const invalidAmount of [0, -1, 1.234]) {
-      assert.equal(createExpenseAllocation({ engineer: "Expense Test Engineer", amount: invalidAmount }).status, 400);
+      assert.equal((await createExpenseAllocation({ engineer: "Expense Test Engineer", amount: invalidAmount })).status, 400);
     }
-    assert.equal(createExpenseAllocation({ engineer: "Missing Engineer", amount: 100 }).status, 400);
+    assert.equal((await createExpenseAllocation({ engineer: "Missing Engineer", amount: 100 })).status, 400);
 
     const requestResult = await createExpense({
       project: "Expense Test Project",
@@ -119,7 +119,7 @@ test("allocated funds are reduced only by logged project expenses", async () => 
     assert.equal(listExpenseAllocations("Expense Test Engineer").find((item) => item.id === allocation.id)?.remainingAmount, -100);
     assert.equal(expenses.filter((expense) => expense.description === "Overspend").length, 1);
 
-    const additionalAllocationResult = createExpenseAllocation({ engineer: "Expense Test Engineer", amount: 50 });
+    const additionalAllocationResult = await createExpenseAllocation({ engineer: "Expense Test Engineer", amount: 50 });
     assert.equal(additionalAllocationResult.status, 201);
     const additionalAllocation = additionalAllocationResult.body.record as { id: string; remainingAmount: number };
     assert.equal(additionalAllocation.remainingAmount, 50);
@@ -127,7 +127,7 @@ test("allocated funds are reduced only by logged project expenses", async () => 
     assert.equal(allocationBalances.find((item) => item.id === allocation.id)?.remainingAmount, -100);
     assert.equal(allocationBalances.reduce((total, item) => total + item.remainingAmount, 0), -50);
 
-    const decimalAllocationResult = createExpenseAllocation({ engineer: "Expense Test Engineer", amount: 0.3 });
+    const decimalAllocationResult = await createExpenseAllocation({ engineer: "Expense Test Engineer", amount: 0.3 });
     assert.equal(decimalAllocationResult.status, 201);
     const decimalAllocation = decimalAllocationResult.body.record as { id: string };
     for (const [description, amount] of [["Ten paise", 0.1], ["Twenty paise", 0.2]] as const) {

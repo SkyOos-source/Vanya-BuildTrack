@@ -426,7 +426,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
           <div><strong>{role === "Owner"
             ? `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"}${allocation.project ? ` · ${allocation.project}` : ""}`
             : `Assigned ${allocation.assignedAt}${allocation.project ? ` · ${allocation.project}` : ""}`}</strong><span>{formatCurrency(allocation.spentAmount)} spent · {formatCurrency(allocation.remainingAmount)} remaining</span></div>
-          <strong>{formatCurrency(allocation.amount)}</strong>
+          <div><strong>{formatCurrency(allocation.amount)}</strong>{allocation.receipt && <a className="receipt-action" href={allocation.receipt} target="_blank" rel="noreferrer">View receipt ↗</a>}</div>
         </article>)}</div> : <div className="inline-empty">{role === "Owner" ? allocationAssigneeFilter === "All" ? "No funds have been assigned to team members yet." : "No funds have been assigned to this team member yet." : "No funds have been assigned to you yet."}</div>}
         <RecordPagination page={currentAllocationPage} totalItems={filteredExpenseAllocations.length} onPageChange={setAllocationPage} />
       </section>

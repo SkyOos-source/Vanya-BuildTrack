@@ -34,12 +34,16 @@ export const listExpenseAllocations = (engineer?: string) =>
   expenseAllocations.filter((allocation) => !engineer || allocation.engineer.toLowerCase() === engineer.toLowerCase())
     .map(allocationTotals);
 
-export function createExpenseAllocation(body: any) {
+export async function createExpenseAllocation(body: any) {
   const engineer = readText(body?.assignee) ?? readText(body?.engineer);
   const assigneeRole = body?.assigneeRole ?? "Site Engineer";
   const amount = readPositiveCurrencyAmount(body?.amount);
+  const receipt = readCompressedImage(body?.receipt);
   if ((assigneeRole !== "Site Engineer" && assigneeRole !== "Project Manager") || !engineer || amount === null) {
     return failure(400, "Select a team member and enter a positive allocation amount with no more than two decimal places.");
+  }
+  if (body?.receipt && !receipt) {
+    return failure(400, "Upload a valid image receipt.");
   }
   const assignee = people.find((person) =>
     person.role === assigneeRole && person.name.toLowerCase() === engineer.toLowerCase()
@@ -53,6 +57,14 @@ export function createExpenseAllocation(body: any) {
     (getProjectManagers(item).some((name) => name.toLowerCase() === engineer.toLowerCase()) ||
       !Array.isArray(item.projectManagers) && typeof assignee.project === "string" && assignee.project.toLowerCase() === project.toLowerCase())
   ))) return failure(400, "Select a site assigned to this project manager.");
+  let uploadedReceipt: string | undefined;
+  if (receipt) {
+    try {
+      uploadedReceipt = await uploadBase64Image(receipt, "expense-allocations");
+    } catch (error) {
+      return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Fund allocation receipt could not be uploaded.");
+    }
+  }
   const allocation = {
     id: nextId("expense-allocation"),
     engineer,
@@ -60,7 +72,8 @@ export function createExpenseAllocation(body: any) {
     ...(project ? { project } : {}),
     amount,
     assignedAt: today(),
-    assignedBy: readText(body?.assignedBy) ?? "Owner"
+    assignedBy: readText(body?.assignedBy) ?? "Owner",
+    ...(uploadedReceipt ? { receipt: uploadedReceipt } : {})
   };
   expenseAllocations.unshift(allocation);
   return result({ record: allocationTotals(allocation) }, 201);

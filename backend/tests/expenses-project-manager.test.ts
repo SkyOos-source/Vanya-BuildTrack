@@ -69,7 +69,7 @@ test("project managers can log allocated expenses only for the assigned site", a
       project: "Manager site"
     });
 
-    const allocationResult = createExpenseAllocation({
+    const allocationResult = await createExpenseAllocation({
       assignee: manager.name,
       assigneeRole: "Project Manager",
       project: "Manager site",
@@ -125,7 +125,7 @@ test("project managers can log allocated expenses only for the assigned site", a
       project: "Other site"
     }, manager), undefined);
 
-    const invalidAssignment = createExpenseAllocation({
+    const invalidAssignment = await createExpenseAllocation({
       assignee: manager.name,
       assigneeRole: "Project Manager",
       project: "Other site",

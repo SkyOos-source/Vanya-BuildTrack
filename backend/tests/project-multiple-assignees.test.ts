@@ -21,7 +21,7 @@ function request(method: string, path: string, body: Record<string, unknown> = {
   return { method, path, body } as unknown as Request;
 }
 
-test("owners can assign multiple engineers and project managers to a site", () => {
+test("owners can assign multiple engineers and project managers to a site", async () => {
   const original = snapshotStore();
   try {
     projects.splice(0, projects.length);
@@ -59,7 +59,7 @@ test("owners can assign multiple engineers and project managers to a site", () =
       assert.equal(authorizeApiRequest(request("GET", "/api/projects"), assignee).allowed, true);
       assert.deepEqual(scopeApiResponse("/api/projects", projects, assignee), [site]);
     }
-    const managerFunds = createExpenseAllocation({
+    const managerFunds = await createExpenseAllocation({
       assignee: managers[1].name,
       assigneeRole: "Project Manager",
       project: site.name,

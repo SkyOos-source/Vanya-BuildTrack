@@ -2133,6 +2133,9 @@
 								"schema": {
 									"items": {
 										"properties": {
+											"receipt": {
+												"type": "string"
+											},
 											"assignedBy": {
 												"type": "string"
 											},
@@ -2375,6 +2378,9 @@
 										"expenseAllocations": {
 											"items": {
 												"properties": {
+													"receipt": {
+														"type": "string"
+													},
 													"assignedBy": {
 														"type": "string"
 													},

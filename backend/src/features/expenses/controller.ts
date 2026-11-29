@@ -11,7 +11,7 @@ export class ExpensesController extends ApiController {
   public listAllocations() { return listExpenseAllocations(); }
 
   @Post("allocations")
-  public createAllocation(@Body() body: any): any { return this.respond(createExpenseAllocation(body)); }
+  public async createAllocation(@Body() body: any): Promise<any> { return this.respond(await createExpenseAllocation(body)); }
 
   @Post()
   public async create(@Body() body: any): Promise<any> { return this.respond(await createExpense(body)); }
