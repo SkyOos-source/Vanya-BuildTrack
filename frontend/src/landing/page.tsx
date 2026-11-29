@@ -76,7 +76,7 @@ export function LandingPage() {
         <a href="#teams">For your team</a>
       </nav>
       <div className="landing-nav-actions">
-        <Link className="landing-signin" to="/signin">Sign in</Link>
+        <Link className="landing-signin" to="/signin">Sign in <span aria-hidden="true">↗</span></Link>
       </div>
     </header>
 
