@@ -926,7 +926,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .landing-brand { padding: 0; border: 0; }
 .landing-links { display: flex; align-items: center; gap: 30px; margin-left: auto; margin-right: 42px; }
 .landing-links a, .landing-signin { color: #5f5953; font-size: 11px; font-weight: 600; text-decoration: none; }
+.landing-signin { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; padding: 0 12px; border: 1px solid var(--palette-accent-border); border-radius: 5px; background: var(--palette-accent-surface); }
 .landing-links a:hover, .landing-signin:hover { color: var(--orange-dark); }
+.landing-signin:hover { border-color: var(--orange); background: var(--orange-soft); }
 .landing-hero { display: grid; min-height: 620px; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); gap: 36px; align-items: center; padding: 64px 0 78px; }
 .landing-hero-copy { position: relative; z-index: 1; max-width: 520px; }
 .landing-kicker { display: inline-flex; align-items: center; gap: 8px; color: #81776f; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
