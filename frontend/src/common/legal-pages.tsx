@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BuildingIcon } from "./components";
 
-function LegalLayout({ title, eyebrow, children }: { title: string; eyebrow: string; children: ReactNode }) {
+function LegalLayout({ title, eyebrow, updated = "27 October 2026", children }: { title: string; eyebrow: string; updated?: string; children: ReactNode }) {
   return <main className="legal-page">
     <header className="landing-nav">
       <Link className="brand landing-brand" to="/"><span className="brand-mark"><BuildingIcon /></span><span className="brand-copy"><strong>Vanya BuildTrack</strong><small>Construction Manager</small></span></Link>
@@ -11,7 +11,7 @@ function LegalLayout({ title, eyebrow, children }: { title: string; eyebrow: str
     <article className="legal-content">
       <span className="panel-kicker">{eyebrow}</span>
       <h1>{title}</h1>
-      <p className="legal-updated">Last updated: 27 October 2026</p>
+      <p className="legal-updated">Last updated: {updated}</p>
       {children}
     </article>
     <footer className="landing-footer"><span>© 2026 Vanya BuildTrack</span><Link to="/data-usage">Data Usage</Link></footer>
@@ -19,18 +19,28 @@ function LegalLayout({ title, eyebrow, children }: { title: string; eyebrow: str
 }
 
 export function PrivacyPolicyPage() {
-  return <LegalLayout title="Privacy Policy" eyebrow="YOUR PRIVACY">
-    <p>BuildTrack helps construction teams manage projects, site activity, and communication. This page describes the information handled by the application and how it is used.</p>
-    <h2>Information in the workspace</h2>
-    <p>Workspace records may include project and site details, quotations, material and expense records, team member names and email addresses, client feedback, and site visit schedules.</p>
-    <p>When an engineer records attendance, the app may collect a check-in or check-out photo and the device’s location coordinates, if the user grants location access. These details are attached to the attendance record.</p>
+  return <LegalLayout title="Privacy Policy" eyebrow="YOUR PRIVACY" updated="29 November 2026">
+    <p>This policy explains how Vanya BuildTrack handles information when you use its construction project management workspace. The organization that provides your account operates the workspace and decides how its project records are managed. Ask that organization’s administrator if you have questions about a specific workspace.</p>
+    <h2>Information handled by BuildTrack</h2>
+    <ul>
+      <li><strong>Account and workspace records:</strong> names, email addresses, roles, project and site details, assignments, schedules, quotations, payments, expenses, materials, progress updates, attendance, site visits, and feedback entered by workspace users.</li>
+      <li><strong>Photos and attachments:</strong> images and documents users choose to attach to progress updates, attendance, site visits, expenses, payments, or quotations.</li>
+      <li><strong>Location:</strong> if you allow location access and submit an attendance or site-visit check-in or check-out, the app can include your device’s location coordinates with that record. Location is requested for that action; it is not used for continuous background tracking.</li>
+      <li><strong>Browser and device storage:</strong> BuildTrack stores sign-in session and token data, your selected display palette, and your cookie/storage preference in your browser’s local storage. The app also uses a service worker for installable app and notification features.</li>
+      <li><strong>Push notifications:</strong> if you enable browser notifications, the browser provides a push subscription so the app can deliver workspace alerts to that device. You can turn notifications off in the app or revoke permission in your browser.</li>
+    </ul>
     <h2>How information is used</h2>
-    <p>Information is used to display the workspace features: project progress, assignments, financial records, attendance, and updates to the relevant workspace roles. The app does not use this information for advertising.</p>
-    <h2>Storage and access</h2>
-    <p>Workspace data is stored in the backend's configured database, while the sign-in session remains in browser storage. Access to the application, browser, or database may expose workspace records; deploy with appropriate security and access controls.</p>
-    <h2>Retention and questions</h2>
-    <p>Workspace data remains in the configured database until it is changed or removed by the workspace operator. For requests about records, contact the administrator who provided access.</p>
-    <p>This sample policy is informational and should be reviewed and adapted by the organization before production use.</p>
+    <p>BuildTrack uses workspace information to authenticate users, show role- and project-related records, support construction workflows, and send requested project notifications. Information is not used by BuildTrack for advertising or targeted advertising. The current app does not use analytics or advertising cookies.</p>
+    <h2>Who can access information</h2>
+    <p>Workspace information is available to authorized users according to their account role and project access. The organization operating the workspace and people it authorizes may access records to manage its projects. The app’s hosting, database, and file-storage services configured for a deployment may process information to operate the service.</p>
+    <p>Do not add personal information or attachments unless you are authorized to share them with the workspace. BuildTrack does not sell workspace information.</p>
+    <h2>Storage and security</h2>
+    <p>Workspace records are stored by the backend and in any configured file or object storage. Sign-in tokens and preferences are stored in the browser’s local storage on the device you use. Keep your device and account secure, sign out on shared devices, and do not share sign-in details. No internet service can guarantee absolute security.</p>
+    <h2>Retention and your choices</h2>
+    <p>The organization operating the workspace controls how long its project records are kept and can manage them through the app or its configured data store. Backups or deployment-specific retention procedures may keep copies for a period. Contact your workspace administrator to request access to, correction of, or deletion of workspace information.</p>
+    <p>You can manage location access and notifications in your device or browser settings. Clearing browser storage removes locally saved session data and preferences from that browser, but does not delete records already stored in the workspace.</p>
+    <h2>Policy updates</h2>
+    <p>This policy may be updated when the app’s data practices change. The latest revision date appears above. The organization operating a deployment should review this policy and add any deployment-specific details, including its contact information, service providers, retention periods, and applicable privacy requirements.</p>
   </LegalLayout>;
 }
 

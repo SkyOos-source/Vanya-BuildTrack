@@ -12,9 +12,10 @@ The layout guidance below is based on the screenshots supplied during project se
 
 ### Public landing page
 
-- Simple top navigation with the product identity and a sign-in action.
-- Centered hero, prominent headline, short supporting message, and one primary call to action.
-- Feature highlights begin below the first-screen hero.
+- Simple top navigation with product identity, concise section links, and sign-in/get-started actions.
+- Split hero pairs a prominent headline and clear call to action with an illustrative project dashboard.
+- Continue with focused feature cards, role-specific benefits, and a high-contrast closing call to action.
+- Use a warm neutral canvas and the existing palette tokens; green dashboard accents are illustrative and do not replace the user's selected brand palette.
 
 ### Sign-in page
 
