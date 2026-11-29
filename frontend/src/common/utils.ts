@@ -3,6 +3,12 @@ import type { Expense } from "./types";
 export const formatCurrency = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
 export const initials = (name: string) => name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 export const isLoggedExpense = (expense: Expense) => expense.entryType === "log" || (!expense.entryType && expense.status === "Logged");
+export function formatElapsedTime(start: string, end: string): string | undefined {
+  const elapsedMilliseconds = Date.parse(end) - Date.parse(start);
+  if (!Number.isFinite(elapsedMilliseconds) || elapsedMilliseconds < 0) return undefined;
+  const elapsedMinutes = Math.floor(elapsedMilliseconds / 60_000);
+  return `${Math.floor(elapsedMinutes / 60)}h ${String(elapsedMinutes % 60).padStart(2, "0")}m`;
+}
 export function withRetryGuidance(message: string): string {
   const detail = message.trim();
   if (!detail) return "The request failed. Please try again; if the problem persists, try again in a few minutes.";

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Project, Role, SiteVisit, SiteVisitProof } from "./types";
 import { DateInput, StatusBadge } from "./components";
-import { captureCameraPhoto, compressImageFile, reverseGeocode, siteVisitDateParts, withRetryGuidance } from "./utils";
+import { captureCameraPhoto, compressImageFile, formatElapsedTime, reverseGeocode, siteVisitDateParts, withRetryGuidance } from "./utils";
 
 export type SiteVisitAction = "check-in" | "check-out";
 
@@ -206,6 +206,9 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
       {visibleVisits.length
         ? <div className="visit-cards">{visibleVisits.map((visit) => {
           const date = siteVisitDateParts(visit.date);
+          const visitDuration = visit.checkIn && visit.checkOut
+            ? formatElapsedTime(visit.checkIn.capturedAt, visit.checkOut.capturedAt)
+            : undefined;
           return <article className="visit-card" key={visit.id}>
           <div className="visit-card-status"><StatusBadge status={visit.status} /></div>
           <div className="visit-card-date"><span>{date.month}</span><strong>{date.day}</strong><small>{date.label}</small></div>
@@ -213,6 +216,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
             <h3>{visit.project}</h3>
             <p>⌖ {visit.site} · {role === "Owner" ? `Assigned engineer: ${visit.engineer}` : "Assigned to you"}</p>
             {visit.purpose && <div className="visit-purpose">{visit.purpose}</div>}
+            {visitDuration && <p className="visit-duration">Visit duration: <strong>{visitDuration}</strong></p>}
             {(visit.checkIn || visit.checkOut) && <div className="visit-proofs"><VisitProof proof={visit.checkIn} label="Check-in photo" fallbackLocation={visit.site} onPreview={(proof, label, fallbackLocation) => setPhotoPreview({ proof, label, fallbackLocation })} /><VisitProof proof={visit.checkOut} label="Check-out photo" fallbackLocation={visit.site} onPreview={(proof, label, fallbackLocation) => setPhotoPreview({ proof, label, fallbackLocation })} /></div>}
           </div>
           {(role === "Employee" || role === "ProjectManager") && (visit.status === "Scheduled" || visit.status === "Checked in") && <div className="visit-card-end">

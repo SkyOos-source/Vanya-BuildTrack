@@ -1,4 +1,4 @@
-import { activities, expenses, materialUsageLogs, materials, payments, projects } from "../../data/store";
+import { activities, expenses, materialUsageLogs, materials, payments, people, projects } from "../../data/store";
 import { listAttendance } from "../attendance/service";
 import { listMaterialAllocations } from "../materials/service";
 
@@ -42,8 +42,38 @@ export function reportForMonth(type: string, month: string) {
   }
 
   if (type === "attendance") {
-    const records = listAttendance().filter((record) => isInMonth(record.date, month));
-    return { records, summary: { attendanceCount: records.length } };
+    const records = listAttendance()
+      .filter((record) => isInMonth(record.date, month))
+      .map((record) => {
+        const checkInAt = record.checkIn?.capturedAt;
+        const checkOutAt = record.checkOut?.capturedAt ?? record.checkoutRegularization?.capturedAt;
+        const checkInTime = checkInAt ? Date.parse(checkInAt) : Number.NaN;
+        const checkOutTime = checkOutAt ? Date.parse(checkOutAt) : Number.NaN;
+        const durationMinutes = Number.isFinite(checkInTime) && Number.isFinite(checkOutTime) && checkOutTime >= checkInTime
+          ? Math.floor((checkOutTime - checkInTime) / 60_000)
+          : undefined;
+        const member = people.find((person) => person.name === record.engineer);
+        return {
+          id: record.id,
+          date: record.date,
+          engineer: record.engineer,
+          role: member?.role ?? "Unknown",
+          status: record.status,
+          checkInAt,
+          checkOutAt,
+          durationMinutes
+        };
+      });
+    const durationMinutes = records.reduce((total, record) => total + (record.durationMinutes ?? 0), 0);
+    return {
+      records,
+      summary: {
+        attendanceCount: records.length,
+        presentCount: records.filter((record) => record.status === "Present").length,
+        absentCount: records.filter((record) => record.status === "Absent").length,
+        durationMinutes
+      }
+    };
   }
 
   if (type === "progress") {

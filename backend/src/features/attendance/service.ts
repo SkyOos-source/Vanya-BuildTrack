@@ -22,9 +22,9 @@ function noCheckInStatus(date: string, now: Date) {
   return date < today || date === today && now >= endOfToday ? "Absent" : "Scheduled";
 }
 
-function ensureExpectedAttendanceForEngineers(now = new Date()) {
+function ensureExpectedAttendanceForStaff(now = new Date()) {
   const today = dateKey(now);
-  for (const person of people.filter((item) => item.role === "Site Engineer")) {
+  for (const person of people.filter((item) => item.role === "Site Engineer" || item.role === "Project Manager")) {
     const datedRecords = attendance.filter((record) => record.engineer === person.name && record.date && record.date <= today);
     const firstDate = datedRecords.reduce((earliest, record) => record.date! < earliest ? record.date! : earliest, today);
     const date = new Date(`${firstDate}T00:00:00`);
@@ -64,7 +64,7 @@ function attendanceStatus(record: Attendance, now: Date) {
 
 export const listAttendance = () => {
   const now = new Date();
-  ensureExpectedAttendanceForEngineers(now);
+  ensureExpectedAttendanceForStaff(now);
   attendance.forEach((record) => { record.status = attendanceStatus(record, now); });
   return [...attendance].sort((left, right) => (right.date ?? "").localeCompare(left.date ?? ""));
 };

@@ -514,7 +514,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
     {page === "Attendance" && <AttendancePage data={data} role={role} currentUser={currentUser} onSubmit={onAttendanceSubmit} onRegularize={onAttendanceRegularize} onReviewRequest={onAttendanceRequestReview} onReviewLeaveRequest={onAttendanceLeaveReview} />}
     {page === "Site Visits" && <SiteVisitsPage visits={data.siteVisits} projects={projects} role={role} currentUser={currentUser} onAction={onVisitStatus} onCheckIn={onVisitCheckIn} />}
     {page === "Work Requests" && <WorkRequestsPage role={role} currentUser={currentUser} projects={data.projects} refreshKey={workRequestsRefresh} onToast={onToast} />}
-    {page === "Reports" && <ReportsPage />}
+    {page === "Reports" && <ReportsPage role={role} />}
     {(page === "Settings" || page === "Settings & Backup") && <>
       <section className="panel palette-settings">
         <div className="panel-heading compact"><div><span className="panel-kicker">PERSONAL APPEARANCE</span><h2>Color palette</h2></div><span className="palette-scope-label">Saved per user</span></div>

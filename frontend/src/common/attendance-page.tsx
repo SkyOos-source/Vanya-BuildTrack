@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Attendance, AttendanceLeave, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Role } from "./types";
 import { DateInput, StatusBadge } from "./components";
 import { apiFetch } from "./api";
-import { captureCameraPhoto, compressImageFile, reverseGeocode, withRetryGuidance } from "./utils";
+import { captureCameraPhoto, compressImageFile, formatElapsedTime, reverseGeocode, withRetryGuidance } from "./utils";
 
 type AttendancePageProps = {
   data: DashboardData;
@@ -108,6 +108,10 @@ function AttendanceCards({ records, leaves, requests, now, owner, employee, onPr
           : !record.checkOut
           ? leaves.find((leave) => leave.date === record.date)?.title ?? (record.date && isSunday(record.date) ? "Weekly Off" : record.status)
           : record.status;
+      const checkOutAt = record.checkOut?.capturedAt ?? record.checkoutRegularization?.capturedAt;
+      const attendanceDuration = record.checkIn && checkOutAt
+        ? formatElapsedTime(record.checkIn.capturedAt, checkOutAt)
+        : undefined;
       return <article className="attendance-record-card" key={record.id}>
         <div className="visit-card-status"><StatusBadge status={displayedStatus} /></div>
         <div className="attendance-record-content">
@@ -126,6 +130,7 @@ function AttendanceCards({ records, leaves, requests, now, owner, employee, onPr
                   : <AttendanceProofCell label={`${record.engineer} check-out`} onPreview={onPreview} />}
             </section>
           </div>
+          {attendanceDuration && <p className="attendance-duration">Hours worked: <strong>{attendanceDuration}</strong></p>}
           {(employee && (request || canRequestRegularization) || owner && canRegularize) && <div className="attendance-record-actions">
             {employee && (request?.status === "Declined"
               ? <><StatusBadge status={request.status} />{canRequestRegularization && <button className="button button-outline attendance-regularize-button" type="button" onClick={() => onRequestRegularization(record)}>Request again</button>}</>
@@ -510,7 +515,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     (displayedLeaveRequestPage - 1) * REQUESTS_PER_PAGE,
     displayedLeaveRequestPage * REQUESTS_PER_PAGE
   );
-  const engineers = [...new Set(data.attendance.map((record) => record.engineer))].sort((left, right) => left.localeCompare(right));
+  const teamMembers = [...new Set(data.attendance.map((record) => record.engineer))].sort((left, right) => left.localeCompare(right));
   const history = data.attendance
     .filter((record) => role === "Owner" || role === "ProjectManager" || record.engineer === currentUser)
     .filter((record) => !historyDate || record.date === historyDate);
@@ -589,12 +594,12 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
 
     <section className="panel feature-panel attendance-calendar-panel">
       <div className="attendance-calendar-heading">
-        <div><span className="panel-kicker">{role === "Owner" ? "WORKSPACE CALENDAR" : "SCHEDULED DAYS OFF"}</span><h2>{role === "Owner" ? "Engineer attendance calendar" : "Leave calendar"}</h2><p>{role === "Owner" ? "View attendance by engineer or see a daily summary for the whole team." : "Scheduled leaves and Sundays are non-working days; missed attendance is not marked absent."}</p></div>
+        <div><span className="panel-kicker">{role === "Owner" ? "WORKSPACE CALENDAR" : "SCHEDULED DAYS OFF"}</span><h2>{role === "Owner" ? "Team attendance calendar" : "Leave calendar"}</h2><p>{role === "Owner" ? "View attendance and hours by team member or see a daily summary for the whole team." : "Scheduled leaves and Sundays are non-working days; missed attendance is not marked absent."}</p></div>
         <div className="attendance-calendar-controls">
-          {role === "Owner" && <label>Engineer
-            <select aria-label="Filter attendance calendar by engineer" className="select-button" value={calendarEngineer} onChange={(event) => setCalendarEngineer(event.target.value)}>
-              <option value="All">All engineers</option>
-              {engineers.map((engineer) => <option key={engineer} value={engineer}>{engineer}</option>)}
+          {role === "Owner" && <label>Team member
+            <select aria-label="Filter attendance calendar by team member" className="select-button" value={calendarEngineer} onChange={(event) => setCalendarEngineer(event.target.value)}>
+              <option value="All">All team members</option>
+              {teamMembers.map((teamMember) => <option key={teamMember} value={teamMember}>{teamMember}</option>)}
             </select>
           </label>}
           <div className="attendance-calendar-navigation"><button className="button button-outline" type="button" aria-label="Previous month" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}>←</button><strong>{calendarMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</strong><button className="button button-outline" type="button" aria-label="Next month" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))}>→</button></div>
@@ -611,6 +616,12 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
               const dayRecords = data.attendance.filter((record) =>
                 record.date === date && (role === "Owner" ? calendarEngineer === "All" || record.engineer === calendarEngineer : record.engineer === currentUser)
               );
+              const isAllEngineers = role === "Owner" && calendarEngineer === "All";
+              const selectedRecord = isAllEngineers ? undefined : dayRecords[0];
+              const checkOutAt = selectedRecord?.checkOut?.capturedAt ?? selectedRecord?.checkoutRegularization?.capturedAt;
+              const dayDuration = selectedRecord?.checkIn && checkOutAt
+                ? formatElapsedTime(selectedRecord.checkIn.capturedAt, checkOutAt)
+                : undefined;
               const dayStatuses = dayRecords.map((record) =>
                 record.checkIn ? attendanceStatus(record) : record.status
               );
@@ -619,7 +630,6 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
               const scheduledCount = dayStatuses.filter((status) => status === "Scheduled").length;
               const offCount = dayStatuses.filter((status) => status === "Off").length;
               const statusDetails = dayRecords.map((record, recordIndex) => `${record.engineer}: ${dayStatuses[recordIndex]}`).join(", ");
-              const isAllEngineers = role === "Owner" && calendarEngineer === "All";
               const isMixed = isAllEngineers && [presentCount, absentCount, scheduledCount, offCount].filter(Boolean).length > 1;
               const dayStatus = isAllEngineers
                 ? statusDetails
@@ -637,7 +647,10 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
                     <span className="count-off">Off <b>{offCount}</b></span>
                   </div>
                   : dayStatus
-                  ? <small title={dayStatus}>{dayStatus === "Scheduled" && dayRecords[0]?.checkIn ? "Awaiting check-out" : dayStatus}</small>
+                  ? <>
+                    <small title={dayStatus}>{dayStatus === "Scheduled" && dayRecords[0]?.checkIn ? "Awaiting check-out" : dayStatus}</small>
+                    {dayDuration && <small className="attendance-calendar-duration">Hours: {dayDuration}</small>}
+                  </>
                   : leave ? <small title={leave.title}>{leave.title}</small> : isSunday(date) ? <small>Sunday</small> : null}
               </div>;
             })}

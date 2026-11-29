@@ -588,6 +588,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .visit-card-date small { color: #928a83; font-size: 8px; }
 .visit-card-content h3 { margin: 6px 0 4px; padding-right: 88px; font: 700 12px "Manrope", sans-serif; }
 .visit-card-content p { margin: 0; color: #827b74; font-size: 9px; }
+.visit-card-content .visit-duration { margin-top: 8px; color: #625a53; }
+.visit-duration strong, .attendance-duration strong { color: #39332e; }
 .visit-purpose { margin-top: 9px; color: #a09992; font-size: 8px; }
 .visit-proofs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .visit-proof { display: grid; min-width: 0; align-content: start; gap: 6px; color: #625a53; font-size: 9px; text-decoration: none; }
@@ -1276,6 +1278,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .attendance-check-card { display: grid; min-width: 0; align-content: start; gap: 7px; padding: 9px; border: 1px solid #f0eeeb; border-radius: 5px; background: #fcfbfa; }
 .attendance-check-card h4 { margin: 0; color: #625a53; font: 700 9px "Manrope", sans-serif; }
 .attendance-check-card .attendance-proof-cell { min-width: 0; }
+.attendance-record-content .attendance-duration { margin: 8px 0 0; color: #625a53; font-size: 9px; }
 .attendance-record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .attendance-table { min-width: 850px; }
 .attendance-table td { vertical-align: middle; }
@@ -1398,6 +1401,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .attendance-calendar-empty, .attendance-calendar-day { min-height: 90px; border: 1px solid #eee8e1; border-radius: 5px; }
 .attendance-calendar-day { display: flex; min-width: 0; flex-direction: column; align-items: start; gap: 4px; padding: 6px; background: #fff; color: #514b45; font-size: 10px; }
 .attendance-calendar-day small { max-width: 100%; overflow: hidden; color: #77716b; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.attendance-calendar-day .attendance-calendar-duration { color: #347348; font-weight: 700; }
 .attendance-calendar-counts { display: grid; width: 100%; gap: 2px; }
 .attendance-calendar-counts span { display: flex; justify-content: space-between; gap: 3px; border-radius: 3px; padding: 1px 3px; font-size: 8px; line-height: 1.25; white-space: nowrap; }
 .attendance-calendar-counts .count-present { background: #e6f4e9; color: #347348; }

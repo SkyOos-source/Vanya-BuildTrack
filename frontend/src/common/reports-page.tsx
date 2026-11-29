@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "./api";
+import type { Role } from "./types";
 import { currentMonthKey, formatCurrency, formatMonthLabel, withRetryGuidance } from "./utils";
 
-type ReportType = "progress" | "expenses" | "materials";
+type ReportType = "progress" | "expenses" | "materials" | "attendance";
 type QuantitySummary = { material: string; quantity: number; unit: string };
 type ReportRecord = {
   id?: string;
@@ -33,6 +34,10 @@ type ReportRecord = {
   quantity?: number;
   unit?: string;
   engineer?: string;
+  role?: string;
+  checkInAt?: string;
+  checkOutAt?: string;
+  durationMinutes?: number;
   assignedAt?: string;
   lastUpdated?: string;
 };
@@ -50,6 +55,10 @@ type MonthlyReport = {
     cashOut?: number;
     cashPayments?: number;
     onlinePayments?: number;
+    attendanceCount?: number;
+    presentCount?: number;
+    absentCount?: number;
+    durationMinutes?: number;
     currentStock?: QuantitySummary[];
     used?: QuantitySummary[];
   };
@@ -58,11 +67,12 @@ type MonthlyReport = {
 const reportCards: Array<{ type: ReportType; icon: string; kicker: string; title: string; description: string }> = [
   { type: "progress", icon: "▥", kicker: "PROJECT PERFORMANCE", title: "Progress report", description: "Current progress for every site, with updates submitted during the selected month." },
   { type: "expenses", icon: "＄", kicker: "FINANCIAL HEALTH", title: "Expense report", description: "Logged or paid expenses as cash out, and recorded client payments as cash in." },
-  { type: "materials", icon: "◈", kicker: "SITE INVENTORY", title: "Materials report", description: "Current stock on hand and material used during the selected month." }
+  { type: "materials", icon: "◈", kicker: "SITE INVENTORY", title: "Materials report", description: "Current stock on hand and material used during the selected month." },
+  { type: "attendance", icon: "◷", kicker: "TEAM ATTENDANCE", title: "Attendance report", description: "Review engineer and project manager attendance, check-in/out times, and worked hours." }
 ];
 
 function isReportType(value: string | null): value is ReportType {
-  return value === "progress" || value === "expenses" || value === "materials";
+  return value === "progress" || value === "expenses" || value === "materials" || value === "attendance";
 }
 
 function isMonthValue(value: string | null): value is string {
@@ -80,6 +90,17 @@ function recordNumber(value: unknown) {
 
 function quantityLabel(item: QuantitySummary) {
   return `${item.quantity} ${item.unit}`.trim();
+}
+
+function durationLabel(value: number) {
+  const minutes = Math.max(0, Math.floor(value));
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+function reportTime(value: string | undefined) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 function ReportSummary({ report, records, materialFilter }: { report: MonthlyReport; records: ReportRecord[]; materialFilter: string }) {
@@ -109,6 +130,15 @@ function ReportSummary({ report, records, materialFilter }: { report: MonthlyRep
       <article><span>Net cash flow</span><strong>{formatCurrency(cashIn - cashOut)}</strong></article>
     </section>;
   }
+  if (report.type === "attendance") {
+    const durationMinutes = records.reduce((total, record) => total + recordNumber(record.durationMinutes), 0);
+    return <section className="monthly-report-kpis" aria-label="Attendance report totals">
+      <article><span>Attendance days</span><strong>{records.length}</strong></article>
+      <article><span>Present</span><strong>{records.filter((record) => record.status === "Present").length}</strong></article>
+      <article><span>Absent</span><strong>{records.filter((record) => record.status === "Absent").length}</strong></article>
+      <article><span>Total hours worked</span><strong>{durationLabel(durationMinutes)}</strong></article>
+    </section>;
+  }
   const currentStock = report.summary.currentStock?.filter((item) => materialFilter === "All" || item.material === materialFilter) ?? [];
   const used = new Map<string, QuantitySummary>();
   for (const record of records.filter((item) => item.recordType === "usage")) {
@@ -133,10 +163,11 @@ function ReportSummary({ report, records, materialFilter }: { report: MonthlyRep
   </section>;
 }
 
-export function ReportsPage() {
+export function ReportsPage({ role }: { role: Role }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [month, setMonth] = useState(() => isMonthValue(searchParams.get("month")) ? searchParams.get("month")! : currentMonthKey());
-  const reportType = isReportType(searchParams.get("report")) ? searchParams.get("report") : null;
+  const requestedReportType = isReportType(searchParams.get("report")) ? searchParams.get("report") : null;
+  const reportType = requestedReportType === "attendance" && role !== "Owner" ? null : requestedReportType;
   const [report, setReport] = useState<MonthlyReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -144,6 +175,8 @@ export function ReportsPage() {
   const [projectFilter, setProjectFilter] = useState("All");
   const [recordTypeFilter, setRecordTypeFilter] = useState("All");
   const [materialFilter, setMaterialFilter] = useState("All");
+  const [teamMemberFilter, setTeamMemberFilter] = useState("All");
+  const [attendanceRoleFilter, setAttendanceRoleFilter] = useState("All");
 
   const updateMonth = (nextMonth: string) => {
     if (!isMonthValue(nextMonth)) return;
@@ -197,12 +230,17 @@ export function ReportsPage() {
     .filter((record) => record.recordType === "inventory" || record.recordType === "usage")
     .map((record) => record.material || "")
     .filter(Boolean))), [report]);
+  const teamMemberOptions = useMemo(() => Array.from(new Set((report?.records ?? [])
+    .map((record) => record.engineer || "")
+    .filter(Boolean))).sort((left, right) => left.localeCompare(right)), [report]);
   const filteredRecords = (report?.records ?? []).filter((record) => {
     const projectName = record.project || record.name || "";
     if (projectFilter !== "All" && projectName !== projectFilter &&
       !(reportType === "materials" && record.recordType === "inventory")) return false;
     if (recordTypeFilter !== "All" && record.recordType !== recordTypeFilter) return false;
     if (materialFilter !== "All" && record.material !== materialFilter) return false;
+    if (teamMemberFilter !== "All" && record.engineer !== teamMemberFilter) return false;
+    if (attendanceRoleFilter !== "All" && record.role !== attendanceRoleFilter) return false;
     return true;
   });
   const activeCard = reportCards.find((card) => card.type === reportType);
@@ -211,13 +249,15 @@ export function ReportsPage() {
     return <>
       <p className="reports-month-note">Reports default to the current month. Choose a different month inside a report.</p>
       <section className="report-grid">
-        {reportCards.map((card) => <article className="report-card panel" key={card.type}>
+        {reportCards.filter((card) => card.type !== "attendance" || role === "Owner").map((card) => <article className="report-card panel" key={card.type}>
           <span className="report-icon">{card.icon}</span><span className="panel-kicker">{card.kicker}</span>
           <h2>{card.title}</h2><p>{card.description}</p>
           <button className="text-link" type="button" onClick={() => {
             setProjectFilter("All");
             setRecordTypeFilter("All");
             setMaterialFilter("All");
+            setTeamMemberFilter("All");
+            setAttendanceRoleFilter("All");
             openReport(card.type);
           }}>View report ↗</button>
         </article>)}
@@ -236,7 +276,7 @@ export function ReportsPage() {
     <p className="monthly-report-caption">Use Export PDF, then choose “Save as PDF” in the print dialog.</p>
     <div className="monthly-report-filters">
       <label>Report month<input type="month" value={month} onChange={(event) => updateMonth(event.target.value)} /></label>
-      {reportType !== "materials" && <label>Site / project<select value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
+      {reportType !== "materials" && reportType !== "attendance" && <label>Site / project<select value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
         <option value="All">All sites</option>{projectOptions.map((project) => <option value={project} key={project}>{project}</option>)}
       </select></label>}
       {reportType === "expenses" && <label>Transaction type<select value={recordTypeFilter} onChange={(event) => setRecordTypeFilter(event.target.value)}>
@@ -248,6 +288,14 @@ export function ReportsPage() {
         </select></label>
         <label>Site / project<select value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
           <option value="All">All sites</option>{projectOptions.map((project) => <option value={project} key={project}>{project}</option>)}
+        </select></label>
+      </>}
+      {reportType === "attendance" && <>
+        <label>Team member role<select value={attendanceRoleFilter} onChange={(event) => setAttendanceRoleFilter(event.target.value)}>
+          <option value="All">All roles</option><option value="Site Engineer">Site engineer</option><option value="Project Manager">Project manager</option>
+        </select></label>
+        <label>Engineer / project manager<select value={teamMemberFilter} onChange={(event) => setTeamMemberFilter(event.target.value)}>
+          <option value="All">All team members</option>{teamMemberOptions.map((name) => <option value={name} key={name}>{name}</option>)}
         </select></label>
       </>}
     </div>
@@ -284,6 +332,14 @@ export function ReportsPage() {
           <td>{record.recordType === "inventory" ? recordText(record.stock) : `${recordNumber(record.quantity)} ${recordText(record.unit)}`.trim()}</td>
           <td>{recordText(record.loggedAt) || recordText(record.assignedAt) || recordText(record.lastUpdated)}</td>
           <td>{recordText(record.engineer) || "—"}</td>
+        </tr>)}</tbody>
+      </table></div>}
+      {report.type === "attendance" && <div className="data-table-wrap"><table className="data-table monthly-report-table">
+        <thead><tr><th>Date</th><th>Team member</th><th>Role</th><th>Status</th><th>Check-in</th><th>Check-out</th><th>Hours worked</th></tr></thead>
+        <tbody>{filteredRecords.map((record) => <tr key={record.id}>
+          <td>{recordText(record.date)}</td><td>{recordText(record.engineer)}</td><td>{recordText(record.role)}</td>
+          <td>{recordText(record.status) || "—"}</td><td>{reportTime(record.checkInAt)}</td><td>{reportTime(record.checkOutAt)}</td>
+          <td>{typeof record.durationMinutes === "number" ? durationLabel(record.durationMinutes) : record.checkInAt ? "Awaiting check-out" : "—"}</td>
         </tr>)}</tbody>
       </table></div>}
       {filteredRecords.length === 0 && <div className="inline-empty">No records match the selected filters.</div>}

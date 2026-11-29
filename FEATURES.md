@@ -33,6 +33,10 @@ Owners manage their organization, projects, people, finances, and overall constr
   - Show payment progress as a percentage of the project quotation, capped at 100%.
 - **Attendance and progress**
   - Review worker and engineer attendance.
+  - Show the total hours between engineer or project-manager check-in and check-out, including regularized check-outs.
+  - Show attendance status and completed hours in each calendar day for the selected engineer or project manager.
+  - Let owners generate monthly attendance reports filtered by engineer or project manager, with attendance status, check-in/check-out times, and worked-hour totals.
+  - Show the time between site-visit check-in and check-out.
   - Monitor construction progress updates and photos submitted from sites.
 - **Client work requests**
   - Review client requests for additional project work and their attached photos.
@@ -57,6 +61,7 @@ Site engineers record field activity and keep owners and clients informed.
 - Log expenses against owner-assigned funds even when spending exceeds the remaining balance; show the balance as negative until the owner assigns more funds. Select a project and upload supporting receipts.
 - Request additional funds separately when the assigned balance is insufficient.
 - Record worker attendance and upload supporting photos.
+- Review attendance hours between check-in and check-out.
 - View instructions and updates from the owner.
 - View submission history for progress, materials, expenses, and attendance.
 - Receive notifications about assignments, instructions, and updates.
@@ -120,6 +125,7 @@ Clients follow the work on their assigned projects and respond to quotations.
 - Allow owners to schedule and assign site visits to engineers.
 - Show assigned visit details to the engineer.
 - Let engineers record visit notes and relevant photos.
+- Show the elapsed duration between each visit's check-in and check-out.
 - Make visit updates available to the owner and, where appropriate, the client.
 
 ## Access and visibility

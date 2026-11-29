@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  attendance,
   activities,
   expenses,
   materialAllocations,
   materialUsageLogs,
   materials,
   payments,
+  people,
   projects,
   restoreStoreSnapshot,
   snapshotStore
@@ -91,4 +93,65 @@ test("monthly reports filter transactions and summarize cash and material totals
 test("monthly reports reject malformed month values", () => {
   const response = getReport("expenses", "2026-13");
   assert.equal(response.status, 400);
+});
+
+test("monthly attendance reports include staff roles and calculate regularized and recorded hours", () => {
+  const original = snapshotStore();
+  try {
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const month = date.slice(0, 7);
+    const capturedAt = (hour: number) => new Date(
+      now.getFullYear(), now.getMonth(), now.getDate(), hour
+    ).toISOString();
+    people.push(
+      { id: "attendance-report-engineer", name: "Report Engineer", role: "Site Engineer", project: "", email: "report-engineer@example.test" },
+      { id: "attendance-report-manager", name: "Report Manager", role: "Project Manager", project: "", email: "report-manager@example.test" }
+    );
+    attendance.push(
+      {
+        id: "attendance-report-regularized",
+        engineer: "Report Engineer",
+        present: "—",
+        shift: "Full day",
+        status: "Present",
+        evidence: "Check-out regularized",
+        date,
+        checkIn: { image: "", capturedAt: capturedAt(8), latitude: 0, longitude: 0, accuracy: 0 },
+        checkoutRegularization: {
+          capturedAt: capturedAt(16),
+          reason: "Missed check-out",
+          regularizedBy: "Owner",
+          regularizedAt: capturedAt(17)
+        }
+      },
+      {
+        id: "attendance-report-manager-record",
+        engineer: "Report Manager",
+        present: "—",
+        shift: "Full day",
+        status: "Present",
+        evidence: "Check-in and check-out photos",
+        date,
+        checkIn: { image: "", capturedAt: capturedAt(9), latitude: 0, longitude: 0, accuracy: 0 },
+        checkOut: { image: "", capturedAt: capturedAt(17), latitude: 0, longitude: 0, accuracy: 0 }
+      }
+    );
+
+    const report = getReport("attendance", month).body;
+    const regularizedRecord = report.records.find((record: { id: string }) => record.id === "attendance-report-regularized");
+    const managerRecord = report.records.find((record: { id: string }) => record.id === "attendance-report-manager-record");
+    assert.equal(regularizedRecord.role, "Site Engineer");
+    assert.equal(regularizedRecord.durationMinutes, 480);
+    assert.equal(regularizedRecord.checkOutAt, capturedAt(16));
+    assert.equal(managerRecord.role, "Project Manager");
+    assert.equal(managerRecord.durationMinutes, 480);
+    assert.equal("checkIn" in regularizedRecord, false);
+    assert.equal(report.summary.durationMinutes, report.records.reduce(
+      (total: number, record: { durationMinutes?: number }) => total + (record.durationMinutes ?? 0),
+      0
+    ));
+  } finally {
+    restoreStoreSnapshot(original);
+  }
 });
