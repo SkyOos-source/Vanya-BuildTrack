@@ -45,11 +45,19 @@ test("owners can assign multiple engineers and project managers to a site", asyn
     const created = createProject({
       name: "Shared site",
       site: "North location",
-      engineers: engineers.map((person) => person.name),
-      projectManagers: managers.map((person) => person.name)
+      engineers: [engineers[0].name],
+      projectManagers: [managers[0].name]
     });
     assert.equal(created.status, 201);
     const site = created.body.record as Project;
+    assert.deepEqual(site.engineers, [engineers[0].name]);
+    assert.deepEqual(site.projectManagers, [managers[0].name]);
+
+    const assigned = updateProject(site.id, {
+      engineers: engineers.map((person) => person.name),
+      projectManagers: managers.map((person) => person.name)
+    });
+    assert.equal(assigned.status, 200);
     assert.deepEqual(site.engineers, engineers.map((person) => person.name));
     assert.deepEqual(site.projectManagers, managers.map((person) => person.name));
     assert.equal(site.engineer, engineers[0].name);

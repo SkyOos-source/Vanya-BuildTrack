@@ -125,7 +125,7 @@ export function ProjectDetails({ project, data, role, currentUser, ownerContacts
       <div><span className="panel-kicker">PROJECT DETAILS</span><h2 className="list-title">{project.name}</h2></div>
       <div className="toolbar-actions">
         {project.progress >= 100 && <button className="button button-primary" type="button" onClick={() => { setCompletionReportGeneratedAt(new Date()); setShowCompletionReport(true); }}>View completion report</button>}
-        {(role === "Owner" || role === "ProjectManager") && onEdit && <button className="button button-outline" onClick={() => onEdit(project)}>Edit details</button>}
+        {(role === "Owner" || role === "ProjectManager") && onEdit && <button className="button button-outline" onClick={() => onEdit(project)}>{role === "Owner" ? "Edit site & assignments" : "Edit details"}</button>}
         <button className="button button-outline" onClick={onBack}>← Back to projects</button>
       </div>
     </div>
@@ -147,6 +147,10 @@ export function ProjectDetails({ project, data, role, currentUser, ownerContacts
         <span>Assigned engineers</span>
         <strong>{projectEngineers.join(", ") || "No engineer assigned"}</strong>
         {assignedEngineer?.phone && <a href={`tel:${assignedEngineer.phone}`}>{assignedEngineer.phone}</a>}
+      </div>}
+      {(role === "Owner" || role === "ProjectManager") && <div>
+        <span>Assigned project managers</span>
+        <strong>{getProjectManagers(project).join(", ") || "No project manager assigned"}</strong>
       </div>}
       {role === "Client" && <div>
         <span>Engineer contacts</span>
