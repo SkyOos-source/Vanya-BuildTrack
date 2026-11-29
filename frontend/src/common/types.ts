@@ -19,7 +19,7 @@ export type Project = {
   image: string;
 };
 export type Quote = { id: string; project: string; title: string; client: string; clientEmail?: string; amount: number; date: string; status: string; attachment?: string };
-export type Expense = { id: string; project: string; category: string; description: string; amount: number; date: string; submittedBy: string; status: string; attachment?: string; entryType?: "request" | "log"; allocationId?: string };
+export type Expense = { id: string; project: string; category: string; description: string; amount: number; date: string; submittedBy: string; status: string; attachment?: string; attachments?: string[]; entryType?: "request" | "log"; allocationId?: string };
 export type Payment = { id: string; project: string; amount: number; method: "Cash" | "Online"; recordedBy: string; recordedByRole: "Owner" | "Client"; date: string; note?: string; proofImage?: string };
 export type PaymentRequest = { id: string; project: string; amount: number; requestedBy: string; requestedByEmail: string; requestedAt: string; dueDate?: string; note?: string; status: "Pending" | "Paid" | "Cancelled"; paidPaymentId?: string };
 export type ExpenseAllocation = { id: string; engineer: string; assigneeRole?: "Site Engineer" | "Project Manager"; project?: string; amount: number; assignedAt: string; assignedBy: string; receipt?: string; spentAmount: number; remainingAmount: number };

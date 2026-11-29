@@ -83,18 +83,25 @@ export async function createExpense(body: any) {
   const description = readText(body?.description);
   const project = readText(body?.project);
   const amount = readPositiveCurrencyAmount(body?.amount);
-  const attachment = readCompressedImage(body?.attachment);
+  const attachmentValues = body?.attachments === undefined
+    ? body?.attachment ? [body.attachment] : []
+    : body.attachments;
   const isLog = body?.entryType === "log";
   if (!project || !projects.some((item) => item.name === project)) {
     return failure(400, "Select an existing project for this expense.");
   }
-  if (!description || amount === null || (body?.attachment && !attachment)) {
+  if (!description || amount === null || !Array.isArray(attachmentValues) || attachmentValues.length > 5) {
+    return failure(400, "Expense description, project, positive amount with no more than two decimal places, and up to 5 image attachments are required.");
+  }
+  const attachments = attachmentValues.map(readCompressedImage);
+  if (attachments.some((attachment) => !attachment)) {
     return failure(400, "Expense description, project, positive amount with no more than two decimal places, and a valid image attachment are required.");
   }
-  let uploadedAttachment = attachment ?? undefined;
-  if (attachment) {
+  const uploadedAttachments: string[] = [];
+  for (const attachment of attachments) {
+    if (!attachment) continue;
     try {
-      uploadedAttachment = await uploadBase64Image(attachment, "expenses");
+      uploadedAttachments.push(await uploadBase64Image(attachment, "expenses"));
     } catch (error) {
       return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Expense attachment could not be uploaded.");
     }
@@ -116,7 +123,8 @@ export async function createExpense(body: any) {
   }
   const expense = {
     id: nextId("expense"), project, category: "Other", description, amount, date: today(),
-    submittedBy: readText(body?.submittedBy) ?? "Arjun Mehta", attachment: uploadedAttachment,
+    submittedBy: readText(body?.submittedBy) ?? "Arjun Mehta",
+    ...(uploadedAttachments.length ? { attachment: uploadedAttachments[0], attachments: uploadedAttachments } : {}),
     status: isLog ? "Logged" : "Pending review",
     entryType: isLog ? "log" as const : "request" as const,
     ...(allocation ? { allocationId: allocation.id } : {})

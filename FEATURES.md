@@ -22,7 +22,7 @@ Owners manage their organization, projects, people, finances, and overall constr
   - Track construction materials received, used, and remaining by project or site.
   - Assign material quantities to project engineers, track usage against each balance, and approve or decline requests for additional materials.
   - Assign spending funds to site engineers and track each allocation's spent and remaining balance, including negative balances when spending exceeds assigned funds.
-  - Log project expenses with descriptions and receipt or photo attachments; only logged expenses count toward project expenditure and profit.
+  - Log project expenses with descriptions and up to five receipt or photo attachments; show attachment counts and thumbnails, with a large preview on click. Only logged expenses count toward project expenditure and profit.
   - Review engineers' requests for additional funds separately from logged spending.
   - View project-wise expense reports.
 - **Project payments**
@@ -58,7 +58,7 @@ Site engineers record field activity and keep owners and clients informed.
 - Upload construction progress photos.
 - Record the overall project completion percentage and mark start or completion photos. Reaching 100% prompts the site engineer for a completion summary, which is shown in the completion report.
 - Log use against owner-assigned material quantities and request additional materials when needed.
-- Log expenses against owner-assigned funds even when spending exceeds the remaining balance; show the balance as negative until the owner assigns more funds. Select a project and upload supporting receipts.
+- Log expenses against owner-assigned funds even when spending exceeds the remaining balance; show the balance as negative until the owner assigns more funds. Select a project and upload up to five supporting receipt images.
 - Request additional funds separately when the assigned balance is insufficient.
 - Record worker attendance and upload supporting photos.
 - Review attendance hours between check-in and check-out.

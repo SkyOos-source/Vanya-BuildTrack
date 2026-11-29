@@ -21,36 +21,49 @@ export function ProjectCards({ projects, onOpen }: { projects: Project[]; onOpen
   })}</div>;
 }
 
-export function ExpenseRows({ expenses, detailed = false, onAction, onApprove, onDecline }: { expenses: Expense[]; detailed?: boolean; onAction?: (expense: Expense) => void; onApprove?: (expense: Expense) => void; onDecline?: (expense: Expense) => void }) {
-  const [receipt, setReceipt] = useState<Expense | null>(null);
+export function ImageAttachments({ images, label }: { images: string[]; label: string }) {
+  const [imageIndex, setImageIndex] = useState(-1);
   useEffect(() => {
-    if (!receipt) return;
+    if (imageIndex < 0) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setReceipt(null);
+      if (event.key === "Escape") setImageIndex(-1);
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [receipt]);
+  }, [imageIndex]);
+  if (!images.length) return null;
+  const selectedImage = images[imageIndex];
+  return <>
+    <div className="expense-attachments"><small>{images.length} {images.length === 1 ? "attachment" : "attachments"}</small><div className="expense-attachment-thumbnails">{images.map((image, index) => <button key={`${label}-attachment-${index}`} type="button" aria-label={`Open ${label} image ${index + 1} of ${images.length}`} onClick={() => setImageIndex(index)}><img src={image} alt={`${label} image ${index + 1}`} /></button>)}</div></div>
+    {selectedImage && <div className="pdf-preview-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setImageIndex(-1); }}>
+      <section className="pdf-preview-dialog" role="dialog" aria-modal="true" aria-label={`${label} image preview`}>
+        <header className="pdf-preview-header">
+          <strong>{label}</strong>
+          <div>
+            <a className="button button-outline" href={selectedImage} download={`attachment-${imageIndex + 1}.jpg`}>Download</a>
+            <button className="icon-button" type="button" aria-label="Close image preview" onClick={() => setImageIndex(-1)}>×</button>
+          </div>
+        </header>
+        <div className="expense-receipt-image">
+          <img src={selectedImage} alt={`${label} image ${imageIndex + 1}`} />
+          {images.length > 1 && <div className="expense-receipt-navigation"><button type="button" aria-label="Previous image" onClick={() => setImageIndex((index) => (index - 1 + images.length) % images.length)}>‹</button><span>{imageIndex + 1} / {images.length}</span><button type="button" aria-label="Next image" onClick={() => setImageIndex((index) => (index + 1) % images.length)}>›</button></div>}
+        </div>
+      </section>
+    </div>}
+  </>;
+}
+
+export function ExpenseRows({ expenses, detailed = false, onApprove, onDecline }: { expenses: Expense[]; detailed?: boolean; onApprove?: (expense: Expense) => void; onDecline?: (expense: Expense) => void }) {
   if (!expenses.length) return <div className="inline-empty">No expenses to show yet.</div>;
+  const imagesForExpense = (expense: Expense) => expense.attachments?.length
+    ? expense.attachments
+    : expense.attachment ? [expense.attachment] : [];
   return <>
     <div className={`expense-list ${detailed ? "expense-list-detailed" : ""}`}>{expenses.map((expense) => {
       const needsReview = expense.entryType !== "log" && expense.status === "Pending review";
-      return <div className="expense-row" key={expense.id}><span className={`expense-icon ${expense.category === "Labour" ? "expense-labour" : ""}`}>{expense.category === "Materials" ? "◈" : expense.category === "Labour" ? "♙" : "▧"}</span><div className="expense-main"><strong>{expense.description}</strong><span>{expense.project} · {expense.submittedBy}</span></div><time>{expense.date.split(" ").slice(0, 2).join(" ")}</time><strong className="expense-amount">{formatCurrency(expense.amount)}</strong><StatusBadge status={expense.status} />{detailed && <><button className="text-link receipt-action" onClick={() => expense.attachment ? setReceipt(expense) : onAction?.(expense)}>{needsReview && onApprove ? "View" : "Receipt"} ↗</button>{needsReview && onApprove && onDecline && <div className="inline-actions expense-review-actions"><button onClick={() => onApprove(expense)}>Approve</button><button onClick={() => onDecline(expense)}>Decline</button></div>}</>}</div>;
+      const attachments = imagesForExpense(expense);
+      return <div className="expense-row" key={expense.id}><span className={`expense-icon ${expense.category === "Labour" ? "expense-labour" : ""}`}>{expense.category === "Materials" ? "◈" : expense.category === "Labour" ? "♙" : "▧"}</span><div className="expense-main"><strong>{expense.description}</strong><span>{expense.project} · {expense.submittedBy}</span><ImageAttachments images={attachments} label={`${expense.description} · ${expense.project}`} /></div><time>{expense.date.split(" ").slice(0, 2).join(" ")}</time><strong className="expense-amount">{formatCurrency(expense.amount)}</strong><StatusBadge status={expense.status} />{detailed && needsReview && onApprove && onDecline && <div className="inline-actions expense-review-actions"><button onClick={() => onApprove(expense)}>Approve</button><button onClick={() => onDecline(expense)}>Decline</button></div>}</div>;
     })}</div>
-    {receipt?.attachment && <div className="pdf-preview-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setReceipt(null); }}>
-      <section className="pdf-preview-dialog expense-receipt-dialog" role="dialog" aria-modal="true" aria-label={`${receipt.description} receipt`}>
-        <header className="pdf-preview-header">
-          <strong>{receipt.description} · {receipt.project}</strong>
-          <div>
-            <a className="button button-outline" href={receipt.attachment} download={`${receipt.id}-receipt${receipt.attachment.startsWith("data:application/pdf") ? ".pdf" : ".jpg"}`}>Download</a>
-            <button className="icon-button" type="button" aria-label="Close receipt preview" onClick={() => setReceipt(null)}>×</button>
-          </div>
-        </header>
-        {receipt.attachment.startsWith("data:application/pdf")
-          ? <iframe title={`${receipt.description} receipt PDF`} src={receipt.attachment} />
-          : <div className="expense-receipt-image"><img src={receipt.attachment} alt={`${receipt.description} receipt`} /></div>}
-      </section>
-    </div>}
   </>;
 }
 
@@ -331,7 +344,7 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
   const title = modal === "project" ? (initialProject ? "Edit project" : "Create a project") : modal === "quote" ? "New quotation" : modal === "progress" ? "Daily progress update" : modal === "payment" ? "Record a project payment" : modal === "payment-request" ? "Send payment request" : modal === "expense" ? "Request extra funds" : modal === "expense-log" ? "Log an expense" : modal === "expense-allocation" ? "Assign project expense funds" : modal === "visit" ? "Schedule a site visit" : modal === "material" ? "Record company materials" : modal === "material-category" ? "Add material category" : modal === "material-allocation" ? "Assign materials to a site" : modal === "material-log" ? "Log material use" : modal === "material-request" ? "Request materials" : personRole === "Client" ? "Invite client" : "Add team member";
   const label = modal === "project" ? "Project name" : modal === "quote" ? "Quotation title" : modal === "progress" ? "What did you complete today?" : modal === "expense" || modal === "expense-log" ? "Expense description" : modal === "visit" ? "Visit purpose" : modal === "material-category" ? "Category name" : modal === "material" || modal === "material-request" ? "Material" : "Full name";
   return <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!isSubmitting && event.target === event.currentTarget) onClose(); }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-heading"><div><span className="panel-kicker">BUILDTRACK WORKSPACE</span><h2 id="modal-title">{title}</h2></div><button className="icon-button modal-close" aria-label="Close dialog" disabled={isSubmitting} onClick={onClose}>×</button></div><form onSubmit={onSubmit}>
-    {(modal === "expense" || modal === "expense-log") && <label>Receipt photo<input name="attachment" type="file" accept="image/*" /></label>}
+    {(modal === "expense" || modal === "expense-log") && <label>Receipt photos (up to 5)<input name="attachments" type="file" accept="image/*" multiple disabled={isSubmitting} /><small>You can upload up to 5 images.</small></label>}
     {!["material", "material-allocation", "material-log", "material-request", "person", "expense-allocation", "expense", "expense-log", "payment", "payment-request"].includes(modal) && <label>{modal === "project" ? "Project Name" : label}<input name={modal === "quote" ? "title" : modal === "progress" || modal === "visit" ? "description" : "name"} defaultValue={modal === "project" ? initialProject?.name : undefined} required placeholder={modal === "project" ? "e.g. Lakeside Residence" : modal === "quote" ? "e.g. Add-on work — kitchen island" : modal === "progress" ? "Describe work completed at site..." : modal === "visit" ? "e.g. Foundation inspection" : "e.g. M25 concrete"}/></label>}
     {(modal === "material-allocation" || modal === "material-request" || modal === "quote" || modal === "expense" || modal === "expense-log" && role !== "ProjectManager" || modal === "payment" || modal === "payment-request" || modal === "progress" || modal === "visit") && <label>{modal === "material-allocation" ? "Site / project" : "Project"}<select name="project" required disabled={projectsLoading || projects.length === 0} value={modal === "visit" ? visitProject : selectedProject || projects[0]?.name || ""} onChange={(event) => {
       if (modal !== "visit") {

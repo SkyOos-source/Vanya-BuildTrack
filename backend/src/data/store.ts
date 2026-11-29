@@ -43,6 +43,7 @@ export type Expense = {
   submittedBy: string;
   status: string;
   attachment?: string;
+  attachments?: string[];
   entryType?: "request" | "log";
   allocationId?: string;
 };

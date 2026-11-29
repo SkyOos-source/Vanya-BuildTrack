@@ -999,7 +999,17 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         ? [...form.getAll("attachments"), ...form.getAll("cameraAttachments")].filter((file): file is File => file instanceof File && file.size > 0)
         : [];
       const progressAttachments = modal === "progress" ? await readFileDataUrls(progressFiles) : undefined;
-      const attachment = modal === "expense" || modal === "expense-log" ? await readFileDataUrl(form.get("attachment")) : progressAttachments?.[0];
+      const expenseFiles = modal === "expense" || modal === "expense-log"
+        ? form.getAll("attachments").filter((file): file is File => file instanceof File && file.size > 0)
+        : [];
+      if (expenseFiles.length > 5) throw new Error("You can upload up to 5 expense images.");
+      if (expenseFiles.some((file) => !file.type.startsWith("image/"))) {
+        throw new Error("Expense attachments must be image files.");
+      }
+      const expenseAttachments = expenseFiles.length
+        ? await Promise.all(expenseFiles.map((file) => readFileDataUrl(file)))
+        : undefined;
+      const attachment = expenseAttachments?.[0] ?? progressAttachments?.[0];
       const proofImage = modal === "payment" && form.get("method") === "Online" ? await readFileDataUrl(form.get("proofImage")) : undefined;
       const allocationReceipt = modal === "expense-allocation" ? await readFileDataUrl(form.get("receipt")) : undefined;
       if (modal === "expense-allocation" && !allocationReceipt) {
@@ -1060,7 +1070,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         requestId: form.get("requestId"),
         allocationId: form.get("allocationId"),
         attachment,
-        attachments: progressAttachments,
+        attachments: modal === "expense" || modal === "expense-log" ? expenseAttachments : progressAttachments,
         quotationAttachment,
         stage: modal === "progress" ? form.get("stage") : undefined,
         progress: modal === "progress" ? form.get("progress") : undefined,

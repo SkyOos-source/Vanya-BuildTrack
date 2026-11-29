@@ -64,6 +64,23 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       allocationId: allocation.id,
       attachment: "not-an-image-or-pdf"
     })).status, 400);
+    const sampleImage = "data:image/jpeg;base64,/9j/4A==";
+    assert.equal((await createExpense({
+      project: "Expense Test Project",
+      description: "Too many attachments",
+      amount: 10,
+      submittedBy: "Expense Test Engineer",
+      entryType: "log",
+      attachments: Array(6).fill(sampleImage)
+    })).status, 400);
+    assert.equal((await createExpense({
+      project: "Expense Test Project",
+      description: "Invalid attachment in list",
+      amount: 10,
+      submittedBy: "Expense Test Engineer",
+      entryType: "log",
+      attachments: [sampleImage, "not-an-image"]
+    })).status, 400);
     assert.equal((await createExpense({
       project: "Expense Test Project",
       description: "PDF receipt",

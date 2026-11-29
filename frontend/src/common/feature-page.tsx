@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Activity, Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Expense, MaterialRequest, OwnerAuditLog, Payment, PaymentRequest, Project, ProjectContact, Quote, RecordModalType, Role, SiteVisit, SiteVisitProof, Person } from "./types";
 import { apiFetch } from "./api";
 import { formatCurrency, initials, isLoggedExpense, withRetryGuidance } from "./utils";
-import { DateInput, ExpenseRows, ProjectCards, StatusBadge } from "./components";
+import { DateInput, ExpenseRows, ImageAttachments, ProjectCards, StatusBadge } from "./components";
 import { AttendancePage } from "./attendance-page";
 import { ProjectDetails } from "./project-details";
 import { QuotationPdfPreview } from "./quotation-pdf-preview";
@@ -458,7 +458,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
           <div><strong>{role === "Owner"
             ? `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"}${allocation.project ? ` · ${allocation.project}` : ""}`
             : `Assigned ${allocation.assignedAt}${allocation.project ? ` · ${allocation.project}` : ""}`}</strong><span>{formatCurrency(allocation.spentAmount)} spent · {formatCurrency(allocation.remainingAmount)} remaining</span></div>
-          <div><strong>{formatCurrency(allocation.amount)}</strong>{allocation.receipt && <a className="receipt-action" href={allocation.receipt} target="_blank" rel="noreferrer">View receipt ↗</a>}</div>
+          <div><strong>{formatCurrency(allocation.amount)}</strong>{allocation.receipt && <ImageAttachments images={[allocation.receipt]} label={`${allocation.engineer} fund allocation receipt`} />}</div>
         </article>)}</div> : <div className="inline-empty">{role === "Owner" ? allocationAssigneeFilter === "All" ? "No funds have been assigned to team members yet." : "No funds have been assigned to this team member yet." : "No funds have been assigned to you yet."}</div>}
         <RecordPagination page={currentAllocationPage} totalItems={filteredExpenseAllocations.length} onPageChange={setAllocationPage} />
       </section>
@@ -472,9 +472,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
             {role === "Owner" && <button className="button button-primary" onClick={() => onCreate("expense-log")}>＋ Log expense</button>}
           </div>
         </div>
-        <ExpenseRows expenses={expensePageRecords} detailed onAction={(expense) => {
-      onToast(`${expense.id}: ${expense.description} · ${formatCurrency(expense.amount)} · Submitted by ${expense.submittedBy}.`);
-    }} onApprove={role === "Owner" ? (expense) => onExpenseStatus(expense, "Approved") : undefined} onDecline={role === "Owner" ? (expense) => onExpenseStatus(expense, "Declined") : undefined} />
+        <ExpenseRows expenses={expensePageRecords} detailed onApprove={role === "Owner" ? (expense) => onExpenseStatus(expense, "Approved") : undefined} onDecline={role === "Owner" ? (expense) => onExpenseStatus(expense, "Declined") : undefined} />
         <RecordPagination page={currentExpensePage} totalItems={filteredExpenses.length} onPageChange={setExpensePage} />
       </section>
     </>}
