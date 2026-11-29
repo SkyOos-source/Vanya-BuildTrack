@@ -927,7 +927,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .landing-links { display: flex; align-items: center; gap: 30px; margin-left: auto; margin-right: 42px; }
 .landing-links a, .landing-signin { color: #5f5953; font-size: 11px; font-weight: 600; text-decoration: none; }
 .landing-links a:hover, .landing-signin:hover { color: var(--orange-dark); }
-.landing-nav-cta { min-height: 38px; padding: 0 14px; font-size: 10px; }
 .landing-hero { display: grid; min-height: 620px; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); gap: 36px; align-items: center; padding: 64px 0 78px; }
 .landing-hero-copy { position: relative; z-index: 1; max-width: 520px; }
 .landing-kicker { display: inline-flex; align-items: center; gap: 8px; color: #81776f; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
@@ -1017,14 +1016,14 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .landing-team-cards h3 { margin: 14px 0 7px; color: #38322e; font: 700 12px "Manrope", sans-serif; }
 .landing-team-cards p { margin: 0; color: #89827b; font-size: 9px; line-height: 1.6; }
 .landing-team-cards .landing-team-arrow { position: absolute; right: 13px; bottom: 13px; color: #a49c93; font-size: 14px; }
-.landing-bottom-cta { position: relative; display: flex; min-height: 278px; align-items: center; justify-content: space-between; gap: 22px; margin: 0 calc(-1 * clamp(22px, 8vw, 120px)); padding: 45px clamp(22px, 8vw, 120px); overflow: hidden; background: #242d27; color: #fff; }
+.landing-bottom-cta { position: relative; display: flex; min-height: 278px; align-items: center; justify-content: space-between; gap: 22px; margin: 0 calc(-1 * clamp(22px, 8vw, 120px)); padding: 45px clamp(22px, 8vw, 120px); overflow: hidden; background: var(--charcoal); color: #fff; }
 .landing-bottom-cta > div { position: relative; z-index: 1; }
-.landing-bottom-cta .landing-kicker { color: #d3d9d2; }
-.landing-bottom-cta .landing-kicker i { background: #b6ce91; }
+.landing-bottom-cta .landing-kicker { color: rgb(255 255 255 / 82%); }
+.landing-bottom-cta .landing-kicker i { background: var(--palette-highlight); }
 .landing-bottom-cta h2 { margin: 13px 0 8px; font: 800 clamp(32px, 4vw, 46px)/1.1 "Manrope", sans-serif; letter-spacing: -1.7px; }
-.landing-bottom-cta p { margin: 0; color: #c2c8c0; font-size: 11px; }
-.landing-bottom-button { position: relative; z-index: 1; min-width: 142px; min-height: 43px; justify-content: center; border: 0; background: #d9e8ba; color: #26332a; font-size: 10px; }
-.landing-bottom-button:hover { background: #e5f0cf; }
+.landing-bottom-cta p { margin: 0; color: rgb(255 255 255 / 78%); font-size: 11px; }
+.landing-bottom-button { position: relative; z-index: 1; min-width: 142px; min-height: 43px; justify-content: center; border: 0; background: var(--palette-highlight); color: var(--palette-highlight-text); font-size: 10px; }
+.landing-bottom-button:hover { background: var(--palette-accent-surface); color: var(--orange-dark); }
 .landing-cta-mark { position: absolute; right: 17%; bottom: -96px; display: grid; width: 330px; height: 330px; place-items: center; border: 1px solid rgb(255 255 255 / 10%); border-radius: 50%; color: rgb(255 255 255 / 7%); }
 .landing-cta-mark::before, .landing-cta-mark::after { position: absolute; inset: 20px; border: 1px solid rgb(255 255 255 / 8%); border-radius: 50%; content: ""; }
 .landing-cta-mark::after { inset: 44px; }
@@ -1158,13 +1157,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .landing-links { display: none; }
   .landing-nav-actions { gap: 10px; }
   .landing-signin { font-size: 10px; }
-  .landing-nav-cta { min-height: 34px; padding: 0 9px; font-size: 9px; }
   .landing-hero { min-height: 0; grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 58px 0 55px; }
   .landing-hero h1 { margin-top: 17px; font-size: clamp(43px, 12vw, 58px); letter-spacing: -2.7px; }
   .landing-hero-copy > p { max-width: 390px; font-size: 12px; }
   .landing-actions { margin-top: 20px; }
   .landing-hero-visual { min-height: 320px; margin: 0 -7px; }
-  .landing-dashboard { width: 100%; }
+  .landing-dashboard { width: 92%; max-width: 470px; }
   .landing-dashboard-top { height: 40px; padding: 0 12px; }
   .landing-dashboard-content { padding: 15px 12px 10px; }
   .landing-dashboard-heading { margin-bottom: 12px; }

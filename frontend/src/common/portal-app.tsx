@@ -145,6 +145,8 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   const [personCreationRole, setPersonCreationRole] = useState<"Site Engineer" | "Client" | "Project Manager">("Site Engineer");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [attendanceReviewNotifications, setAttendanceReviewNotifications] = useState<NotificationItem[]>([]);
   const [attendanceReviewVersion, setAttendanceReviewVersion] = useState(0);
   const [workRequestsRefresh, setWorkRequestsRefresh] = useState(0);
@@ -1676,6 +1678,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   const signOut = async () => {
     const release = acquireMutation("auth:sign-out");
     if (!release) return;
+    setSigningOut(true);
     let notice: string | undefined;
     try {
       const response = await apiFetch("/api/auth/logout", {
@@ -1694,6 +1697,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       navigate("/signin", { replace: true, state: notice ? { notice } : undefined });
     } finally {
       release();
+      setSigningOut(false);
     }
   };
 
@@ -1784,7 +1788,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
             ? <button className={`nav-item ${page === "Settings & Backup" ? "nav-active" : ""}`} onClick={() => { navigateToPage("Settings & Backup"); setMobileNavOpen(false); }}><span className="nav-icon"><NavigationIcon name="settings" /></span><span>Settings & Backup</span></button>
             : <button className={`nav-item ${page === "Settings" ? "nav-active" : ""}`} onClick={() => { navigateToPage("Settings"); setMobileNavOpen(false); }}><span className="nav-icon"><NavigationIcon name="settings" /></span><span>Settings</span></button>}
           <div className="sidebar-divider" />
-          <button className="logout-button" onClick={() => void signOut()}><span>↪</span> Sign out</button>
+          <button className="logout-button" onClick={() => setLogoutConfirmationOpen(true)}><span>↪</span> Sign out</button>
         </div>
       </aside>
 
@@ -1866,6 +1870,15 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
               void updateMaterialRequest(request, "Approved", true);
             }}>Add stock &amp; approve</button>
           </div>
+        </section>
+      </div>}
+      {logoutConfirmationOpen && <div className="modal-scrim" role="presentation" onMouseDown={(event) => {
+        if (!signingOut && event.target === event.currentTarget) setLogoutConfirmationOpen(false);
+      }}>
+        <section className="modal-card delete-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="logout-confirm-title" aria-describedby="logout-confirm-description">
+          <div className="modal-heading"><div><span className="panel-kicker">SIGN OUT</span><h2 id="logout-confirm-title">Sign out of BuildTrack?</h2></div><button className="icon-button modal-close" aria-label="Cancel sign out" disabled={signingOut} onClick={() => setLogoutConfirmationOpen(false)}>×</button></div>
+          <p id="logout-confirm-description">You’ll need to sign in again to access this workspace.</p>
+          <div className="modal-actions"><button className="button button-outline" type="button" autoFocus disabled={signingOut} onClick={() => setLogoutConfirmationOpen(false)}>Cancel</button><button className="button button-primary" type="button" disabled={signingOut} onClick={() => void signOut()}>{signingOut ? "Signing out…" : "Sign out"}</button></div>
         </section>
       </div>}
       {toast && <div className="toast"><span className="toast-check">✓</span>{toast}<button aria-label="Dismiss notification" onClick={() => setToast("")}>×</button></div>}

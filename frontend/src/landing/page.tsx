@@ -77,7 +77,6 @@ export function LandingPage() {
       </nav>
       <div className="landing-nav-actions">
         <Link className="landing-signin" to="/signin">Sign in</Link>
-        <Link className="button button-primary landing-nav-cta" to="/signin">Get started <span>↗</span></Link>
       </div>
     </header>
 
