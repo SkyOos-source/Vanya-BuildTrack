@@ -77,6 +77,43 @@ export async function uploadBase64Image(value: string, category: string): Promis
   return `${publicBaseUrl}/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+export async function downloadProgressPhoto(source: string): Promise<{ bytes: Buffer; contentType: string } | undefined> {
+  const legacyImage = parseDataUrl(source);
+  if (legacyImage) return legacyImage;
+  if (!publicBaseUrl) return undefined;
+
+  let photoUrl: URL;
+  let baseUrl: URL;
+  try {
+    photoUrl = new URL(source);
+    baseUrl = new URL(publicBaseUrl);
+  } catch {
+    return undefined;
+  }
+  const basePath = baseUrl.pathname.replace(/\/+$/, "");
+  if (photoUrl.protocol !== "https:" || photoUrl.origin !== baseUrl.origin ||
+    photoUrl.username || photoUrl.password || photoUrl.search || photoUrl.hash ||
+    !photoUrl.pathname.startsWith(`${basePath}/progress-`)) {
+    return undefined;
+  }
+
+  try {
+    const response = await fetch(photoUrl, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) return undefined;
+    const contentType = response.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
+    const contentLength = Number(response.headers.get("content-length"));
+    if (!contentType || !["image/jpeg", "image/png", "image/webp"].includes(contentType) ||
+      Number.isFinite(contentLength) && contentLength > 500 * 1024) {
+      return undefined;
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 500 * 1024) return undefined;
+    return { bytes, contentType };
+  } catch (error) {
+    throw new R2StorageError(error instanceof Error ? error.message : "Progress photo download failed.");
+  }
+}
+
 export async function deleteR2Image(url: string): Promise<void> {
   if (!r2Configured || !client || !bucketName || !publicBaseUrl) return;
   if (!url.startsWith(`${publicBaseUrl}/`)) return;

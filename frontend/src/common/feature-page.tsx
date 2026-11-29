@@ -39,35 +39,13 @@ function localDateKey(value?: string) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function downloadProgressCsv(items: Activity[], projectFilter: string, dateFilter: string) {
-  const csvCell = (value: string) => {
-    const safeValue = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-    return `"${safeValue.replace(/"/g, "\"\"")}"`;
-  };
-  const rows = [
-    ["Date", "Project", "Stage", "Update", "Completion summary", "Updated by", "Photo count"],
-    ...items.map((item) => [
-      item.createdAt ? new Date(item.createdAt).toLocaleString() : item.time,
-      item.project,
-      item.stage ?? "Progress",
-      item.description || item.action,
-      item.completionSummary ?? "",
-      item.actor,
-      String(item.attachments?.length || (item.attachment ? 1 : 0))
-    ])
-  ];
-  const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
-  const blobUrl = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = blobUrl;
-  const projectSlug = projectFilter === "All"
-    ? "all-projects"
-    : projectFilter.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
-  link.download = `work-progress-${projectSlug}-${dateFilter || "all-dates"}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
+function progressPhotoDownloadName(item: Activity, photoIndex: number) {
+  const project = item.project.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
+  const imageType = item.attachment?.match(/^data:image\/(jpeg|png|webp);/i)?.[1];
+  const urlExtension = item.attachment?.split(/[?#]/, 1)[0].split(".").pop()?.toLowerCase();
+  const extension = imageType === "jpeg" ? "jpg"
+    : imageType ?? (urlExtension && ["jpg", "jpeg", "png", "webp"].includes(urlExtension) ? urlExtension : "jpg");
+  return `${project}-progress-photo-${photoIndex + 1}.${extension}`;
 }
 
 function isAssignedToEngineer(project: Project, engineer: Person) {
@@ -311,7 +289,6 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
     (workProgressProject === "All" || item.project === workProgressProject) &&
     (!workProgressDate || localDateKey(item.createdAt) === workProgressDate)
   );
-  const visibleWorkProgress = page === "Progress Updates" ? engineerUpdates : clientWorkProgress;
   const selectedWorkProgressPhotos = selectedWorkProgress
     ? (selectedWorkProgress.attachments?.length
       ? selectedWorkProgress.attachments
@@ -385,6 +362,23 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
     } catch (error) {
       console.error("Unable to download workspace backup:", error);
       onToast(withRetryGuidance(error instanceof Error ? error.message : "Could not download this backup."));
+    }
+  };
+  const downloadWorkProgressPhoto = async (item: Activity, photoIndex: number) => {
+    try {
+      const response = await apiFetch(`/api/progress/${encodeURIComponent(item.id)}/photos/${photoIndex}/download`);
+      if (!response.ok) throw new Error(`Progress photo download failed (${response.status}).`);
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = progressPhotoDownloadName(item, photoIndex);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (error) {
+      console.error("Unable to download work progress photo:", error);
+      onToast(withRetryGuidance(error instanceof Error ? error.message : "Could not download this progress photo."));
     }
   };
   return <div className={`feature-page ${page === "Expenses" ? "expenses-feature-page" : ""} ${page === "Payments" ? "payment-feature-page" : ""} ${(role === "Employee" || role === "ProjectManager") && page === "Expenses" ? "assigned-expenses-feature-page" : ""} ${role === "Employee" && page === "Materials" ? "engineer-materials-feature-page" : ""} ${role === "ProjectManager" && page === "Materials" ? "project-manager-materials-feature-page" : ""}`}>
@@ -484,7 +478,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
         <RecordPagination page={currentExpensePage} totalItems={filteredExpenses.length} onPageChange={setExpensePage} />
       </section>
     </>}
-    {page === "Progress Updates" && <section className="panel feature-panel"><div className="feature-intro"><div><span className="panel-kicker">FIELD REPORTING</span><h2>Progress updates</h2><p>Keep owners and clients up to date with work completed on site.</p></div><button className="button button-primary" onClick={() => onCreate("progress")}>＋ Submit daily update</button></div><div className="list-toolbar"><span className="panel-kicker">MY SITE UPDATES</span><div className="toolbar-actions"><button className="button button-outline" type="button" disabled={!visibleWorkProgress.length} onClick={() => downloadProgressCsv(visibleWorkProgress, workProgressProject, workProgressDate)}>↧ Download CSV</button><select className="select-button" aria-label="Filter progress updates by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter progress updates by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>{engineerUpdates.length > 0
+    {page === "Progress Updates" && <section className="panel feature-panel"><div className="feature-intro"><div><span className="panel-kicker">FIELD REPORTING</span><h2>Progress updates</h2><p>Keep owners and clients up to date with work completed on site.</p></div><button className="button button-primary" onClick={() => onCreate("progress")}>＋ Submit daily update</button></div><div className="list-toolbar"><span className="panel-kicker">MY SITE UPDATES</span><div className="toolbar-actions"><select className="select-button" aria-label="Filter progress updates by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter progress updates by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>{engineerUpdates.length > 0
       ? <div className="progress-update-list">{engineerUpdates.map(renderProgressRow)}</div>
       : <div className="inline-empty">{workProgressDate ? "No work progress updates were shared on this date." : "No work progress updates have been shared yet."}</div>}</section>}
     {page === "Materials" && <>
@@ -579,10 +573,10 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
         <section className="people-section"><div className="people-section-heading"><h3 className="people-section-title">Clients</h3>{role === "Owner" && <button className="button button-primary" type="button" onClick={() => onCreatePerson("Client")}>＋ Add client</button>}</div>{renderPeople(data.people.filter((person) => person.role === "Client"))}</section>
       </>}
     </section>}
-    {page === "Work Progress" && (role === "Client" || role === "Owner" || role === "ProjectManager") && <section className="panel feature-panel"><div className="list-toolbar"><div><span className="panel-kicker">{role === "Client" ? "FROM YOUR PROJECT TEAM" : "SITE TEAM UPDATES"}</span><h2 className="list-title">Work progress</h2><p className="feature-subtitle">{role === "Client" ? "Updates and photos shared by your project team." : "Review site updates and share work completed at your projects."}</p></div><div className="toolbar-actions">{role !== "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("progress")}>＋ Submit work update</button>}<button className="button button-outline" type="button" disabled={!visibleWorkProgress.length} onClick={() => downloadProgressCsv(visibleWorkProgress, workProgressProject, workProgressDate)}>↧ Download CSV</button><select className="select-button" aria-label="Filter work progress by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter work progress by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>{clientWorkProgress.length > 0 ? <div className="progress-update-list">{clientWorkProgress.map(renderProgressRow)}</div> : <div className="inline-empty">{workProgressProject !== "All" ? `No work progress updates were shared for ${workProgressProject}${workProgressDate ? " on this date" : ""}.` : workProgressDate ? "No work progress updates were shared on this date." : "No work progress updates have been shared yet."}</div>}</section>}
+    {page === "Work Progress" && (role === "Client" || role === "Owner" || role === "ProjectManager") && <section className="panel feature-panel"><div className="list-toolbar"><div><span className="panel-kicker">{role === "Client" ? "FROM YOUR PROJECT TEAM" : "SITE TEAM UPDATES"}</span><h2 className="list-title">Work progress</h2><p className="feature-subtitle">{role === "Client" ? "Updates and photos shared by your project team." : "Review site updates and share work completed at your projects."}</p></div><div className="toolbar-actions">{role !== "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("progress")}>＋ Submit work update</button>}<select className="select-button" aria-label="Filter work progress by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter work progress by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>{clientWorkProgress.length > 0 ? <div className="progress-update-list">{clientWorkProgress.map(renderProgressRow)}</div> : <div className="inline-empty">{workProgressProject !== "All" ? `No work progress updates were shared for ${workProgressProject}${workProgressDate ? " on this date" : ""}.` : workProgressDate ? "No work progress updates were shared on this date." : "No work progress updates have been shared yet."}</div>}</section>}
     {(page === "Work Progress" || page === "Progress Updates") && selectedWorkProgress && <div className="client-progress-gallery-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedWorkProgress(null); }}>
       <section className="client-progress-gallery" role="dialog" aria-modal="true" aria-label={`${activeWorkProgressPhoto?.project ?? selectedWorkProgress.project} progress photos`}>
-        <header className="client-progress-gallery-header"><strong>{activeWorkProgressPhoto?.project ?? selectedWorkProgress.project} - Progress Photos</strong><button type="button" aria-label="Close progress photos" onClick={() => setSelectedWorkProgress(null)}>×</button></header>
+        <header className="client-progress-gallery-header"><strong>{activeWorkProgressPhoto?.project ?? selectedWorkProgress.project} - Progress Photos</strong>{activeWorkProgressPhoto?.attachment && <button className="button button-outline" type="button" onClick={() => void downloadWorkProgressPhoto(activeWorkProgressPhoto, workProgressPhotoIndex)}>↓ Download</button>}<button type="button" aria-label="Close progress photos" onClick={() => setSelectedWorkProgress(null)}>×</button></header>
         <div className="client-progress-gallery-stage">
           {activeWorkProgressPhoto?.attachment
             ? <img src={activeWorkProgressPhoto.attachment} alt={`Progress update: ${activeWorkProgressPhoto.description || activeWorkProgressPhoto.project}`} />

@@ -626,6 +626,39 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsProgressController_downloadPhoto: Record<string, TsoaRoute.ParameterSchema> = {
+                request: {"in":"request","name":"request","required":true,"dataType":"object"},
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                photoIndex: {"in":"path","name":"photoIndex","required":true,"dataType":"double"},
+                responder: {"in":"res","name":"502","required":true,"dataType":"any"},
+        };
+        app.get('/api/progress/:id/photos/:photoIndex/download',
+            ...(fetchMiddlewares<RequestHandler>(ProgressController)),
+            ...(fetchMiddlewares<RequestHandler>(ProgressController.prototype.downloadPhoto)),
+
+            async function ProgressController_downloadPhoto(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsProgressController_downloadPhoto, request, response });
+
+                const controller = new ProgressController();
+
+              await templateService.apiHandler({
+                methodName: 'downloadPhoto',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsProgressController_create: Record<string, TsoaRoute.ParameterSchema> = {
                 body: {"in":"body","name":"body","required":true,"dataType":"any"},
         };

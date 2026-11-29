@@ -70,6 +70,32 @@ test("unauthenticated requests are denied and project access is role-scoped", ()
   }
 });
 
+test("progress photo downloads are available to roles that can view progress", () => {
+  const projectsBefore = [...projects];
+  const peopleBefore = [...people];
+  try {
+    projects.splice(0, projects.length, {
+      ...project("p1", "Alpha", employee.name, client.name),
+      projectManager: projectManager.name,
+      projectManagers: [projectManager.name]
+    });
+    people.splice(0, people.length,
+      { id: "e1", name: employee.name, email: employee.email, role: "Site Engineer", project: "Alpha" },
+      { id: "c1", name: client.name, email: client.email, role: "Client", project: "Alpha" },
+      { id: "m1", name: projectManager.name, email: projectManager.email, role: "Project Manager", project: "Alpha" }
+    );
+
+    const photoPath = "/api/progress/progress-1/photos/0/download";
+    for (const session of [employee, client, projectManager, owner]) {
+      assert.equal(authorizeApiRequest(request("GET", photoPath), session).allowed, true);
+    }
+    assert.equal(authorizeApiRequest(request("GET", "/api/progress/progress-1/photos/0"), projectManager).allowed, false);
+  } finally {
+    projects.splice(0, projects.length, ...projectsBefore);
+    people.splice(0, people.length, ...peopleBefore);
+  }
+});
+
 test("workspace owner contacts include every owner account", () => {
   const ownerAccountsBefore = [...ownerAccounts];
   const ownerProfilesBefore = { ...ownerProfiles };
