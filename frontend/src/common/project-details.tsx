@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import type { DashboardData, Project, ProjectContact, Role } from "./types";
+import type { DashboardData, Project, Role } from "./types";
 import { formatCurrency, googleReviewUrl, isLoggedExpense, resolveProjectImageUrl } from "./utils";
 import { ExpenseRows, StatusBadge } from "./components";
 import { QuotationPdfPreview } from "./quotation-pdf-preview";
-import { getProjectEngineers, getProjectManagers } from "./project-assignments";
+import { getProjectEngineers, getProjectManagers, sameAssignmentName } from "./project-assignments";
 
-export function ProjectDetails({ project, data, role, currentUser, ownerContacts, ownerContactsError, onBack, onEdit, onCreate }: { project: Project; data: DashboardData; role: Role; currentUser: string; ownerContacts?: ProjectContact[] | null; ownerContactsError?: string; onBack: () => void; onEdit?: (project: Project) => void; onCreate?: (modal: "payment" | "expense-log", project: Project) => void }) {
+export function ProjectDetails({ project, data, role, currentUser, onBack, onEdit, onCreate }: { project: Project; data: DashboardData; role: Role; currentUser: string; onBack: () => void; onEdit?: (project: Project) => void; onCreate?: (modal: "payment" | "expense-log", project: Project) => void }) {
   const [showCompletionReport, setShowCompletionReport] = useState(false);
   const [completionReportGeneratedAt, setCompletionReportGeneratedAt] = useState<Date | null>(null);
   useEffect(() => {
@@ -25,12 +25,16 @@ export function ProjectDetails({ project, data, role, currentUser, ownerContacts
     : project.quotationAmount ?? 0;
   const projectEngineers = getProjectEngineers(project);
   const assignedEngineers = projectEngineers.map((name) =>
-    data.people.find((person) => person.role === "Site Engineer" && person.name === name)
+    data.people.find((person) => person.role === "Site Engineer" && sameAssignmentName(person.name, name))
   ).filter((person): person is NonNullable<typeof person> => Boolean(person));
   const assignedEngineer = assignedEngineers[0];
+  const projectManagers = getProjectManagers(project);
+  const assignedProjectManagers = projectManagers.map((name) =>
+    data.people.find((person) => person.role === "Project Manager" && sameAssignmentName(person.name, name))
+  ).filter((person): person is NonNullable<typeof person> => Boolean(person));
   const assignedClient = data.people.find((person) =>
     person.role === "Client"
-    && (person.project === project.name || person.name === project.client)
+    && (sameAssignmentName(person.project, project.name) || sameAssignmentName(person.name, project.client))
   );
   const assignedClientName = assignedClient?.name || (project.client !== "Unassigned" ? project.client : "No client assigned");
   const projectActivities = data.activities
@@ -134,11 +138,7 @@ export function ProjectDetails({ project, data, role, currentUser, ownerContacts
         </div>}
     <div className="project-details-overview">
       <div><span>Project location</span><strong>{project.site}</strong></div>
-      {role === "Client"
-        ? ownerContacts?.length
-          ? ownerContacts.map((owner, index) => <div key={owner.id || `${owner.name}-${index}`}><span>Owner contact</span><strong>{owner.name}</strong>{owner.phone && <a href={`tel:${owner.phone}`}>{owner.phone}</a>}</div>)
-          : <div><span>Owner contact</span><strong>{ownerContactsError ? "Unable to load owner contacts" : ownerContacts === null ? "Loading owner contacts…" : "No owner contacts available"}</strong>{ownerContactsError && <small role="alert">{ownerContactsError}</small>}</div>
-        : <div><span>Client</span><strong>{assignedClientName}</strong>{assignedClient?.phone && <a href={`tel:${assignedClient.phone}`}>{assignedClient.phone}</a>}</div>}
+      {role !== "Client" && <div><span>Client</span><strong>{assignedClientName}</strong>{assignedClient?.phone && <a href={`tel:${assignedClient.phone}`}>{assignedClient.phone}</a>}</div>}
       {(role === "Owner" || role === "ProjectManager") && <div>
         <span>Assigned engineers</span>
         <strong>{projectEngineers.join(", ") || "No engineer assigned"}</strong>
@@ -151,7 +151,16 @@ export function ProjectDetails({ project, data, role, currentUser, ownerContacts
       {role === "Client" && <div>
         <span>Engineer contacts</span>
         <strong>{projectEngineers.join(", ") || "No engineer assigned"}</strong>
-        {assignedEngineer?.phone && <a href={`tel:${assignedEngineer.phone}`}>{assignedEngineer.phone}</a>}
+        {assignedEngineers.filter((person) => person.phone).map((person) =>
+          <a href={`tel:${person.phone}`} key={person.id}>{person.phone}</a>
+        )}
+      </div>}
+      {role === "Client" && <div>
+        <span>Project manager contacts</span>
+        <strong>{projectManagers.join(", ") || "No project manager assigned"}</strong>
+        {assignedProjectManagers.filter((person) => person.phone).map((person) =>
+          <a href={`tel:${person.phone}`} key={person.id}>{person.phone}</a>
+        )}
       </div>}
       {role === "Client" && <div><span>Progress</span><strong>{project.progress}%</strong></div>}
       <div><span>Quotation</span><strong>{formatCurrency(displayedQuotationAmount)}</strong></div>

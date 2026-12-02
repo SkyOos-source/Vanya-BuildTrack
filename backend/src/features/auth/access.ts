@@ -592,8 +592,13 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
         .filter((project) => projectNames.has(project.name))
         .flatMap(getProjectEngineers)
         .map((name) => name.toLowerCase()));
+      const assignedProjectManagerNames = new Set(projects
+        .filter((project) => projectNames.has(project.name))
+        .flatMap(getProjectManagers)
+        .map((name) => name.toLowerCase()));
       return people.filter((person) => ownPeople.includes(person) ||
-        person.role === "Site Engineer" && assignedEngineerNames.has(person.name.toLowerCase()));
+        person.role === "Site Engineer" && assignedEngineerNames.has(person.name.toLowerCase()) ||
+        person.role === "Project Manager" && assignedProjectManagerNames.has(person.name.toLowerCase()));
     }
     return ownPeople;
   }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Activity, Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Expense, MaterialRequest, OwnerAuditLog, Payment, PaymentRequest, Project, ProjectContact, Quote, RecordModalType, Role, SiteVisit, SiteVisitProof, Person } from "./types";
+import type { Activity, Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Expense, MaterialRequest, OwnerAuditLog, Payment, PaymentRequest, Project, Quote, RecordModalType, Role, SiteVisit, SiteVisitProof, Person } from "./types";
 import { apiFetch } from "./api";
 import { formatCurrency, initials, isLoggedExpense, withRetryGuidance } from "./utils";
 import { DateInput, ExpenseRows, ImageAttachments, ProjectCards, StatusBadge } from "./components";
@@ -10,9 +10,9 @@ import { SiteVisitsPage, type SiteVisitAction } from "./site-visits-page";
 import { PalettePicker } from "./palette";
 import { WorkRequestsPage } from "./work-requests-page";
 import { ReportsPage } from "./reports-page";
-import { getProjectEngineers, getProjectManagers } from "./project-assignments";
+import { getProjectEngineers, getProjectManagers, sameAssignmentName } from "./project-assignments";
 
-export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; ownerContacts?: ProjectContact[] | null; ownerContactsError?: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid") => void; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; onBackup: () => void; workRequestsRefresh: number };
+export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid") => void; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; onBackup: () => void; workRequestsRefresh: number };
 
 const RECORDS_PER_PAGE = 10;
 const AUDIT_LOGS_PER_PAGE = 20;
@@ -49,14 +49,13 @@ function progressPhotoDownloadName(item: Activity, photoIndex: number) {
 }
 
 function isAssignedToEngineer(project: Project, engineer: Person) {
-  const assignments = getProjectEngineers(project).map((name) => name.trim().toLocaleLowerCase());
-  return assignments.includes(engineer.name.trim().toLocaleLowerCase()) ||
-    assignments.includes(engineer.email.trim().toLocaleLowerCase());
+  return getProjectEngineers(project).some((name) =>
+    sameAssignmentName(name, engineer.name) || sameAssignmentName(name, engineer.email)
+  );
 }
 
 function isAssignedToClient(project: Project, client: Person) {
-  return project.client.trim().toLocaleLowerCase() === client.name.trim().toLocaleLowerCase() ||
-    project.name.trim().toLocaleLowerCase() === client.project.trim().toLocaleLowerCase();
+  return sameAssignmentName(project.client, client.name) || sameAssignmentName(project.name, client.project);
 }
 
 function isAssignedToProjectManager(project: Project, manager: Person) {
@@ -64,7 +63,7 @@ function isAssignedToProjectManager(project: Project, manager: Person) {
     !project.projectManagers && project.name.trim().toLocaleLowerCase() === manager.project.trim().toLocaleLowerCase();
 }
 
-export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerContacts, ownerContactsError, data, projects, search, setSearch, filter, setFilter, onCreate, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, onBackup, workRequestsRefresh }: FeaturePageProps) {
+export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, onBackup, workRequestsRefresh }: FeaturePageProps) {
   const [rating, setRating] = useState(5);
   const [workProgressDate, setWorkProgressDate] = useState("");
   const [workProgressProject, setWorkProgressProject] = useState("All");
@@ -192,10 +191,10 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
   const scopedProjects = role === "Owner"
     ? projects
     : role === "Employee"
-      ? projects.filter((project) => getProjectEngineers(project).some((name) => name.toLowerCase() === currentUser.toLowerCase()))
+      ? projects.filter((project) => getProjectEngineers(project).some((name) => sameAssignmentName(name, currentUser)))
       : role === "ProjectManager"
         ? projects
-        : projects.filter((project) => project.name === clientProjectName);
+        : projects.filter((project) => clientProjectName && sameAssignmentName(project.name, clientProjectName));
   const selectedProject = scopedProjects.find((project) => project.id === selectedProjectId);
   const visibleQuotes = role === "Client"
     ? data.quotes.filter((quote) => quote.clientEmail?.toLowerCase() === clientEmail)
@@ -383,7 +382,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, ownerCo
   };
   return <div className={`feature-page ${page === "Expenses" ? "expenses-feature-page" : ""} ${page === "Payments" ? "payment-feature-page" : ""} ${(role === "Employee" || role === "ProjectManager") && page === "Expenses" ? "assigned-expenses-feature-page" : ""} ${role === "Employee" && page === "Materials" ? "engineer-materials-feature-page" : ""} ${role === "ProjectManager" && page === "Materials" ? "project-manager-materials-feature-page" : ""}`}>
     {projectView && (selectedProject
-      ? <ProjectDetails project={selectedProject} data={data} role={role} currentUser={currentUser} ownerContacts={ownerContacts} ownerContactsError={ownerContactsError} onBack={() => setSelectedProjectId(null)} onCreate={onCreate} />
+      ? <ProjectDetails project={selectedProject} data={data} role={role} currentUser={currentUser} onBack={() => setSelectedProjectId(null)} onCreate={onCreate} />
       : <section className="panel feature-panel"><div className="list-toolbar"><div className="search-box"><span>⌕</span><input aria-label="Search projects" placeholder="Search projects, sites, clients..." value={search} onChange={(event) => setSearch(event.target.value)} /></div>{role === "Owner" && <div className="toolbar-actions"><button className="button button-primary" onClick={() => onCreate("project")}>＋ New project</button></div>}</div><ProjectCards projects={scopedProjects} onOpen={(project) => setSelectedProjectId(project.id)} /></section>)}
     {page === "Quotations" && <section className="panel feature-panel"><div className="list-toolbar"><div><span className="panel-kicker">PROJECT PROPOSALS</span><h2 className="list-title">{role === "Client" ? "Quotations for you" : "Quotations & add-on work"}</h2></div><div className="toolbar-actions"><select className="select-button" aria-label="Filter quotations" value={filter} onChange={(event) => setFilter(event.target.value)}><option>All</option><option>Available</option></select>{role === "Owner" && <button className="button button-primary" onClick={() => onCreate("quote")}>＋ New quotation</button>}</div></div>{role === "Client" ? <div className="quotation-project-list">{Array.from(quotationGroups, ([projectName, projectQuotes]) => {
       const filteredQuotes = projectQuotes.filter((quote) => filter === "All" || quote.status === filter);

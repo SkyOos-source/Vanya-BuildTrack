@@ -378,13 +378,15 @@ test("clients cannot review quotations", () => {
   const quotationsBefore = [...quotations];
   try {
     projects.splice(0, projects.length,
-      project("p1", "Alpha", employee.name, client.name),
+      { ...project("p1", "Alpha", employee.name, client.name), projectManager: projectManager.name, projectManagers: [projectManager.name] },
       project("p2", "Beta", "Another Engineer", "Another Client")
     );
     people.splice(0, people.length,
       { id: "c1", name: client.name, email: client.email, role: "Client", project: "Alpha" },
       { id: "e1", name: employee.name, email: employee.email, role: "Site Engineer", project: "Alpha", phone: "+14155550123" },
-      { id: "e2", name: "Engineer Two", email: "engineer2@example.com", role: "Site Engineer", project: "Beta", phone: "+14155550124" }
+      { id: "e2", name: "Engineer Two", email: "engineer2@example.com", role: "Site Engineer", project: "Beta", phone: "+14155550124" },
+      { id: "m1", name: projectManager.name, email: projectManager.email, role: "Project Manager", project: "Alpha", phone: "+14155550125" },
+      { id: "m2", name: "Manager Two", email: "manager2@example.com", role: "Project Manager", project: "Beta", phone: "+14155550126" }
     );
     quotations.splice(0, quotations.length,
       quote("q1", "Alpha", client.name),
@@ -396,8 +398,9 @@ test("clients cannot review quotations", () => {
     assert.equal(authorizeApiRequest(request("POST", "/api/projects"), client).allowed, false);
     assert.equal(authorizeApiRequest(request("GET", "/api/people"), client).allowed, true);
     const scopedPeople = scopeApiResponse("/api/people", people, client) as typeof people;
-    assert.deepEqual(scopedPeople.map((person) => person.name), [client.name, employee.name]);
+    assert.deepEqual(scopedPeople.map((person) => person.name), [client.name, employee.name, projectManager.name]);
     assert.equal(scopedPeople.find((person) => person.role === "Site Engineer")?.phone, "+14155550123");
+    assert.equal(scopedPeople.find((person) => person.role === "Project Manager")?.phone, "+14155550125");
   } finally {
     projects.splice(0, projects.length, ...projectsBefore);
     people.splice(0, people.length, ...peopleBefore);

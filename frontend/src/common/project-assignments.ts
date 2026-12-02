@@ -1,5 +1,9 @@
 import type { Project } from "./types";
 
+export function sameAssignmentName(left: string, right: string) {
+  return left.trim().toLowerCase() === right.trim().toLowerCase();
+}
+
 function uniqueNames(values: Array<string | undefined>) {
   const names = new Map<string, string>();
   for (const value of values) {

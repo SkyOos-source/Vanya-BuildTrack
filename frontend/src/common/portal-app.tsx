@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import type { Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, Backup, DashboardData, Expense, ExpenseAllocation, Feedback, Material, MaterialAllocation, MaterialCategory, MaterialRequest, MaterialUsageLog, Payment, PaymentRequest, Person, Project, ProjectContact, Quote, RecordModalType, Role, RoleId, SiteVisit, SiteVisitProof, Activity, NotificationItem } from "./types";
+import type { Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, Backup, DashboardData, Expense, ExpenseAllocation, Feedback, Material, MaterialAllocation, MaterialCategory, MaterialRequest, MaterialUsageLog, Payment, PaymentRequest, Person, Project, Quote, RecordModalType, Role, RoleId, SiteVisit, SiteVisitProof, Activity, NotificationItem } from "./types";
 import { clearAuthTokens, emptyDashboardData, navigation, pageFromPath, pagePath, readRefreshToken, readSession, roleId, roleName, rolePath } from "./data";
 import { apiFetch, connectWorkspaceEvents } from "./api";
 import { compressImageFile, currentMonthKey, formatCurrency, googleReviewUrl, initials, siteVisitDateParts, withRetryGuidance } from "./utils";
@@ -123,8 +123,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   const [projectsLoadError, setProjectsLoadError] = useState("");
   const [peopleLoading, setPeopleLoading] = useState(role === "Owner");
   const [peopleLoadError, setPeopleLoadError] = useState("");
-  const [workspaceOwnerContacts, setWorkspaceOwnerContacts] = useState<ProjectContact[] | null>(null);
-  const [workspaceOwnerContactsError, setWorkspaceOwnerContactsError] = useState("");
   const page = pageFromPath(location.pathname, role);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
@@ -232,39 +230,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       }
     };
     void loadPeople();
-    return () => { active = false; };
-  }, [role]);
-
-  useEffect(() => {
-    if (role !== "Client") return;
-    let active = true;
-    const loadWorkspaceOwnerContacts = async () => {
-      try {
-        const response = await apiFetch("/api/profiles/owners");
-        const result = await response.json() as { owners?: unknown; error?: string };
-        if (!response.ok || !Array.isArray(result.owners)) {
-          throw new Error(result.error || `Workspace owner contacts request failed (${response.status}).`);
-        }
-        const contacts = result.owners.map((owner): ProjectContact => {
-          if (!owner || typeof owner !== "object") throw new Error("Workspace owner contacts response contained invalid data.");
-          const record = owner as { id?: unknown; name?: unknown; phone?: unknown };
-          if (typeof record.name !== "string") throw new Error("Workspace owner contacts response contained an invalid name.");
-          return {
-            ...(typeof record.id === "string" ? { id: record.id } : {}),
-            name: record.name,
-            phone: typeof record.phone === "string" ? record.phone : ""
-          };
-        });
-        if (active) {
-          setWorkspaceOwnerContacts(contacts);
-          setWorkspaceOwnerContactsError("");
-        }
-      } catch (error) {
-        console.error("Unable to load workspace owner contacts:", error);
-        if (active) setWorkspaceOwnerContactsError(error instanceof Error ? error.message : "Could not load workspace owner contacts.");
-      }
-    };
-    void loadWorkspaceOwnerContacts();
     return () => { active = false; };
   }, [role]);
 
@@ -1707,8 +1672,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   const featurePageProps = {
     currentUser,
     currentUserEmail: userEmail,
-    ownerContacts: workspaceOwnerContacts,
-    ownerContactsError: workspaceOwnerContactsError,
     data,
     projects: visibleProjects,
     search,
