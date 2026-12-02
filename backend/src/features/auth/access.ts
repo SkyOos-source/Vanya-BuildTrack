@@ -3,6 +3,7 @@ import {
   attendance,
   attendanceLeaveRequests,
   attendanceRegularizationRequests,
+  activities,
   expenseAllocations,
   expenses,
   feedback,
@@ -568,14 +569,26 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
   };
 }
 
-export function scopeApiResponse(pathname: string, body: unknown, session?: AuthenticatedSession): unknown {
+export function scopeApiResponse(pathname: string, body: unknown, session?: AuthenticatedSession, query?: { offset?: unknown; limit?: unknown; search?: unknown; status?: unknown; engineer?: unknown; project?: unknown; date?: unknown; timezoneOffset?: unknown }): unknown {
   if (!session || session.role === "owner") return body;
   if (pathname === "/api/dashboard" && body && typeof body === "object" && !Array.isArray(body)) {
     return scopeDashboard(body as Record<string, unknown>, session);
   }
   if (!Array.isArray(body)) return body;
   const projectNames = assignedProjectNames(session);
-  if (pathname === "/api/projects") return projects.filter((project) => projectNames.has(project.name));
+  if (pathname === "/api/projects") {
+    const search = typeof query?.search === "string" ? query.search.trim().toLowerCase() : "";
+    const status = typeof query?.status === "string" ? query.status : "";
+    const matchingProjects = projects.filter((project) =>
+      projectNames.has(project.name) &&
+      (!search || `${project.name} ${project.site} ${project.client}`.toLowerCase().includes(search)) &&
+      (!status || status === "All" || project.status === status)
+    );
+    if (query?.offset === undefined && query?.limit === undefined) return matchingProjects;
+    const offset = Number(query.offset);
+    const limit = Number(query.limit);
+    return matchingProjects.slice(offset, offset + limit);
+  }
   if (pathname === "/api/people") {
     const ownPeople = people.filter((person) => typeof person.email === "string" &&
       person.email.toLowerCase() === session.email.toLowerCase());
@@ -639,13 +652,39 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
         (item as { requesterEmail?: unknown }).requesterEmail === session.email));
   }
   if (pathname === "/api/site-visits") {
-    if (session.role === "project_manager") {
-      return body.filter((item) => item && typeof item === "object" &&
-        matchesProject(item as { project?: unknown }, projectNames));
-    }
-    return body.filter((item) => item && typeof item === "object" &&
-      sameName((item as { engineer?: unknown }).engineer, session.name) &&
-      matchesProject(item as { project?: unknown }, projectNames));
+    const engineer = typeof query?.engineer === "string" ? query.engineer : "";
+    const project = typeof query?.project === "string" ? query.project : "";
+    const date = typeof query?.date === "string" ? query.date : "";
+    const visibleVisits = siteVisits.filter((visit) =>
+      (session.role === "project_manager" || sameName(visit.engineer, session.name)) &&
+      projectNames.has(visit.project) &&
+      (!engineer || engineer === "All" || visit.engineer === engineer) &&
+      (!project || project === "All" || visit.project === project || visit.site === project) &&
+      (!date || visit.date === date)
+    ).slice().sort((left, right) => left.date.localeCompare(right.date));
+    if (query?.offset === undefined && query?.limit === undefined) return visibleVisits;
+    const offset = Number(query.offset);
+    const limit = Number(query.limit);
+    return visibleVisits.slice(offset, offset + limit);
+  }
+  if (pathname === "/api/progress") {
+    const project = typeof query?.project === "string" ? query.project : "";
+    const date = typeof query?.date === "string" ? query.date : "";
+    const timezoneOffset = Number(query?.timezoneOffset ?? 0);
+    const visibleActivities = activities.filter((activity) => {
+      if (activity.kind !== "progress" || !projectNames.has(activity.project) ||
+        project && project !== "All" && activity.project !== project) return false;
+      if (!date) return true;
+      if (!activity.createdAt || !Number.isInteger(timezoneOffset)) return false;
+      const timestamp = Date.parse(activity.createdAt);
+      if (!Number.isFinite(timestamp)) return false;
+      const localDate = new Date(timestamp - timezoneOffset * 60_000).toISOString().slice(0, 10);
+      return localDate === date;
+    });
+    if (query?.offset === undefined && query?.limit === undefined) return visibleActivities;
+    const offset = Number(query.offset);
+    const limit = Number(query.limit);
+    return visibleActivities.slice(offset, offset + limit);
   }
   if (pathname === "/api/material-allocations") {
     return session.role === "employee"

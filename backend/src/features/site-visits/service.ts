@@ -3,7 +3,22 @@ import { siteVisits } from "./data";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 
-export const listSiteVisits = () => siteVisits;
+export function listSiteVisits(options: { offset?: number; limit?: number; engineer?: string; project?: string; date?: string } = {}) {
+  const filteredVisits = siteVisits
+    .filter((visit) =>
+      (!options.engineer || options.engineer === "All" || visit.engineer === options.engineer) &&
+      (!options.project || options.project === "All" || visit.project === options.project || visit.site === options.project) &&
+      (!options.date || visit.date === options.date)
+    )
+    .slice()
+    .sort((left, right) => left.date.localeCompare(right.date));
+  if (options.offset === undefined && options.limit === undefined &&
+    !options.engineer && !options.project && !options.date) return siteVisits;
+  const offset = options.offset ?? 0;
+  return options.limit === undefined
+    ? filteredVisits.slice(offset)
+    : filteredVisits.slice(offset, offset + options.limit);
+}
 
 function validDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

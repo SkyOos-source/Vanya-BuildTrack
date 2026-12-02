@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Activity, Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Expense, MaterialRequest, OwnerAuditLog, Payment, PaymentRequest, Project, Quote, RecordModalType, Role, SiteVisit, SiteVisitProof, Person } from "./types";
 import { apiFetch } from "./api";
 import { compressImageFile, formatCurrency, initials, isLoggedExpense, withRetryGuidance } from "./utils";
@@ -16,6 +16,7 @@ export type FeaturePageProps = { page: string; role: Role; currentUser: string; 
 
 const RECORDS_PER_PAGE = 10;
 const AUDIT_LOGS_PER_PAGE = 20;
+const WORK_PROGRESS_PAGE_SIZE = 5;
 
 function RecordPagination({ page, totalItems, pageSize = RECORDS_PER_PAGE, onPageChange }: { page: number; totalItems: number; pageSize?: number; onPageChange: (page: number) => void }) {
   const totalPages = Math.ceil(totalItems / pageSize);
@@ -69,6 +70,10 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [expenseApprovalBusy, setExpenseApprovalBusy] = useState(false);
   const [workProgressDate, setWorkProgressDate] = useState("");
   const [workProgressProject, setWorkProgressProject] = useState("All");
+  const [workProgressPageItems, setWorkProgressPageItems] = useState<Activity[]>([]);
+  const [hasMoreWorkProgress, setHasMoreWorkProgress] = useState(true);
+  const [loadingWorkProgress, setLoadingWorkProgress] = useState(false);
+  const [workProgressLoadError, setWorkProgressLoadError] = useState("");
   const [timelineProject, setTimelineProject] = useState("All");
   const [selectedWorkProgress, setSelectedWorkProgress] = useState<Activity | null>(null);
   const [workProgressPhotoIndex, setWorkProgressPhotoIndex] = useState(0);
@@ -91,6 +96,9 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [personBeingEdited, setPersonBeingEdited] = useState<Person | null>(null);
   const [personUpdateBusy, setPersonUpdateBusy] = useState(false);
   const personUpdateInFlight = useRef(false);
+  const workProgressSentinelRef = useRef<HTMLDivElement>(null);
+  const workProgressRequestRef = useRef<AbortController | null>(null);
+  const workProgressRequestInFlightRef = useRef(false);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const feedbackSubmissionInFlight = useRef(false);
   const [unassigningProjectId, setUnassigningProjectId] = useState<string | null>(null);
@@ -306,12 +314,68 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   useEffect(() => {
     setAllocationPage(1);
   }, [allocationAssigneeFilter, page]);
-  const clientWorkProgress = data.activities.filter((item) =>
-    item.kind === "progress" &&
-    scopedProjects.some((project) => project.name === item.project) &&
-    (workProgressProject === "All" || item.project === workProgressProject) &&
-    (!workProgressDate || localDateKey(item.createdAt) === workProgressDate)
-  );
+  const newestProgressUpdateId = data.activities.find((item) => item.kind === "progress")?.id ?? "";
+  const loadWorkProgressPage = useCallback(async (offset: number, replace: boolean) => {
+    if (workProgressRequestInFlightRef.current) return;
+    const controller = new AbortController();
+    workProgressRequestRef.current = controller;
+    workProgressRequestInFlightRef.current = true;
+    setLoadingWorkProgress(true);
+    setWorkProgressLoadError("");
+
+    try {
+      const params = new URLSearchParams({
+        offset: String(offset),
+        limit: String(WORK_PROGRESS_PAGE_SIZE),
+        project: workProgressProject,
+        date: workProgressDate,
+        timezoneOffset: String(new Date().getTimezoneOffset())
+      });
+      const response = await apiFetch(`/api/progress?${params}`, { signal: controller.signal });
+      if (!response.ok) throw new Error(`Work progress request failed (${response.status}).`);
+      const result: unknown = await response.json();
+      if (!Array.isArray(result)) throw new Error("Work progress request returned invalid data.");
+      const records = result as Activity[];
+      if (controller.signal.aborted) return;
+      setWorkProgressPageItems((current) => replace ? records : [...current, ...records]);
+      setHasMoreWorkProgress(records.length === WORK_PROGRESS_PAGE_SIZE);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error("Unable to load work progress page:", error);
+        setWorkProgressLoadError(error instanceof Error ? error.message : "Work progress could not be loaded.");
+      }
+    } finally {
+      if (workProgressRequestRef.current === controller) {
+        workProgressRequestRef.current = null;
+        workProgressRequestInFlightRef.current = false;
+        setLoadingWorkProgress(false);
+      }
+    }
+  }, [workProgressDate, workProgressProject]);
+  useEffect(() => {
+    if (page !== "Work Progress") return;
+    workProgressRequestRef.current?.abort();
+    workProgressRequestInFlightRef.current = false;
+    setWorkProgressPageItems([]);
+    setHasMoreWorkProgress(true);
+    void loadWorkProgressPage(0, true);
+    return () => {
+      workProgressRequestRef.current?.abort();
+      workProgressRequestInFlightRef.current = false;
+    };
+  }, [loadWorkProgressPage, newestProgressUpdateId, page]);
+  useEffect(() => {
+    const sentinel = workProgressSentinelRef.current;
+    if (!sentinel || page !== "Work Progress" || loadingWorkProgress || !hasMoreWorkProgress ||
+      workProgressLoadError || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        void loadWorkProgressPage(workProgressPageItems.length, false);
+      }
+    }, { rootMargin: "200px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreWorkProgress, loadWorkProgressPage, loadingWorkProgress, page, workProgressLoadError, workProgressPageItems.length]);
   const engineerUpdates = data.activities.filter((item) =>
     item.kind === "progress" &&
     (role !== "Employee" || (item.actor === currentUser && scopedProjects.some((project) => project.name === item.project))) &&
@@ -606,7 +670,18 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         <section className="people-section"><div className="people-section-heading"><h3 className="people-section-title">Clients</h3>{role === "Owner" && <button className="button button-primary" type="button" onClick={() => onCreatePerson("Client")}>＋ Add client</button>}</div>{renderPeople(data.people.filter((person) => person.role === "Client"))}</section>
       </>}
     </section>}
-    {page === "Work Progress" && (role === "Client" || role === "Owner" || role === "ProjectManager") && <section className="panel feature-panel"><div className="list-toolbar"><div><span className="panel-kicker">{role === "Client" ? "FROM YOUR PROJECT TEAM" : "SITE TEAM UPDATES"}</span><h2 className="list-title">Work progress</h2><p className="feature-subtitle">{role === "Client" ? "Updates and photos shared by your project team." : "Review site updates and share work completed at your projects."}</p></div><div className="toolbar-actions">{role !== "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("progress")}>＋ Submit work update</button>}<select className="select-button" aria-label="Filter work progress by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter work progress by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>{clientWorkProgress.length > 0 ? <div className="progress-update-list">{clientWorkProgress.map(renderProgressRow)}</div> : <div className="inline-empty">{workProgressProject !== "All" ? `No work progress updates were shared for ${workProgressProject}${workProgressDate ? " on this date" : ""}.` : workProgressDate ? "No work progress updates were shared on this date." : "No work progress updates have been shared yet."}</div>}</section>}
+    {page === "Work Progress" && (role === "Client" || role === "Owner" || role === "ProjectManager") && <section className="panel feature-panel">
+      <div className="list-toolbar"><div><span className="panel-kicker">{role === "Client" ? "FROM YOUR PROJECT TEAM" : "SITE TEAM UPDATES"}</span><h2 className="list-title">Work progress</h2><p className="feature-subtitle">{role === "Client" ? "Updates and photos shared by your project team." : "Review site updates and share work completed at your projects."}</p></div><div className="toolbar-actions">{role !== "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("progress")}>＋ Submit work update</button>}<select className="select-button" aria-label="Filter work progress by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter work progress by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>
+      {workProgressPageItems.length > 0
+        ? <div className="progress-update-list">{workProgressPageItems.map(renderProgressRow)}</div>
+        : loadingWorkProgress
+          ? <div className="inline-empty">Loading work progress…</div>
+          : <div className="inline-empty">{workProgressProject !== "All" ? `No work progress updates were shared for ${workProgressProject}${workProgressDate ? " on this date" : ""}.` : workProgressDate ? "No work progress updates were shared on this date." : "No work progress updates have been shared yet."}</div>}
+      {workProgressLoadError ? <div className="projects-load-error" role="alert">{workProgressLoadError} <button className="text-link" type="button" onClick={() => void loadWorkProgressPage(workProgressPageItems.length, workProgressPageItems.length === 0)}>Retry</button></div>
+        : hasMoreWorkProgress && (typeof IntersectionObserver === "undefined"
+          ? <button className="button button-outline projects-load-fallback" type="button" onClick={() => void loadWorkProgressPage(workProgressPageItems.length, false)} disabled={loadingWorkProgress}>{loadingWorkProgress ? "Loading…" : "Load 5 more updates"}</button>
+          : <div ref={workProgressSentinelRef} className="projects-load-sentinel" role="status" aria-live="polite">{loadingWorkProgress ? "Loading work progress…" : "Scroll to load more updates"}</div>)}
+    </section>}
     {(page === "Work Progress" || page === "Progress Updates") && selectedWorkProgress && <div className="client-progress-gallery-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedWorkProgress(null); }}>
       <section className="client-progress-gallery" role="dialog" aria-modal="true" aria-label={`${activeWorkProgressPhoto?.project ?? selectedWorkProgress.project} progress photos`}>
         <header className="client-progress-gallery-header"><strong>{activeWorkProgressPhoto?.project ?? selectedWorkProgress.project} - Progress Photos</strong>{activeWorkProgressPhoto?.attachment && <button className="button button-outline" type="button" onClick={() => void downloadWorkProgressPhoto(activeWorkProgressPhoto, workProgressPhotoIndex)}>↓ Download</button>}<button type="button" aria-label="Close progress photos" onClick={() => setSelectedWorkProgress(null)}>×</button></header>

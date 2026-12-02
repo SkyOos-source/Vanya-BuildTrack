@@ -267,6 +267,11 @@ export function RegisterRoutes(app: Router) {
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsSiteVisitsController_list: Record<string, TsoaRoute.ParameterSchema> = {
+                offset: {"in":"query","name":"offset","dataType":"double"},
+                limit: {"in":"query","name":"limit","dataType":"double"},
+                engineer: {"in":"query","name":"engineer","dataType":"string"},
+                project: {"in":"query","name":"project","dataType":"string"},
+                date: {"in":"query","name":"date","dataType":"string"},
         };
         app.get('/api/site-visits',
             ...(fetchMiddlewares<RequestHandler>(SiteVisitsController)),
@@ -447,6 +452,10 @@ export function RegisterRoutes(app: Router) {
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsProjectsController_list: Record<string, TsoaRoute.ParameterSchema> = {
+                offset: {"in":"query","name":"offset","dataType":"double"},
+                limit: {"in":"query","name":"limit","dataType":"double"},
+                search: {"in":"query","name":"search","dataType":"string"},
+                status: {"in":"query","name":"status","dataType":"string"},
         };
         app.get('/api/projects',
             ...(fetchMiddlewares<RequestHandler>(ProjectsController)),
@@ -567,6 +576,11 @@ export function RegisterRoutes(app: Router) {
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsProgressController_list: Record<string, TsoaRoute.ParameterSchema> = {
+                offset: {"in":"query","name":"offset","dataType":"double"},
+                limit: {"in":"query","name":"limit","dataType":"double"},
+                project: {"in":"query","name":"project","dataType":"string"},
+                date: {"in":"query","name":"date","dataType":"string"},
+                timezoneOffset: {"in":"query","name":"timezoneOffset","dataType":"double"},
         };
         app.get('/api/progress',
             ...(fetchMiddlewares<RequestHandler>(ProgressController)),

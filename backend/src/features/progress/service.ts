@@ -4,7 +4,23 @@ import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 import { activities, progressUpdates } from "./data";
 
-export const listProgress = () => progressUpdates();
+export function listProgress(options: { offset?: number; limit?: number; project?: string; date?: string; timezoneOffset?: number } = {}) {
+  const matchingUpdates = progressUpdates().filter((activity) => {
+    if (options.project && options.project !== "All" && activity.project !== options.project) return false;
+    if (options.date) {
+      if (!activity.createdAt || !Number.isInteger(options.timezoneOffset ?? 0)) return false;
+      const timestamp = Date.parse(activity.createdAt);
+      if (!Number.isFinite(timestamp)) return false;
+      const localDate = new Date(timestamp - (options.timezoneOffset ?? 0) * 60_000).toISOString().slice(0, 10);
+      if (localDate !== options.date) return false;
+    }
+    return true;
+  });
+  const offset = options.offset ?? 0;
+  return options.limit === undefined
+    ? matchingUpdates.slice(offset)
+    : matchingUpdates.slice(offset, offset + options.limit);
+}
 
 export async function createProgress(body: any) {
   const description = readText(body?.description);

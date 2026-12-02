@@ -2,7 +2,17 @@ import { nextId, people, readProject, readText } from "../../data/store";
 import { projects } from "./data";
 import { failure, result } from "../shared";
 
-export const listProjects = () => projects;
+export function listProjects(options: { offset?: number; limit?: number; search?: string; status?: string } = {}) {
+  const search = options.search?.trim().toLowerCase();
+  const matchingProjects = projects.filter((project) =>
+    (!search || `${project.name} ${project.site} ${project.client}`.toLowerCase().includes(search)) &&
+    (!options.status || options.status === "All" || project.status === options.status)
+  );
+  const offset = options.offset ?? 0;
+  return options.limit === undefined
+    ? matchingProjects.slice(offset)
+    : matchingProjects.slice(offset, offset + options.limit);
+}
 
 function selectedNames(body: any, pluralKey: "engineers" | "projectManagers", singularKey: "engineer" | "projectManager", required: boolean) {
   const plural = body?.[pluralKey];

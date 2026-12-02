@@ -162,7 +162,7 @@ app.use((request, response, next) => {
         });
       }
     }
-    const scopedBody = scopeApiResponse(request.path, body, response.locals.authSession);
+    const scopedBody = scopeApiResponse(request.path, body, response.locals.authSession, request.query);
     const sentResponse = sendJson(scopedBody);
     releaseIfClosed();
     return sentResponse;

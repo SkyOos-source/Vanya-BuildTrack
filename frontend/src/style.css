@@ -305,6 +305,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .project-panel, .table-panel, .visit-panel, .instructions-panel, .my-sites-panel, .today-panel, .timeline-panel, .client-quote-panel, .photo-update-panel, .client-spend-panel { padding: 17px 18px; }
 .heading-count { margin-left: 4px; color: #a29a93; font: 500 11px "DM Sans", sans-serif; }
 .project-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.projects-load-sentinel, .projects-load-error, .projects-load-fallback { margin-top: 14px; text-align: center; }
+.projects-load-sentinel { padding: 10px; color: #938c85; font-size: 12px; }
+.projects-load-error { color: #b42318; font-size: 13px; }
+.projects-load-fallback { display: block; margin-left: auto; margin-right: auto; }
 .portfolio-card { overflow: hidden; padding: 0; border: 1px solid var(--border); border-radius: 7px; background: #fff; cursor: pointer; text-align: left; transition: box-shadow .18s, transform .18s; }
 .portfolio-card:hover { box-shadow: 0 5px 18px rgba(47, 36, 27, .1); transform: translateY(-2px); }
 .portfolio-image { position: relative; display: flex; height: 124px; flex-direction: column; justify-content: space-between; padding: 10px; background-position: center; background-size: cover; color: #fff; }

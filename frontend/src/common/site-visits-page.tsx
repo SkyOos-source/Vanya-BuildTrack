@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { apiFetch } from "./api";
 import type { Project, Role, SiteVisit, SiteVisitProof } from "./types";
 import { DateInput, StatusBadge } from "./components";
 import { captureCameraPhoto, compressImageFile, formatElapsedTime, reverseGeocode, siteVisitDateParts, withRetryGuidance } from "./utils";
 
 export type SiteVisitAction = "check-in" | "check-out";
+const SITE_VISITS_PAGE_SIZE = 5;
 
 function VisitProof({ proof, label, fallbackLocation, onPreview }: { proof?: SiteVisitProof; label: string; fallbackLocation: string; onPreview: (proof: SiteVisitProof, label: string, fallbackLocation: string) => void }) {
   if (!proof) return null;
@@ -56,14 +58,83 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   const [projectFilter, setProjectFilter] = useState("All");
   const [visitDateFilter, setVisitDateFilter] = useState("");
   const [photoPreview, setPhotoPreview] = useState<{ proof: SiteVisitProof; label: string; fallbackLocation: string } | null>(null);
+  const [pageVisits, setPageVisits] = useState<SiteVisit[]>([]);
+  const [hasMoreVisits, setHasMoreVisits] = useState(true);
+  const [loadingVisits, setLoadingVisits] = useState(true);
+  const [visitLoadError, setVisitLoadError] = useState("");
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const cameraRequestRef = useRef(0);
   const proofSubmissionInFlight = useRef(false);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+  const activeRequestRef = useRef<AbortController | null>(null);
+  const requestInFlightRef = useRef(false);
   useEffect(() => {
     if (!cameraStream) return;
     if (cameraVideoRef.current) cameraVideoRef.current.srcObject = cameraStream;
     return () => cameraStream.getTracks().forEach((track) => track.stop());
   }, [cameraStream]);
+
+  const loadSiteVisitPage = useCallback(async (offset: number, replace: boolean) => {
+    if (requestInFlightRef.current) return;
+    const controller = new AbortController();
+    activeRequestRef.current = controller;
+    requestInFlightRef.current = true;
+    setLoadingVisits(true);
+    setVisitLoadError("");
+
+    try {
+      const params = new URLSearchParams({
+        offset: String(offset),
+        limit: String(SITE_VISITS_PAGE_SIZE),
+        engineer: role === "Owner" ? engineerFilter : "All",
+        project: projectFilter,
+        date: visitDateFilter
+      });
+      const response = await apiFetch(`/api/site-visits?${params}`, { signal: controller.signal });
+      if (!response.ok) throw new Error(`Site visits request failed (${response.status}).`);
+      const result: unknown = await response.json();
+      if (!Array.isArray(result)) throw new Error("Site visits request returned invalid data.");
+      const records = result as SiteVisit[];
+      if (controller.signal.aborted) return;
+      setPageVisits((current) => replace ? records : [...current, ...records]);
+      setHasMoreVisits(records.length === SITE_VISITS_PAGE_SIZE);
+    } catch (loadError) {
+      if (!controller.signal.aborted) {
+        console.error("Unable to load site visit page:", loadError);
+        setVisitLoadError(loadError instanceof Error ? loadError.message : "Site visits could not be loaded.");
+      }
+    } finally {
+      if (activeRequestRef.current === controller) {
+        activeRequestRef.current = null;
+        requestInFlightRef.current = false;
+        setLoadingVisits(false);
+      }
+    }
+  }, [engineerFilter, projectFilter, role, visitDateFilter]);
+
+  useEffect(() => {
+    activeRequestRef.current?.abort();
+    requestInFlightRef.current = false;
+    setPageVisits([]);
+    setHasMoreVisits(true);
+    void loadSiteVisitPage(0, true);
+    return () => {
+      activeRequestRef.current?.abort();
+      requestInFlightRef.current = false;
+    };
+  }, [loadSiteVisitPage, visits]);
+
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || loadingVisits || !hasMoreVisits || visitLoadError || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        void loadSiteVisitPage(pageVisits.length, false);
+      }
+    }, { rootMargin: "200px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreVisits, loadSiteVisitPage, loadingVisits, pageVisits.length, visitLoadError]);
 
   const openCamera = async (facingMode: "user" | "environment") => {
     const requestId = ++cameraRequestRef.current;
@@ -115,7 +186,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     .filter((visit) => (role !== "Employee" && role !== "ProjectManager") || visit.engineer === currentUser)
     .flatMap((visit) => role === "Owner" ? [visit.project, visit.site] : [visit.project]))]
     .sort((left, right) => left.localeCompare(right));
-  const visibleVisits = visits
+  const visibleVisits = pageVisits
     .filter((visit) => (role !== "Employee" && role !== "ProjectManager") || visit.engineer === currentUser)
     .filter((visit) => role !== "Owner" || engineerFilter === "All" || visit.engineer === engineerFilter)
     .filter((visit) => role !== "Owner" || projectFilter === "All" || visit.project === projectFilter || visit.site === projectFilter)
@@ -225,11 +296,16 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
           </div>}
         </article>;
         })}</div>
-        : <div className="inline-empty">{role === "Employee"
+        : loadingVisits ? <div className="inline-empty">Loading site visits…</div>
+          : <div className="inline-empty">{role === "Employee"
           ? projectFilter !== "All" || visitDateFilter ? "No site visits match these filters." : "No site visits are in progress or completed yet."
           : engineerFilter !== "All" || projectFilter !== "All" || visitDateFilter
             ? "No engineer site visits match these filters."
             : "No engineer site visits have been recorded yet."}</div>}
+      {visitLoadError ? <div className="projects-load-error" role="alert">{visitLoadError} <button className="text-link" type="button" onClick={() => void loadSiteVisitPage(pageVisits.length, pageVisits.length === 0)}>Retry</button></div>
+        : hasMoreVisits && (typeof IntersectionObserver === "undefined"
+          ? <button className="button button-outline projects-load-fallback" type="button" onClick={() => void loadSiteVisitPage(pageVisits.length, false)} disabled={loadingVisits}>{loadingVisits ? "Loading…" : "Load 5 more site visits"}</button>
+          : <div ref={loadMoreRef} className="projects-load-sentinel" role="status" aria-live="polite">{loadingVisits ? "Loading site visits…" : "Scroll to load more site visits"}</div>)}
     </section>
 
     {capture && <div className="attendance-preview-scrim" role="presentation" onMouseDown={(event) => {

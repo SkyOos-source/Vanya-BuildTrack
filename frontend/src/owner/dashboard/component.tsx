@@ -11,7 +11,7 @@ export function OwnerDashboard({ data, selectedMonth, onMonthChange, onNavigate,
   const totalExpenditure = loggedExpenses.reduce((total, expense) => total + expense.amount, 0);
   const profit = totalRevenue - totalExpenditure;
   const expenditureRatio = totalRevenue > 0 ? Math.min(Math.max(totalExpenditure / totalRevenue * 100, 0), 100) : 0;
-  const chart = data.projects.map((project) => ({
+  const chart = data.projects.slice(0, 5).map((project) => ({
     project: project.name,
     revenue: receivedPayments.filter((payment) => payment.project === project.name)
       .reduce((total, payment) => total + payment.amount, 0) / 1000,
