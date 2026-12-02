@@ -37,7 +37,7 @@ function quote(id: string, projectName: string, clientName: string): Quote {
     client: clientName,
     amount: 100,
     date: "16 Nov 2026",
-    status: "Awaiting review"
+    status: "Available"
   };
 }
 
@@ -372,7 +372,7 @@ test("engineers can only log usage against their own material assignments", () =
   }
 });
 
-test("clients can review only quotations for their assigned project", () => {
+test("clients cannot review quotations", () => {
   const projectsBefore = [...projects];
   const peopleBefore = [...people];
   const quotationsBefore = [...quotations];
@@ -392,7 +392,7 @@ test("clients can review only quotations for their assigned project", () => {
     );
 
     assert.equal(authorizeApiRequest(request("PATCH", "/api/quotations/q2"), client).allowed, false);
-    assert.equal(authorizeApiRequest(request("PATCH", "/api/quotations/q1"), client).allowed, true);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/quotations/q1"), client).allowed, false);
     assert.equal(authorizeApiRequest(request("POST", "/api/projects"), client).allowed, false);
     assert.equal(authorizeApiRequest(request("GET", "/api/people"), client).allowed, true);
     const scopedPeople = scopeApiResponse("/api/people", people, client) as typeof people;

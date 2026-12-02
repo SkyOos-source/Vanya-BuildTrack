@@ -30,7 +30,7 @@ export async function createQuotation(body: any) {
     ...(client ? { clientEmail: client.email.toLowerCase() } : {}),
     amount,
     date: today(),
-    status: "Awaiting review",
+    status: "Available",
     ...(uploadedAttachment ? { attachment: uploadedAttachment } : {})
   };
   quotations.unshift(quote);
@@ -46,7 +46,7 @@ export async function createQuotation(body: any) {
     ...(quote.client !== "Unassigned" ? {
       push: {
         title: "New quotation from Vanya BuildTrack",
-        body: `A quotation for ${quote.project} is ready for your review.`,
+        body: `A new quotation for ${quote.project} is available to view.`,
         targets: [{ role: "client" as const, userName: quote.client, url: "/client/my-projects" }]
       }
     } : {})
@@ -54,23 +54,3 @@ export async function createQuotation(body: any) {
   return result({ record: quote }, 201);
 }
 
-export function updateQuotation(id: string, body: any) {
-  const status = body?.status;
-  if (status !== "Approved" && status !== "Declined") return failure(400, "Quotation status must be Approved or Declined.");
-  const quote = quotations.find((item) => item.id === id);
-  if (!quote) return failure(404, "Quotation not found.");
-  const newlyApproved = status === "Approved" && quote.status !== "Approved";
-  quote.status = status;
-  publishWorkspaceUpdate({
-    resource: "quotations",
-    project: quote.project,
-    ...(newlyApproved ? {
-      push: {
-        title: "Quotation approved",
-        body: `The quotation for ${quote.project} was approved by the client.`,
-        targets: [{ role: "owner" as const, url: "/admin/quotations" }]
-      }
-    } : {})
-  });
-  return result({ record: quote });
-}

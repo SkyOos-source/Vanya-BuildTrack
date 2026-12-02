@@ -33,7 +33,7 @@ export function OwnerDashboard({ data, selectedMonth, onMonthChange, onNavigate,
       </article>
       <StatCard label="Active projects" value={String(activeSites).padStart(2, "0")} note="Across your portfolio" icon="▦" trend={`${data.projects.length} total projects`} />
       <StatCard label="Active sites" value={String(activeSites).padStart(2, "0")} note="Not completed or cancelled" icon="⌖" trend={`${activeSites} active sites`} />
-      <StatCard label="Needs your review" value={String(pendingExpenses + data.quotes.filter((item) => item.status === "Awaiting review").length).padStart(2, "0")} note="Expenses & quotations" icon="◷" trend={`${pendingExpenses} pending expenses`} attention />
+      <StatCard label="Needs your review" value={String(pendingExpenses).padStart(2, "0")} note="Pending expenses" icon="◷" trend={`${pendingExpenses} pending expenses`} attention />
     </div>
     <div className="dashboard-grid">
       <section className="panel chart-panel">

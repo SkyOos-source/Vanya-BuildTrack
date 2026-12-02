@@ -7,6 +7,7 @@ export function listQuotationsWithClientEmails() {
     const client = people.find((person) => person.role === "Client" && person.project === quote.project);
     return {
       ...quote,
+      status: "Available",
       ...(client ? { clientEmail: client.email.toLowerCase() } : {})
     };
   });

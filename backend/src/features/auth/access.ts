@@ -441,14 +441,6 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       body.client = session.name;
       return { allowed: true };
     }
-    if (method === "PATCH" && /^\/api\/quotations\/[^/]+$/.test(path)) {
-      const id = path.slice("/api/quotations/".length);
-      const quote = quotations.find((item) => item.id === id);
-      if (!quote || !projectNames.has(quote.project) || !sameName(quote.client, session.name)) {
-        return { allowed: false, status: 403, error: "You can only review quotations for your assigned project." };
-      }
-      return { allowed: true };
-    }
     return { allowed: false, status: 403, error: "This action is not available to clients." };
   }
   return { allowed: false, status: 403, error: "This action is not available to this account." };

@@ -864,15 +864,8 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           icon: "◈",
           page: "Materials"
         })),
-        ...data.quotes.filter((quote) => quote.status.toLowerCase().includes("review")).map((quote) => ({
-          title: "Quotation needs review",
-          detail: `${quote.title} · ${quote.project}`,
-          time: quote.date,
-          icon: "▤",
-          page: "Quotations"
-        })),
-        ...data.quotes.filter((quote) => quote.status === "Approved").map((quote) => ({
-          title: "Quotation approved by client",
+        ...data.quotes.map((quote) => ({
+          title: "Quotation available",
           detail: `${quote.title} · ${quote.project}`,
           time: quote.date,
           icon: "▤",
@@ -911,8 +904,8 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         icon: activity.kind === "progress" ? "▥" : "◷",
         page: "Timeline"
       })),
-      ...data.quotes.filter((quote) => (quote.client === userName || clientProjectNames.has(quote.project)) && (quote.status === "Sent to client" || quote.status === "Awaiting review" || quote.status === "Changes requested")).map((quote) => ({
-        title: quote.status === "Sent to client" ? "Quotation ready for review" : "Quotation updated",
+      ...data.quotes.filter((quote) => quote.client === userName || clientProjectNames.has(quote.project)).map((quote) => ({
+        title: "New quotation available",
         detail: `${quote.title} · ${quote.project}`,
         time: quote.date,
         icon: "▤",
@@ -1191,22 +1184,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     } finally {
       recordSubmissionInFlight.current = false;
       setRecordSubmissionBusy(false);
-    }
-  };
-
-  const updateQuote = async (quote: Quote, decision: "Approved" | "Declined") => {
-    const release = acquireMutation(`quotation:${quote.id}`);
-    if (!release) return;
-    try {
-      const response = await apiFetch(`/api/quotations/${quote.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: decision }) });
-      if (!response.ok) throw new Error(`Quotation update failed (${response.status})`);
-      setData((current) => ({ ...current, quotes: current.quotes.map((item) => item.id === quote.id ? { ...item, status: decision } : item) }));
-      showToast(`Quotation ${decision.toLowerCase()}.`);
-    } catch (error) {
-      console.error("Unable to update quotation:", error);
-      showToast(withRetryGuidance("Could not update quotation. Check the API connection."));
-    } finally {
-      release();
     }
   };
 
@@ -1741,7 +1718,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     onCreate: openProjectCreate,
     onEditProject: editProject,
     onCreatePerson: createPerson,
-    onQuote: updateQuote,
     onExpenseStatus: updateExpense,
     onMaterialRequestStatus: updateMaterialRequest,
     onVisitStatus: updateVisit,
@@ -1779,7 +1755,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           {navigation[role].map((item) => (
             <button key={item.label} className={`nav-item ${page === item.label ? "nav-active" : ""}`} onClick={() => { navigateToPage(item.label); setMobileNavOpen(false); }}>
               <span className="nav-icon"><NavigationIcon name={item.icon} /></span><span>{item.label}</span>
-              {item.label === "Quotations" && role === "Owner" && data.quotes.filter((quote) => quote.status.toLowerCase().includes("review")).length > 0 && <span className="nav-count">{data.quotes.filter((quote) => quote.status.toLowerCase().includes("review")).length}</span>}
             </button>
           ))}
         </nav>
@@ -1824,7 +1799,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           {page === "Dashboard" && role === "Owner" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} />}
           {page === "Dashboard" && role === "ProjectManager" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} />}
           {page === "Dashboard" && role === "Employee" && <EngineerDashboard data={data} currentUser={currentUser} onNavigate={navigateToPage} />}
-          {page === "Dashboard" && role === "Client" && <ClientDashboard data={data} currentUser={currentUser} currentUserEmail={userEmail} onNavigate={navigateToPage} onQuote={updateQuote} />}
+          {page === "Dashboard" && role === "Client" && <ClientDashboard data={data} currentUser={currentUser} currentUserEmail={userEmail} onNavigate={navigateToPage} />}
           {page === "Financial Overview" && role === "Owner" && (dashboardDataLoading
             ? <div className="panel inline-empty" role="status">Loading financial data…</div>
             : dashboardDataLoadError
