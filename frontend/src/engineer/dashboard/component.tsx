@@ -1,7 +1,7 @@
 import type { DashboardData } from "../../common/types";
 import { ExpenseRows, StatCard } from "../../common/components";
 import { getProjectEngineers } from "../../common/project-assignments";
-import { resolveProjectImageUrl } from "../../common/utils";
+import { isLoggedExpense, resolveProjectImageUrl } from "../../common/utils";
 
 export function EngineerDashboard({ data, currentUser, onNavigate }: { data: DashboardData; currentUser: string; onNavigate: (page: string) => void }) {
   const projects = data.projects.filter((project) => getProjectEngineers(project).some((name) => name.toLowerCase() === currentUser.toLowerCase()));
@@ -23,6 +23,6 @@ export function EngineerDashboard({ data, currentUser, onNavigate }: { data: Das
     <div className="dashboard-grid engineer-grid">
       <section className="panel my-sites-panel"><div className="panel-heading compact"><div><span className="panel-kicker">YOUR ASSIGNMENTS</span><h2>My active sites</h2></div><button className="text-link" onClick={() => onNavigate("My Sites")}>All sites ↗</button></div><div className="engineer-sites">{projects.map((project) => <article className="engineer-site-card" key={project.id}><div className="site-image" style={{ backgroundImage: `linear-gradient(0deg, rgba(33,30,28,.72), transparent 70%), url("${resolveProjectImageUrl(project.image) ?? ""}")` }}><span className="site-id">{project.id}</span><span className="site-status"><i /> {project.status}</span></div><div className="engineer-site-body"><div className="site-title-row"><div><h3>{project.name}</h3><span>⌖ {project.site}</span></div><button className="icon-button" aria-label={`Open ${project.name}`} onClick={() => onNavigate("My Sites")}>↗</button></div><div className="progress-label"><span>Overall progress</span><strong>{project.progress}%</strong></div><div className="progress-track"><i style={{ width: `${project.progress}%` }} /></div><div className="site-task-row"><span>Next milestone</span><strong>{project.dueDate}</strong></div></div></article>)}</div>{!projects.length && <div className="inline-empty">No projects are assigned to your account yet.</div>}</section>
     </div>
-    <div className="bottom-grid engineer-bottom-grid"><section className="panel table-panel"><div className="panel-heading compact"><div><span className="panel-kicker">YOUR SUBMISSIONS</span><h2>Recent expenses</h2></div><button className="text-link" onClick={() => onNavigate("Expenses")}>History ↗</button></div><ExpenseRows expenses={data.expenses.filter((item) => item.submittedBy === currentUser).slice(0, 3)} /></section></div>
+    <div className="bottom-grid engineer-bottom-grid"><section className="panel table-panel"><div className="panel-heading compact"><div><span className="panel-kicker">YOUR SUBMISSIONS</span><h2>Recent expenses</h2></div><button className="text-link" onClick={() => onNavigate("Expenses")}>History ↗</button></div><ExpenseRows expenses={data.expenses.filter((item) => item.submittedBy === currentUser && isLoggedExpense(item)).slice(0, 3)} /></section></div>
   </>;
 }

@@ -23,7 +23,7 @@ Owners manage their organization, projects, people, finances, and overall constr
   - Assign material quantities to project engineers, track usage against each balance, and approve or decline requests for additional materials.
   - Assign spending funds to site engineers and track each allocation's spent and remaining balance, including negative balances when spending exceeds assigned funds.
   - Log project expenses with descriptions and up to five receipt or photo attachments; show attachment counts and thumbnails, with a large preview on click. Only logged expenses count toward project expenditure and profit.
-  - Review engineers' requests for additional funds separately from logged spending.
+  - Review engineers' requests for additional funds separately from logged spending; requests do not require a project or receipt image, while approval requires the owner to upload payment evidence and adds the amount to the engineer's assigned funds.
   - View project-wise expense reports.
 - **Project payments**
   - Record cash or online payments against a project and review the total and payment history.
@@ -59,7 +59,7 @@ Site engineers record field activity and keep owners and clients informed.
 - Record the overall project completion percentage and mark start or completion photos. Reaching 100% prompts the site engineer for a completion summary, which is shown in the completion report.
 - Log use against owner-assigned material quantities and request additional materials when needed.
 - Log expenses against owner-assigned funds even when spending exceeds the remaining balance; show the balance as negative until the owner assigns more funds. Select a project and upload up to five supporting receipt images.
-- Request additional funds separately when the assigned balance is insufficient.
+- Request additional funds without selecting a project or uploading a receipt; approved requests add to the assigned balance after the owner uploads payment evidence.
 - Record worker attendance and upload supporting photos.
 - Review attendance hours between check-in and check-out.
 - View instructions and updates from the owner.

@@ -87,15 +87,15 @@ export async function createExpense(body: any) {
     ? body?.attachment ? [body.attachment] : []
     : body.attachments;
   const isLog = body?.entryType === "log";
-  if (!project || !projects.some((item) => item.name === project)) {
+  if ((project && !projects.some((item) => item.name === project)) || (isLog && !project)) {
     return failure(400, "Select an existing project for this expense.");
   }
   if (!description || amount === null || !Array.isArray(attachmentValues) || attachmentValues.length > 5) {
-    return failure(400, "Expense description, project, positive amount with no more than two decimal places, and up to 5 image attachments are required.");
+    return failure(400, "Expense description and a positive amount with no more than two decimal places are required; up to 5 image attachments are allowed.");
   }
   const attachments = attachmentValues.map(readCompressedImage);
   if (attachments.some((attachment) => !attachment)) {
-    return failure(400, "Expense description, project, positive amount with no more than two decimal places, and a valid image attachment are required.");
+    return failure(400, "Expense description, positive amount with no more than two decimal places, and valid image attachments are required.");
   }
   const uploadedAttachments: string[] = [];
   for (const attachment of attachments) {
@@ -122,7 +122,7 @@ export async function createExpense(body: any) {
     if (!isLog) return failure(400, "Expense requests cannot be charged to an allocation.");
   }
   const expense = {
-    id: nextId("expense"), project, category: "Other", description, amount, date: today(),
+    id: nextId("expense"), ...(project ? { project } : {}), category: "Other", description, amount, date: today(),
     submittedBy: readText(body?.submittedBy) ?? "Arjun Mehta",
     ...(uploadedAttachments.length ? { attachment: uploadedAttachments[0], attachments: uploadedAttachments } : {}),
     status: isLog ? "Logged" : "Pending review",
@@ -133,7 +133,7 @@ export async function createExpense(body: any) {
   return result({ record: expense }, 201);
 }
 
-export function updateExpense(id: string, body: any) {
+export async function updateExpense(id: string, body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {
   const expense = expenses.find((item) => item.id === id);
   if (!expense) return failure(404, "Expense not found.");
   if (expense.entryType === "log" || expense.status === "Logged") {
@@ -141,6 +141,42 @@ export function updateExpense(id: string, body: any) {
   }
   const status = body?.status;
   if (!["Approved", "Declined", "Paid"].includes(status)) return failure(400, "Expense status must be Approved, Declined, or Paid.");
+  if (status !== "Approved") {
+    expense.status = status;
+    return result({ record: expense });
+  }
+  if (expense.status !== "Pending review") {
+    return failure(400, "Only pending extra-funds requests can be approved.");
+  }
+  const receipt = readCompressedImage(body?.receipt);
+  if (!receipt) return failure(400, "Upload a valid payment image before approving this extra-funds request.");
+  const assignee = people.find((person) =>
+    person.name.toLowerCase() === expense.submittedBy.toLowerCase() &&
+    (person.role === "Site Engineer" || person.role === "Project Manager")
+  );
+  if (!assignee) return failure(400, "The requesting engineer could not be found.");
+  let uploadedReceipt: string;
+  try {
+    uploadedReceipt = await uploadImage(receipt, "expense-allocations");
+  } catch (error) {
+    return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Payment image could not be uploaded.");
+  }
+  if (expense.status !== "Pending review") {
+    return failure(400, "Only pending extra-funds requests can be approved.");
+  }
+  const allocation: ExpenseAllocation = {
+    id: nextId("expense-allocation"),
+    engineer: assignee.name,
+    assigneeRole: assignee.role === "Project Manager" ? "Project Manager" : "Site Engineer",
+    ...(expense.project ? { project: expense.project } : {}),
+    amount: expense.amount,
+    assignedAt: today(),
+    assignedBy: readText(body?.assignedBy) ?? "Owner",
+    receipt: uploadedReceipt
+  };
   expense.status = status;
-  return result({ record: expense });
+  expense.allocationId = allocation.id;
+  expense.approvalReceipt = uploadedReceipt;
+  expenseAllocations.unshift(allocation);
+  return result({ record: expense, allocation: allocationTotals(allocation) });
 }

@@ -598,6 +598,9 @@
 			},
 			"Expense": {
 				"properties": {
+					"approvalReceipt": {
+						"type": "string"
+					},
 					"allocationId": {
 						"type": "string"
 					},
@@ -650,7 +653,6 @@
 					"amount",
 					"description",
 					"category",
-					"project",
 					"id"
 				],
 				"type": "object"
@@ -1106,9 +1108,6 @@
 											"attachment": {
 												"type": "string"
 											},
-											"status": {
-												"type": "string"
-											},
 											"date": {
 												"type": "string"
 											},
@@ -1128,18 +1127,21 @@
 											"id": {
 												"type": "string"
 											},
+											"status": {
+												"type": "string"
+											},
 											"clientEmail": {
 												"type": "string"
 											}
 										},
 										"required": [
-											"status",
 											"date",
 											"amount",
 											"client",
 											"title",
 											"project",
-											"id"
+											"id",
+											"status"
 										],
 										"type": "object"
 									},
@@ -2487,9 +2489,6 @@
 													"attachment": {
 														"type": "string"
 													},
-													"status": {
-														"type": "string"
-													},
 													"date": {
 														"type": "string"
 													},
@@ -2509,18 +2508,21 @@
 													"id": {
 														"type": "string"
 													},
+													"status": {
+														"type": "string"
+													},
 													"clientEmail": {
 														"type": "string"
 													}
 												},
 												"required": [
-													"status",
 													"date",
 													"amount",
 													"client",
 													"title",
 													"project",
-													"id"
+													"id",
+													"status"
 												],
 												"type": "object"
 											},

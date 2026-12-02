@@ -440,6 +440,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       let update: {
         resource?: unknown;
         visit?: SiteVisit;
+        expense?: Expense;
         action?: unknown;
         push?: { body: string; targets: Array<{ role: string; userName?: string; userEmail?: string }> };
       };
@@ -464,6 +465,20 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
             }
           } catch (error) {
             console.error("Unable to refresh site visits after a real-time update:", error);
+          }
+        })();
+        return;
+      }
+      if (role === "Employee" && update.resource === "expenses" && update.expense?.submittedBy === userName) {
+        void (async () => {
+          try {
+            const response = await apiFetch("/api/expenses");
+            if (!response.ok) throw new Error(`Expense refresh failed (${response.status})`);
+            const records: unknown = await response.json();
+            if (!Array.isArray(records)) throw new Error("Expense refresh returned invalid data.");
+            setData((current) => ({ ...current, expenses: records as DashboardData["expenses"] }));
+          } catch (error) {
+            console.error("Unable to refresh expenses:", error);
           }
         })();
         return;
@@ -959,7 +974,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         ? [...form.getAll("attachments"), ...form.getAll("cameraAttachments")].filter((file): file is File => file instanceof File && file.size > 0)
         : [];
       const progressAttachments = modal === "progress" ? await readFileDataUrls(progressFiles) : undefined;
-      const expenseFiles = modal === "expense" || modal === "expense-log"
+      const expenseFiles = modal === "expense-log"
         ? form.getAll("attachments").filter((file): file is File => file instanceof File && file.size > 0)
         : [];
       if (expenseFiles.length > 5) throw new Error("You can upload up to 5 expense images.");
@@ -1030,7 +1045,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         requestId: form.get("requestId"),
         allocationId: form.get("allocationId"),
         attachment,
-        attachments: modal === "expense" || modal === "expense-log" ? expenseAttachments : progressAttachments,
+        attachments: modal === "expense-log" ? expenseAttachments : progressAttachments,
         quotationAttachment,
         stage: modal === "progress" ? form.get("stage") : undefined,
         progress: modal === "progress" ? form.get("progress") : undefined,
@@ -1152,24 +1167,30 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     }
   };
 
-  const updateExpense = async (expense: Expense, status: "Approved" | "Declined" | "Paid") => {
+  const updateExpense = async (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string): Promise<boolean> => {
     const release = acquireMutation(`expense:${expense.id}`);
-    if (!release) return;
+    if (!release) return false;
     try {
       const response = await apiFetch(`/api/expenses/${expense.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status, receipt })
       });
-      const result = await response.json() as { record?: Expense; error?: string };
+      const result = await response.json() as { record?: Expense; allocation?: ExpenseAllocation; error?: string };
       if (!response.ok || !result.record) throw new Error(result.error || `Expense update failed (${response.status})`);
-      setData((current) => ({ ...current, expenses: current.expenses.map((item) => item.id === expense.id ? result.record! : item) }));
-      showToast(`Expense ${status.toLowerCase()}.`);
+      setData((current) => ({
+        ...current,
+        expenses: current.expenses.map((item) => item.id === expense.id ? result.record! : item),
+        ...(result.allocation ? { expenseAllocations: [result.allocation, ...current.expenseAllocations] } : {})
+      }));
+      showToast(result.allocation ? `${formatCurrency(result.allocation.amount)} added to ${result.allocation.engineer}’s assigned funds.` : `Expense ${status.toLowerCase()}.`);
+      return true;
     } catch (error) {
       console.error("Unable to update expense:", error);
       showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not update expense."));
+      return false;
     } finally {
-      release();
+      release?.();
     }
   };
 

@@ -5,7 +5,7 @@ import express from "express";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { RegisterRoutes } from "./generated/routes";
-import { findOwnerAccount, getProjectEngineers, getProjectManagers, initializeStore, ownerAuditLogs, people, projects, recordOwnerAction, restoreStoreSnapshot, saveStore, snapshotStore, type ExpenseAllocation, type MaterialAllocation, type Payment, type SiteVisit } from "./data/store";
+import { findOwnerAccount, getProjectEngineers, getProjectManagers, initializeStore, ownerAuditLogs, people, projects, recordOwnerAction, restoreStoreSnapshot, saveStore, snapshotStore, type Expense, type ExpenseAllocation, type MaterialAllocation, type Payment, type SiteVisit } from "./data/store";
 import { getPushPublicKey, isPushSubscription, pushConfigured, removePushSubscription, savePushSubscription } from "./push";
 import { publishWorkspaceUpdate, subscribeToWorkspaceUpdates } from "./realtime";
 import { authenticateBearerHeader } from "./features/auth/session";
@@ -195,6 +195,34 @@ app.use((request, response, next) => {
                 url: isProjectManager ? "/project_manager/expenses" : "/engineer/expenses"
               }]
             }
+          });
+        }
+      }
+      if (request.method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(request.path)) {
+        const approval = body as { allocation?: ExpenseAllocation; record?: Expense } | null;
+        if (approval?.record?.status === "Approved" && approval.allocation) {
+          const allocation = approval.allocation;
+          const isProjectManager = allocation.assigneeRole === "Project Manager";
+          const assignee = people.find((person) => person.name.toLowerCase() === allocation.engineer.toLowerCase());
+          publishWorkspaceUpdate({
+            resource: "expenseAllocations",
+            ...(allocation.project ? { project: allocation.project } : {}),
+            allocation,
+            push: {
+              title: "Additional funds approved",
+              body: `${allocation.amount} added to your assigned funds${allocation.project ? ` for ${allocation.project}` : ""}.`,
+              targets: [{
+                role: isProjectManager ? "project_manager" : "employee",
+                userName: allocation.engineer,
+                ...(assignee ? { userEmail: assignee.email } : {}),
+                url: isProjectManager ? "/project_manager/expenses" : "/engineer/expenses"
+              }]
+            }
+          });
+          publishWorkspaceUpdate({
+            resource: "expenses",
+            ...(approval.record.project ? { project: approval.record.project } : {}),
+            expense: approval.record
           });
         }
       }

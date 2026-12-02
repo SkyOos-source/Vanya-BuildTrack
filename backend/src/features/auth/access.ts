@@ -18,7 +18,8 @@ import {
   siteVisits,
   workRequests,
   type AccountRole,
-  type Activity
+  type Activity,
+  type Expense
 } from "../../data/store";
 import type { WorkspaceUpdate } from "../../realtime";
 import { authenticateBearerHeader, type AuthenticatedSession } from "./session";
@@ -168,6 +169,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: false, status: 403, error: "Owners view engineer site visits and do not schedule them." };
     }
     if (method === "POST" && path === "/api/expenses/allocations") body.assignedBy = session.name;
+    if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path) && body.status === "Approved") body.assignedBy = session.name;
     if (method === "POST" && path === "/api/material-allocations") body.assignedBy = session.name;
     if (method === "POST" && path === "/api/material-usage") body.loggedBy = session.name;
     if (method === "POST" && path === "/api/progress") {
@@ -213,8 +215,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
         }
         body.project = allocation.project;
         body.requireAllocation = true;
-      }
-      if (typeof body.project !== "string" || !projectNames.has(body.project)) {
+      } else if (typeof body.project === "string" && body.project.trim() && !projectNames.has(body.project)) {
         return { allowed: false, status: 403, error: "You can only add expenses to your assigned projects." };
       }
       return { allowed: true };
@@ -364,7 +365,8 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && ["/api/progress", "/api/material-requests", "/api/material-usage", "/api/expenses"].includes(path)) {
-      if (!belongsToAssignedProject(session, body.project)) {
+      const isExpenseRequest = path === "/api/expenses" && body.entryType !== "log";
+      if (!isExpenseRequest && !belongsToAssignedProject(session, body.project)) {
         return { allowed: false, status: 403, error: "You can only add records to your assigned projects." };
       }
       if (path === "/api/progress") {
@@ -394,6 +396,8 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
             return { allowed: false, status: 403, error: "You can only log expenses against your own assigned funds." };
           }
           body.requireAllocation = true;
+        } else if (typeof body.project === "string" && body.project.trim() && !belongsToAssignedProject(session, body.project)) {
+          return { allowed: false, status: 403, error: "You can only add records to your assigned projects." };
         }
       }
       return { allowed: true };
@@ -524,7 +528,13 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
     materialCategories: isProjectManager || isEmployee ? data.materialCategories : [],
     projects: projects.filter((project) => projectNames.has(project.name)),
     quotes: isEmployee ? [] : filterProjects(data.quotes),
-    expenses: isEmployee ? filterProjects(data.expenses) : isProjectManager ? filterProjects(data.expenses) : [],
+    expenses: isEmployee
+      ? Array.isArray(data.expenses) ? data.expenses.filter((item) => {
+        if (!item || typeof item !== "object") return false;
+        const expense = item as Expense;
+        return matchesProject(expense, projectNames) || !expense.project && sameName(expense.submittedBy, session.name);
+      }) : []
+      : isProjectManager ? filterProjects(data.expenses) : [],
     payments: isEmployee ? [] : filterProjects(data.payments),
     paymentRequests: isEmployee ? [] : filterProjects(data.paymentRequests),
     expenseAllocations: isEmployee || isProjectManager ? scopedExpenseAllocations(session, projectNames) : [],
@@ -654,6 +664,12 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
         : body;
   }
   if (pathname === "/api/materials" && session.role === "project_manager") return body;
+  if (pathname === "/api/expenses" && session.role === "employee") {
+    return body.filter((item) => item && typeof item === "object" &&
+      (matchesProject(item as { project?: unknown }, projectNames) ||
+        !(item as { project?: unknown }).project &&
+        sameName((item as { submittedBy?: unknown }).submittedBy, session.name)));
+  }
   if (["/api/quotations", "/api/expenses", "/api/payments", "/api/payment-requests", "/api/materials", "/api/material-requests", "/api/progress", "/api/feedback"].includes(pathname)) {
     return body.filter((item) => item && typeof item === "object" &&
       matchesProject(item as { project?: unknown }, projectNames) &&
@@ -695,6 +711,7 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
   }
   if (session.role === "employee") {
     if (update.resource === "materialCategories") return update;
+    if (update.resource === "expenses" && update.expense && sameName(update.expense.submittedBy, session.name)) return update;
     const push = update.push;
     if (update.resource === "materialRequests" && push?.targets.some((target) => ownPushTarget(session, target))) {
       return { ...update, push: { ...push, targets: push.targets.filter((target) => ownPushTarget(session, target)) } };

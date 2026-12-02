@@ -326,6 +326,13 @@ test("engineers can only log expenses against their own funds and assigned proje
     assert.equal(authorizeApiRequest(request("POST", "/api/expenses", validLog), employee).allowed, true);
     assert.equal(validLog.submittedBy, employee.name);
     assert.equal((validLog as Record<string, unknown>).requireAllocation, true);
+    const fundRequest: Record<string, unknown> = { entryType: "request", description: "Additional funds", amount: 250 };
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses", fundRequest), employee).allowed, true);
+    assert.equal(fundRequest.submittedBy, employee.name);
+    const ownRequest = { submittedBy: employee.name, entryType: "request" };
+    const anotherRequest = { submittedBy: "Another Engineer", entryType: "request" };
+    const scopedExpenses = scopeApiResponse("/api/expenses", [ownRequest, anotherRequest], employee) as typeof ownRequest[];
+    assert.deepEqual(scopedExpenses, [ownRequest]);
   } finally {
     projects.splice(0, projects.length, ...projectsBefore);
     people.splice(0, people.length, ...peopleBefore);

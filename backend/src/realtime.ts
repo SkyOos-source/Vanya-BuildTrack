@@ -1,5 +1,5 @@
 import { sendPushNotification, type PushMessage } from "./push";
-import type { ExpenseAllocation, SiteVisit } from "./data/store";
+import type { Expense, ExpenseAllocation, SiteVisit } from "./data/store";
 
 export type WorkspaceUpdate = {
   resource: "materials" | "materialCategories" | "materialRequests" | "materialAllocations" | "materialUsage" | "expenses" | "expenseAllocations" | "progress" | "quotations" | "payments" | "paymentRequests" | "siteVisits" | "attendance" | "workRequests";
@@ -7,6 +7,7 @@ export type WorkspaceUpdate = {
   push?: PushMessage;
   visit?: SiteVisit;
   allocation?: ExpenseAllocation;
+  expense?: Expense;
   materialAllocation?: import("./data/store").MaterialAllocation;
   engineer?: string;
   action?: "scheduled" | "check-in" | "check-out";

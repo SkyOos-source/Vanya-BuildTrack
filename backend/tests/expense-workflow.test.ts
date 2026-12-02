@@ -119,7 +119,7 @@ test("allocated funds are reduced only by logged project expenses", async () => 
     assert.equal(logResult.status, 201);
     assert.equal(listExpenseAllocations("Expense Test Engineer")[0].remainingAmount, 600);
     const loggedRecord = logResult.body.record as { id: string };
-    const approvalResult = updateExpense(loggedRecord.id, { status: "Approved" });
+    const approvalResult = await updateExpense(loggedRecord.id, { status: "Approved" });
     assert.equal(approvalResult.status, 400);
     assert.equal((approvalResult.body as { error: string }).error, "Logged expenses are recorded immediately and do not require approval.");
     assert.equal(expenses.find((expense) => expense.id === loggedRecord.id)?.status, "Logged");
@@ -168,6 +168,61 @@ test("allocated funds are reduced only by logged project expenses", async () => 
     })).status, 201);
     assert.equal(listExpenseAllocations("Expense Test Engineer").find((item) => item.id === decimalAllocation.id)?.remainingAmount, -0.01);
     assert.equal(expenseAllocations.length, 3);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("approving an extra-funds request requires payment evidence and leaves balances unchanged otherwise", async () => {
+  const original = snapshotStore();
+  try {
+    people.push({
+      id: "expense-approval-test-engineer",
+      name: "Expense Approval Test Engineer",
+      role: "Site Engineer",
+      project: "Expense Approval Test Project",
+      email: "expense-approval-test@example.com"
+    });
+    projects.push({
+      id: "expense-approval-test-project",
+      name: "Expense Approval Test Project",
+      site: "Test site",
+      client: "Test client",
+      engineer: "Expense Approval Test Engineer",
+      status: "Active",
+      progress: 0,
+      budget: 0,
+      spent: 0,
+      dueDate: "To be confirmed",
+      image: "test.jpg"
+    });
+    const request = await createExpense({
+      description: "Additional site funds",
+      amount: 250,
+      submittedBy: "Expense Approval Test Engineer",
+      entryType: "request"
+    });
+    assert.equal(request.status, 201);
+    const record = request.body.record as { id: string; status: string };
+    const approval = await updateExpense(record.id, { status: "Approved" });
+    assert.equal(approval.status, 400);
+    assert.equal((approval.body as { error: string }).error, "Upload a valid payment image before approving this extra-funds request.");
+    assert.equal(expenses.find((expense) => expense.id === record.id)?.status, "Pending review");
+    assert.equal(listExpenseAllocations("Expense Approval Test Engineer").length, 0);
+    const approved = await updateExpense(record.id, {
+      status: "Approved",
+      receipt: "data:image/jpeg;base64,/9j/4A==",
+      assignedBy: "Test Owner"
+    }, async () => "https://images.example.test/payment-proof.jpg");
+    assert.equal(approved.status, 200);
+    const allocation = (approved.body as { allocation: { amount: number; remainingAmount: number; receipt: string } }).allocation;
+    assert.equal(allocation.amount, 250);
+    assert.equal(allocation.remainingAmount, 250);
+    assert.equal(allocation.receipt, "https://images.example.test/payment-proof.jpg");
+    assert.equal(expenses.find((expense) => expense.id === record.id)?.status, "Approved");
+    assert.equal(expenses.find((expense) => expense.id === record.id)?.project, undefined);
+    assert.equal(listExpenseAllocations("Expense Approval Test Engineer").length, 1);
+    assert.equal(listExpenseAllocations("Expense Approval Test Engineer")[0].project, undefined);
   } finally {
     restoreStoreSnapshot(original);
   }

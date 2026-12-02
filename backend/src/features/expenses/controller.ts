@@ -17,5 +17,5 @@ export class ExpensesController extends ApiController {
   public async create(@Body() body: any): Promise<any> { return this.respond(await createExpense(body)); }
 
   @Patch("{id}")
-  public update(@Path() id: string, @Body() body: any): any { return this.respond(updateExpense(id, body)); }
+  public async update(@Path() id: string, @Body() body: any): Promise<any> { return this.respond(await updateExpense(id, body)); }
 }

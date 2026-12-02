@@ -28,6 +28,7 @@ export default function OwnerFinancialReport({ data, selectedMonth, onMonthChang
     }
     for (const expense of data.expenses) {
       if (!isLoggedExpense(expense) || (selectedMonth && monthKeyForDate(expense.date) !== selectedMonth)) continue;
+      if (!expense.project) continue;
       const total = totals.get(expense.project);
       if (total) {
         total.expenses += 1;

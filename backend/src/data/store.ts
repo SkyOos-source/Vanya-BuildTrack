@@ -35,7 +35,7 @@ export type Quote = {
 
 export type Expense = {
   id: string;
-  project: string;
+  project?: string;
   category: string;
   description: string;
   amount: number;
@@ -46,6 +46,7 @@ export type Expense = {
   attachments?: string[];
   entryType?: "request" | "log";
   allocationId?: string;
+  approvalReceipt?: string;
 };
 
 export type Payment = {
