@@ -58,7 +58,15 @@ export async function createProgress(body: any) {
     createdAt: new Date().toISOString()
   };
   activities.unshift(activity);
-  if (assignedProject && hasProgressValue && completionProgress !== null) assignedProject.progress = completionProgress;
+  if (assignedProject) {
+    if (completionProgress === 100) {
+      assignedProject.progress = 100;
+      assignedProject.status = "Completed";
+    } else {
+      if (hasProgressValue && completionProgress !== null) assignedProject.progress = completionProgress;
+      if (assignedProject.status === "Planning") assignedProject.status = "In progress";
+    }
+  }
   const push = {
     title: "Work update from Vanya BuildTrack",
     body: `${activity.actor} shared a work update for ${project}.`,

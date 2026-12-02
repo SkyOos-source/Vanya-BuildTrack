@@ -1,6 +1,11 @@
 import type { Expense } from "./types";
 
 export const formatCurrency = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
+export const resolveProjectImageUrl = (image: string | undefined, width = 700) => {
+  if (!image) return undefined;
+  if (image.startsWith("data:") || /^https?:\/\//.test(image) || image.startsWith("/")) return image;
+  return `https://images.unsplash.com/${image}?auto=format&fit=crop&w=${width}&q=80`;
+};
 export const initials = (name: string) => name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 export const isLoggedExpense = (expense: Expense) => expense.entryType === "log" || (!expense.entryType && expense.status === "Logged");
 export function formatElapsedTime(start: string, end: string): string | undefined {

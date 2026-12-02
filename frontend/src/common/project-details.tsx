@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DashboardData, Project, ProjectContact, Role } from "./types";
-import { formatCurrency, googleReviewUrl, isLoggedExpense } from "./utils";
+import { formatCurrency, googleReviewUrl, isLoggedExpense, resolveProjectImageUrl } from "./utils";
 import { ExpenseRows, StatusBadge } from "./components";
 import { QuotationPdfPreview } from "./quotation-pdf-preview";
 import { getProjectEngineers, getProjectManagers } from "./project-assignments";
@@ -114,11 +114,7 @@ export function ProjectDetails({ project, data, role, currentUser, ownerContacts
       </section>}
     </section>;
   }
-  const coverImageUrl = project.image
-    ? project.image.startsWith("data:")
-      ? project.image
-      : `https://images.unsplash.com/${project.image}?auto=format&fit=crop&w=1200&q=80`
-    : undefined;
+  const coverImageUrl = resolveProjectImageUrl(project.image, 1200);
 
   return <section className="panel project-details">
     <div className="list-toolbar">

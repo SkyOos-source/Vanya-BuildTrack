@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import type { Expense, ExpenseAllocation, Material, MaterialAllocation, MaterialCategory, PaymentRequest, Person, Project, RecordModalType, Role } from "./types";
-import { captureCameraPhoto, formatCurrency } from "./utils";
+import { captureCameraPhoto, formatCurrency, resolveProjectImageUrl } from "./utils";
 import { getProjectEngineers, getProjectManagers } from "./project-assignments";
 
 export function ProjectCards({ projects, onOpen }: { projects: Project[]; onOpen: (project: Project) => void }) {
   if (!projects.length) return <div className="inline-empty">No projects match this search. Try another name or status.</div>;
   return <div className="project-cards">{projects.map((project) => {
-    const coverUrl = project.image
-      ? project.image.startsWith("data:")
-        ? `linear-gradient(0deg, rgba(33,30,28,.78), transparent 72%), url("${project.image}")`
-        : `linear-gradient(0deg, rgba(33,30,28,.78), transparent 72%), url(https://images.unsplash.com/${project.image}?auto=format&fit=crop&w=700&q=80)`
+    const projectImageUrl = resolveProjectImageUrl(project.image);
+    const coverUrl = projectImageUrl
+      ? `linear-gradient(0deg, rgba(33,30,28,.78), transparent 72%), url("${projectImageUrl}")`
       : undefined;
     return <button className="portfolio-card" key={project.id} onClick={() => onOpen(project)}>
       <div className={`portfolio-image${coverUrl ? "" : " portfolio-image-placeholder"}`} style={coverUrl ? { backgroundImage: coverUrl } : undefined}>

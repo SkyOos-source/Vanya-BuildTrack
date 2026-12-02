@@ -808,12 +808,15 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .instruction-time { display: block; margin: 8px 0 4px 38px; color: #a09992; font-size: 8px; }
 .instruction-link { margin-left: 38px; }
 
-.client-welcome { padding: 18px 20px; }
-.client-project-pill { display: flex; align-items: center; gap: 9px; padding: 6px 9px 6px 6px; border: 1px solid #ede8e2; border-radius: 6px; background: #fff; }
+.client-welcome { padding: 18px 20px; border-color: var(--charcoal); background: var(--charcoal); color: #fff; }
+.client-welcome .panel-kicker { color: #d7d1cb; }
+.client-welcome h2 { color: #fff; }
+.client-welcome p { color: #d7d1cb; }
+.client-project-pill { display: flex; align-items: center; gap: 9px; padding: 6px 9px 6px 6px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 6px; background: rgba(255, 255, 255, .08); }
 .client-project-thumbnail { width: 39px; height: 39px; border-radius: 5px; background-position: center; background-size: cover; }
 .client-project-pill > span:nth-child(2) { display: grid; gap: 4px; }
-.client-project-pill small { color: #a09992; font-size: 7px; letter-spacing: .6px; }
-.client-project-pill strong { color: #48423c; font: 700 10px "Manrope", sans-serif; }
+.client-project-pill small { color: #d7d1cb; font-size: 7px; letter-spacing: .6px; }
+.client-project-pill strong { color: #fff; font: 700 10px "Manrope", sans-serif; }
 .client-status { margin-left: 5px; padding: 5px 7px; border-radius: 4px; background: var(--green-soft); color: #38734c; font-size: 8px; white-space: nowrap; }
 .client-progress-panel { margin-bottom: 14px; padding: 18px 20px 15px; }
 .client-progress-top { display: flex; align-items: center; justify-content: space-between; }

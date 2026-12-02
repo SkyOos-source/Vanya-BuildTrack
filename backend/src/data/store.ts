@@ -411,7 +411,27 @@ export async function initializeStore() {
   workRequestSequence = nextSequence(workRequests, "WREQ-", workRequestSequence);
   personSequence = nextSequence(people, "USR-", personSequence);
   updateSequence = nextSequence(activities, "UPD-", updateSequence);
+  let projectStatusNeedSaving = false;
+  for (const project of projects) {
+    if (project.progress >= 100) {
+      if (project.status !== "Completed") {
+        project.status = "Completed";
+        projectStatusNeedSaving = true;
+      }
+      continue;
+    }
+    const hasProgressUpdate = activities.some((activity) =>
+      activity.kind === "progress" &&
+      typeof activity.project === "string" &&
+      activity.project.toLowerCase() === project.name.toLowerCase()
+    );
+    if (hasProgressUpdate && project.status === "Planning") {
+      project.status = "In progress";
+      projectStatusNeedSaving = true;
+    }
+  }
   if (ownerAccountsNeedSaving) await saveStore();
+  if (projectStatusNeedSaving) await saveStore();
   if (await migrateLegacyBase64Images(store)) await saveStore();
 }
 
