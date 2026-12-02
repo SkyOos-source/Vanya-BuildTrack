@@ -38,6 +38,7 @@ const employeeReadRoutes = new Set([
   "/api/expenses",
   "/api/expenses/allocations",
   "/api/quotations",
+  "/api/payments",
   "/api/progress",
   "/api/site-visits",
   "/api/work-requests",
@@ -535,7 +536,7 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
         return matchesProject(expense, projectNames) || !expense.project && sameName(expense.submittedBy, session.name);
       }) : []
       : isProjectManager ? filterProjects(data.expenses) : [],
-    payments: isEmployee ? [] : filterProjects(data.payments),
+    payments: filterProjects(data.payments),
     paymentRequests: isEmployee ? [] : filterProjects(data.paymentRequests),
     expenseAllocations: isEmployee || isProjectManager ? scopedExpenseAllocations(session, projectNames) : [],
     siteVisits: isEmployee ? siteVisits.filter((visit) => projectNames.has(visit.project) && sameName(visit.engineer, ownName)) : [],
@@ -712,6 +713,9 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
   if (session.role === "employee") {
     if (update.resource === "materialCategories") return update;
     if (update.resource === "expenses" && update.expense && sameName(update.expense.submittedBy, session.name)) return update;
+    if (update.resource === "payments" && update.project && assignedProjectNames(session).has(update.project)) {
+      return { ...update, push: undefined };
+    }
     const push = update.push;
     if (update.resource === "materialRequests" && push?.targets.some((target) => ownPushTarget(session, target))) {
       return { ...update, push: { ...push, targets: push.targets.filter((target) => ownPushTarget(session, target)) } };

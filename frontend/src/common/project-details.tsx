@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { DashboardData, Project, Role } from "./types";
 import { formatCurrency, googleReviewUrl, isLoggedExpense, resolveProjectImageUrl } from "./utils";
-import { ExpenseRows, StatusBadge } from "./components";
+import { ExpenseRows, ImageAttachments, StatusBadge } from "./components";
 import { QuotationPdfPreview } from "./quotation-pdf-preview";
 import { getProjectEngineers, getProjectManagers, sameAssignmentName } from "./project-assignments";
 
@@ -183,7 +183,7 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
         </article>
       </div>}
       <section className="project-financial-section"><div className="list-toolbar"><div><span className="panel-kicker">PROJECT CASH FLOW</span><h3>Payments</h3><span className="project-payment-total">{formatCurrency(totalPayments)} received · {projectPayments.length} {projectPayments.length === 1 ? "payment" : "payments"}</span></div>{(role === "Owner" || role === "ProjectManager") && onCreate && <button className="button button-primary" type="button" onClick={() => onCreate("payment", project)}>＋ Add payment</button>}</div>{projectPayments.length
-        ? <div className="project-details-list">{projectPayments.map((payment) => <article className="project-payment-row" key={payment.id}><div><strong>{formatCurrency(payment.amount)} · {payment.method}</strong><span>{payment.date} · Recorded by {payment.recordedBy} ({payment.recordedByRole}){payment.note ? ` · ${payment.note}` : ""}</span></div>{payment.proofImage && <a className="project-payment-proof" href={payment.proofImage} target="_blank" rel="noreferrer"><img src={payment.proofImage} alt={`Online payment proof uploaded by ${payment.recordedBy}`} />View proof</a>}</article>)}</div>
+        ? <div className="project-details-list">{projectPayments.map((payment) => <article className="project-payment-row" key={payment.id}><div><strong>{formatCurrency(payment.amount)} · {payment.method}</strong><span>{payment.date} · Recorded by {payment.recordedBy} ({payment.recordedByRole}){payment.note ? ` · ${payment.note}` : ""}</span></div>{payment.proofImage && <ImageAttachments images={[payment.proofImage]} label={`Payment proof uploaded by ${payment.recordedBy}`} />}</article>)}</div>
         : <p className="project-details-empty">No payments have been recorded for this project yet.</p>}</section>
       {(role === "Owner" || role === "ProjectManager") && <section className="project-financial-section project-expense-section">
         <div className="list-toolbar">

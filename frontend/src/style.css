@@ -448,8 +448,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .project-details-list article > div span { color: #89827b; font-size: 9px; }
 .project-payment-total { display: block; margin-top: 5px; color: #89827b; font-size: 9px; }
 .project-payment-row { justify-content: space-between; }
-.project-payment-proof { display: inline-flex; align-items: center; gap: 7px; color: var(--orange); font-size: 9px; font-weight: 700; }
-.project-payment-proof img { width: 38px; height: 38px; border: 1px solid #f0eeeb; border-radius: 5px; object-fit: cover; }
+.project-details-list .project-payment-row > .expense-attachments { display: flex; flex: 0 0 auto; margin: 0; }
 .payment-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .payment-summary-stat { display: grid; min-height: 100px; align-content: center; gap: 7px; padding: 15px 17px; border: 1px solid #f0eeeb; border-radius: 7px; background: #fff; }
 .payment-summary-stat span, .payment-summary-stat small { color: #89827b; font-size: 9px; }
@@ -1293,7 +1292,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .payment-history-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .payment-history-project { grid-column: 1 / -1; }
   .payment-history-recorder { grid-column: 1; }
-  .payment-history-row > .project-payment-proof { grid-column: 2; }
+  .payment-history-row > .expense-attachments { grid-column: 2; }
   .feature-panel > .project-cards { margin-top: 14px; }
   .quote-row { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; }
   .quote-row-amount { grid-column: 2; }

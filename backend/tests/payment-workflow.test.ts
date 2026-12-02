@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { people, payments, projects, restoreStoreSnapshot, snapshotStore, type Project } from "../src/data/store";
-import { authorizeApiRequest, scopeApiResponse } from "../src/features/auth/access";
+import { authorizeApiRequest, scopeApiResponse, scopeWorkspaceUpdate } from "../src/features/auth/access";
 import { createPayment } from "../src/features/payments/service";
 import type { AuthenticatedSession } from "../src/features/auth/session";
 import type { Request } from "express";
 
 const client: AuthenticatedSession = { name: "Payment Client", email: "payment-client@example.com", role: "client" };
 const owner: AuthenticatedSession = { name: "Payment Owner", email: "payment-owner@example.com", role: "owner" };
+const engineer: AuthenticatedSession = { name: "Payment Engineer", email: "payment-engineer@example.com", role: "employee" };
 
 function request(method: string, path: string, body: Record<string, unknown> = {}) {
   return { method, path, body, query: {} } as unknown as Request;
@@ -82,6 +83,55 @@ test("owners and assigned clients can record project payments with online proof"
 
     assert.equal(authorizeApiRequest(request("POST", "/api/payments", { project: "Other Project" }), client).allowed, false);
     assert.deepEqual((scopeApiResponse("/api/payments", payments, client) as Array<{ project: string }>).map((item) => item.project), []);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("engineers can read payment details only for assigned projects", () => {
+  const original = snapshotStore();
+  try {
+    projects.push(
+      { ...project("engineer-project", "Engineer Project", "Payment Client"), engineer: engineer.name },
+      project("other-project", "Other Project", "Other Client")
+    );
+    people.push({
+      id: "payment-engineer-person",
+      name: engineer.name,
+      email: engineer.email,
+      role: "Site Engineer",
+      project: "Engineer Project"
+    });
+    payments.push(
+      {
+        id: "PAY-ENGINEER",
+        project: "Engineer Project",
+        amount: 125,
+        method: "Cash",
+        recordedBy: owner.name,
+        recordedByRole: "Owner",
+        date: "02 Dec 2026"
+      },
+      {
+        id: "PAY-OTHER",
+        project: "Other Project",
+        amount: 250,
+        method: "Cash",
+        recordedBy: owner.name,
+        recordedByRole: "Owner",
+        date: "02 Dec 2026"
+      }
+    );
+
+    assert.equal(authorizeApiRequest(request("GET", "/api/payments"), engineer).allowed, true);
+    assert.deepEqual(
+      (scopeApiResponse("/api/payments", payments, engineer) as typeof payments).map((payment) => payment.id),
+      ["PAY-ENGINEER"]
+    );
+    const scopedDashboard = scopeApiResponse("/api/dashboard", { payments }, engineer) as { payments: typeof payments };
+    assert.deepEqual(scopedDashboard.payments.map((payment) => payment.id), ["PAY-ENGINEER"]);
+    assert.equal(scopeWorkspaceUpdate({ resource: "payments", project: "Engineer Project" }, engineer)?.resource, "payments");
+    assert.equal(scopeWorkspaceUpdate({ resource: "payments", project: "Other Project" }, engineer), undefined);
   } finally {
     restoreStoreSnapshot(original);
   }
