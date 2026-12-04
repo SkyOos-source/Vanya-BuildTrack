@@ -11,6 +11,7 @@ import { findOwnerAccount, getProjectEngineers, getProjectManagers, initializeSt
 import { getPushPublicKey, isPushSubscription, pushConfigured, removePushSubscription, savePushSubscription } from "./push";
 import { publishWorkspaceUpdate, subscribeToWorkspaceUpdates } from "./realtime";
 import { authenticateBearerHeader, clearedSessionCookieHeaders, parseCookies, sessionCookieHeaders, validateCsrfCookie, validateCsrfToken } from "./features/auth/session";
+import { isAllowedOrigin } from "./security/origin";
 import { apiAccessMiddleware, scopeApiResponse, scopeWorkspaceUpdate } from "./features/auth/access";
 import { createInitialOwnerSetupCode, login, logout, refresh, verifyLoginCode } from "./features/auth/service";
 import { validatePathSegments, validateQueryInput, validateRequestInput, validateWithYup } from "./security/validation";
@@ -41,19 +42,22 @@ app.use(helmet({
     }
   }
 }));
-app.use(cors({
-  credentials: true,
-  origin(origin, callback) {
-    if (!origin || configuredCorsOrigins.includes(origin)) {
-      callback(null, true);
-      return;
-    }
-    callback(new Error("Origin is not allowed"));
-  },
-  methods: ["GET", "HEAD", "POST", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Authorization", "Content-Type", "X-CSRF-Token"],
-  maxAge: 600
-}));
+app.use((request, response, next) => {
+  const requestProtocol = request.get("x-forwarded-proto")?.split(",")[0]?.trim() || request.protocol;
+  cors({
+    credentials: true,
+    origin(origin, callback) {
+      if (isAllowedOrigin(origin, request.get("host"), requestProtocol, configuredCorsOrigins)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error("Origin is not allowed"));
+    },
+    methods: ["GET", "HEAD", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Authorization", "Content-Type", "X-CSRF-Token"],
+    maxAge: 600
+  })(request, response, next);
+});
 
 function auditOwnerRequest(request: express.Request, body: unknown) {
   const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
@@ -138,16 +142,8 @@ app.use((request, response, next) => {
 });
 
 function originMatchesRequest(request: express.Request): boolean {
-  const origin = request.get("origin");
-  if (!origin) return true;
-  try {
-    const originUrl = new URL(origin);
-    const host = request.get("host");
-    if (host && originUrl.host === host) return true;
-    return configuredCorsOrigins.includes(originUrl.origin);
-  } catch {
-    return false;
-  }
+  const requestProtocol = request.get("x-forwarded-proto")?.split(",")[0]?.trim() || request.protocol;
+  return isAllowedOrigin(request.get("origin"), request.get("host"), requestProtocol, configuredCorsOrigins);
 }
 
 app.use((request, response, next) => {
