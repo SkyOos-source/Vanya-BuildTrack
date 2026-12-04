@@ -5,6 +5,7 @@ import { people, projects, restoreStoreSnapshot, snapshotStore, workRequests, ty
 import { authorizeApiRequest, scopeApiResponse } from "../src/features/auth/access";
 import type { AuthenticatedSession } from "../src/features/auth/session";
 import { createWorkRequest, reviewWorkRequest } from "../src/features/work-requests/service";
+import { R2StorageError } from "../src/object-storage/r2";
 
 const client: AuthenticatedSession = { name: "Client One", email: "client@example.com", role: "client" };
 const engineer: AuthenticatedSession = { name: "Engineer One", email: "engineer@example.com", role: "employee" };
@@ -59,7 +60,7 @@ test("clients can submit photo-backed work requests and assigned staff can revie
     assert.equal(authorizeApiRequest(request("POST", "/api/work-requests", body), client).allowed, true);
     assert.equal(body.requestedBy, client.name);
     assert.equal(body.requesterEmail, client.email);
-    const created = await createWorkRequest(body);
+    const created = await createWorkRequest(body, async () => { throw new R2StorageError("Storage disabled in tests."); });
     assert.equal(created.status, 503);
   } finally {
     restoreStoreSnapshot(original);

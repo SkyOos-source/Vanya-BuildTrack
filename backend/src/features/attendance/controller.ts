@@ -20,7 +20,7 @@ export class AttendanceController extends ApiController {
 
   @Patch("leave-requests/{id}")
   public reviewLeaveRequest(@Request() request: ExpressRequest, @Path() id: string, @Body() body: any): any {
-    const session = authenticateBearerHeader(request.get("authorization"));
+    const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
     if (!session) return this.respond(failure(401, "Sign-in is required to review leave requests."));
     if (session.role !== "owner") return this.respond(failure(403, "Owner access is required to review leave requests."));
     return this.respond(reviewAttendanceLeaveRequest(id, body, session.name));
@@ -34,7 +34,7 @@ export class AttendanceController extends ApiController {
 
   @Patch("regularization-requests/{id}")
   public reviewRegularizationRequest(@Request() request: ExpressRequest, @Path() id: string, @Body() body: any): any {
-    const session = authenticateBearerHeader(request.get("authorization"));
+    const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
     if (!session) return this.respond(failure(401, "Sign-in is required to review attendance requests."));
     if (session.role !== "owner") return this.respond(failure(403, "Owner access is required to review attendance requests."));
     return this.respond(reviewAttendanceRegularizationRequest(id, body, session.name));

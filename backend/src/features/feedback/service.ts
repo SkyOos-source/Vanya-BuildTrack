@@ -1,10 +1,23 @@
+import * as yup from "yup";
 import { readAmount, readText } from "../../data/store";
 import { failure, result, today } from "../shared";
 import { feedback } from "./data";
+import { commonRecordFields, optionalNumberInput, optionalTextInput, validateWithYup } from "../../security/validation";
+
+const feedbackBodySchema = yup.object({
+  ...commonRecordFields,
+  project: optionalTextInput,
+  comment: optionalTextInput,
+  rating: optionalNumberInput,
+  client: optionalTextInput
+}).required();
 
 export const listFeedback = () => feedback;
 
 export function createFeedback(body: any) {
+  const validation = validateWithYup(feedbackBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const project = readText(body?.project);
   const comment = readText(body?.comment);
   const rating = readAmount(body?.rating);

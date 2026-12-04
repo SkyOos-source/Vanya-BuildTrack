@@ -1,10 +1,25 @@
+import * as yup from "yup";
 import { nextId, paymentRequests, people, projects, readAmount, readText } from "../../data/store";
 import { publishWorkspaceUpdate } from "../../realtime";
 import { failure, result, today } from "../shared";
+import { commonRecordFields, optionalNumberInput, optionalTextInput, validateWithYup } from "../../security/validation";
+
+const paymentRequestBodySchema = yup.object({
+  ...commonRecordFields,
+  project: optionalTextInput,
+  amount: optionalNumberInput,
+  requestedBy: optionalTextInput,
+  requestedByEmail: optionalTextInput,
+  dueDate: optionalTextInput,
+  note: optionalTextInput
+}).required();
 
 export const listPaymentRequests = () => paymentRequests;
 
 export function createPaymentRequest(body: any) {
+  const validation = validateWithYup(paymentRequestBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const project = readText(body?.project);
   const amount = readAmount(body?.amount);
   const requestedBy = readText(body?.requestedBy);

@@ -35,7 +35,7 @@ export class ProgressController extends ApiController {
     @Path() photoIndex: number,
     @Res() responder: TsoaResponse<200 | 401 | 404 | 502, any>
   ): Promise<void> {
-    const session = authenticateBearerHeader(request.get("authorization"));
+    const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
     if (!session) {
       responder(401, { error: "Sign-in is required to download progress photos." });
       return;

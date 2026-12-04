@@ -3,6 +3,7 @@ import test from "node:test";
 import { people, payments, projects, restoreStoreSnapshot, snapshotStore, type Project } from "../src/data/store";
 import { authorizeApiRequest, scopeApiResponse, scopeWorkspaceUpdate } from "../src/features/auth/access";
 import { createPayment } from "../src/features/payments/service";
+import { R2StorageError } from "../src/object-storage/r2";
 import type { AuthenticatedSession } from "../src/features/auth/session";
 import type { Request } from "express";
 
@@ -70,7 +71,7 @@ test("owners and assigned clients can record project payments with online proof"
       proofImage: paymentImage,
       recordedBy: client.name,
       recordedByRole: "Client"
-    });
+    }, async () => { throw new R2StorageError("Storage disabled in tests."); });
     assert.equal(online.status, 503);
 
     const ownerBody = { project: "Other Project", recordedBy: "Forged", recordedByRole: "Client" };

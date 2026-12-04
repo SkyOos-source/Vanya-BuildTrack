@@ -500,7 +500,7 @@ export function apiAccessMiddleware(request: Request, response: Response, next: 
     next();
     return;
   }
-  const session = authenticateBearerHeader(request.get("authorization"));
+  const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
   const decision = authorizeApiRequest(request, session);
   if (!decision.allowed) {
     response.status(decision.status).json({ error: decision.error });

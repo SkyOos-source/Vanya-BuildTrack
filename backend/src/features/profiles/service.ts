@@ -1,7 +1,16 @@
+import * as yup from "yup";
 import QRCode from "qrcode";
 import { findOwnerAccount, ownerProfiles, ownerAccounts, people, readCompressedImage, readText } from "../../data/store";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
+import { optionalPayloadInput, validateWithYup } from "../../security/validation";
+
+const profileBodySchema = yup.object({
+  phone: yup.mixed().test("profile-phone", "Phone number must be text or empty.", (value) =>
+    value === undefined || value === null || typeof value === "string"
+  ),
+  image: optionalPayloadInput
+}).required();
 
 type PublicProfile = {
   id: string;
@@ -42,12 +51,14 @@ function findProfile(role: string, email: string): PublicProfile | undefined {
 }
 
 export async function updateMyProfile(role: string, email: string, body: unknown) {
+  const validation = validateWithYup<{ phone?: unknown; image?: unknown }>(profileBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
   const profile = findProfile(role, email);
   if (!profile) return failure(404, "Profile not found.");
   if (profile.role !== "Owner" && profile.role !== "Site Engineer") {
     return failure(403, "Only owner and site engineer profiles can be updated.");
   }
-  const input = body && typeof body === "object" ? body as Record<string, unknown> : {};
+  const input = validation.value!;
   let phone = profile.phone;
   if (Object.hasOwn(input, "phone")) {
     const inputPhone = input.phone === "" || input.phone === null ? "" : readText(input.phone);

@@ -1,12 +1,25 @@
+import * as yup from "yup";
 import { nextId, people, projects, readAmount, readPdfAttachment, readText } from "../../data/store";
 import { publishWorkspaceUpdate } from "../../realtime";
 import { listQuotationsWithClientEmails, quotations } from "./data";
 import { failure, result, today } from "../shared";
 import { R2StorageError, uploadBase64Pdf } from "../../object-storage/r2";
+import { commonRecordFields, optionalNumberInput, optionalPayloadInput, optionalTextInput, validateWithYup } from "../../security/validation";
+
+const quotationBodySchema = yup.object({
+  ...commonRecordFields,
+  title: optionalTextInput,
+  project: optionalTextInput,
+  amount: optionalNumberInput,
+  quotationAttachment: optionalPayloadInput
+}).required();
 
 export const listQuotations = () => listQuotationsWithClientEmails();
 
 export async function createQuotation(body: any) {
+  const validation = validateWithYup(quotationBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const title = readText(body?.title);
   const project = readText(body?.project);
   const amount = readAmount(body?.amount);

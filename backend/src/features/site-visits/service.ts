@@ -1,7 +1,32 @@
+import * as yup from "yup";
 import { nextId, people, projects, readCompressedImage, readProject, readText, type SiteVisitProof } from "../../data/store";
 import { siteVisits } from "./data";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
+import { commonRecordFields, optionalBooleanInput, optionalTextInput, validateWithYup } from "../../security/validation";
+
+const siteVisitBodySchema = yup.object({
+  ...commonRecordFields,
+  action: yup.mixed().test("site-visit-action", "Site visit action is invalid.", (value) =>
+    value === undefined || value === "check-in" || value === "check-out"
+  ),
+  engineer: optionalTextInput,
+  project: optionalTextInput,
+  site: optionalTextInput,
+  date: optionalTextInput,
+  description: optionalTextInput,
+  createProject: optionalBooleanInput,
+  name: optionalTextInput,
+  proof: yup.mixed().test("site-visit-proof", "Site visit proof must be an object.", (value) =>
+    value === undefined || value !== null && typeof value === "object" && !Array.isArray(value) &&
+    typeof (value as Record<string, unknown>).image === "string" &&
+    typeof (value as Record<string, unknown>).capturedAt === "string" &&
+    typeof (value as Record<string, unknown>).latitude === "number" &&
+    typeof (value as Record<string, unknown>).longitude === "number" &&
+    typeof (value as Record<string, unknown>).accuracy === "number" &&
+    ((value as Record<string, unknown>).locationName === undefined || typeof (value as Record<string, unknown>).locationName === "string")
+  )
+}).required();
 
 export function listSiteVisits(options: { offset?: number; limit?: number; engineer?: string; project?: string; date?: string } = {}) {
   const filteredVisits = siteVisits
@@ -55,6 +80,9 @@ function readSiteVisitProof(value: unknown): SiteVisitProof | null {
 }
 
 export async function createSiteVisit(body: any) {
+  const validation = validateWithYup(siteVisitBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const action = body?.action;
   if (action === "check-in") {
     const engineer = readText(body?.engineer);
@@ -142,6 +170,9 @@ export async function createSiteVisit(body: any) {
 }
 
 export async function updateSiteVisit(id: string, body: any) {
+  const validation = validateWithYup(siteVisitBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const visit = siteVisits.find((item) => item.id === id);
   if (!visit) return failure(404, "Site visit not found.");
   const action = body?.action;

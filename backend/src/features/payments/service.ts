@@ -1,11 +1,32 @@
+import * as yup from "yup";
 import { nextId, paymentRequests, payments, projects, readAmount, readCompressedImage, readText } from "../../data/store";
 import { failure, result, today } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 import { publishWorkspaceUpdate } from "../../realtime";
+import { commonRecordFields, optionalNumberInput, optionalPayloadInput, optionalTextInput, validateWithYup } from "../../security/validation";
+
+const paymentBodySchema = yup.object({
+  ...commonRecordFields,
+  project: optionalTextInput,
+  amount: optionalNumberInput,
+  method: yup.mixed().test("payment-method", "Choose Cash or Online.", (value) =>
+    value === undefined || value === "Cash" || value === "Online"
+  ),
+  proofImage: optionalPayloadInput,
+  recordedBy: optionalTextInput,
+  recordedByRole: yup.mixed().test("recorder-role", "Payment recorder role is invalid.", (value) =>
+    value === undefined || value === "Owner" || value === "Client"
+  ),
+  note: optionalTextInput,
+  requestId: optionalTextInput
+}).required();
 
 export const listPayments = () => payments;
 
-export async function createPayment(body: any) {
+export async function createPayment(body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {
+  const validation = validateWithYup(paymentBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const project = readText(body?.project);
   const amount = readAmount(body?.amount);
   const method = body?.method;
@@ -45,7 +66,7 @@ export async function createPayment(body: any) {
   let uploadedProof: string | undefined;
   if (proofImage) {
     try {
-      uploadedProof = await uploadBase64Image(proofImage, "payments");
+      uploadedProof = await uploadImage(proofImage, "payments");
     } catch (error) {
       return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Payment proof could not be uploaded.");
     }

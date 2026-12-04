@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import bcrypt from "bcryptjs";
 import { prisma } from "../prisma";
 import { migrateLegacyBase64Images } from "../object-storage/r2";
 
@@ -312,12 +313,11 @@ export function isAccountRole(value: unknown): value is AccountRole {
 
 function hashOwnerAccounts(accounts: Array<{ email: string; name: string; password: string }>): OwnerAccount[] {
   return accounts.map((account) => {
-    const salt = randomBytes(16).toString("hex");
     return {
       email: account.email.toLowerCase(),
       name: account.name,
-      salt,
-      passwordHash: scryptSync(account.password, salt, 64).toString("hex")
+      salt: "",
+      passwordHash: bcrypt.hashSync(account.password, 12)
     };
   });
 }
@@ -582,12 +582,23 @@ export async function consumeClientLoginQuota(email: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+function verifyPasswordCredential(credential: EmployeeCredential | OwnerAccount, password: string): boolean {
+  if (credential.passwordHash.startsWith("$2")) {
+    return bcrypt.compareSync(password, credential.passwordHash);
+  }
+  if (!credential.salt || !/^[a-f0-9]{128}$/i.test(credential.passwordHash)) return false;
+  const actual = scryptSync(password, credential.salt, 64);
+  const expected = Buffer.from(credential.passwordHash, "hex");
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return false;
+  credential.passwordHash = bcrypt.hashSync(password, 12);
+  credential.salt = "";
+  return true;
+}
+
 export function verifyOwnerCredential(email: string, password: string) {
   const account = ownerAccounts.find((item) => item.email === email);
-  if (!account?.salt || !account.passwordHash) return false;
-  const actual = scryptSync(password, account.salt, 64);
-  const expected = Buffer.from(account.passwordHash, "hex");
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  if (!account?.passwordHash) return false;
+  return verifyPasswordCredential(account, password);
 }
 
 export function findOwnerAccount(email: string) {
@@ -608,16 +619,13 @@ export function recordOwnerAction(owner: OwnerAccount, action: string, resource:
 }
 
 export function createEmployeeCredential(email: string, password: string) {
-  const salt = randomBytes(16).toString("hex");
-  employeeCredentials.push({ email, salt, passwordHash: scryptSync(password, salt, 64).toString("hex") });
+  employeeCredentials.push({ email, salt: "", passwordHash: bcrypt.hashSync(password, 12) });
 }
 
 export function verifyEmployeeCredential(email: string, password: string) {
   const credential = employeeCredentials.find((item) => item.email === email);
   if (!credential) return false;
-  const actual = scryptSync(password, credential.salt, 64);
-  const expected = Buffer.from(credential.passwordHash, "hex");
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  return verifyPasswordCredential(credential, password);
 }
 
 export function deleteEmployeeCredential(email: string) {
@@ -632,16 +640,13 @@ export function updatePersonCredentialEmail(role: "Client" | "Site Engineer" | "
 }
 
 export function createClientCredential(email: string, password: string) {
-  const salt = randomBytes(16).toString("hex");
-  clientCredentials.push({ email, salt, passwordHash: scryptSync(password, salt, 64).toString("hex") });
+  clientCredentials.push({ email, salt: "", passwordHash: bcrypt.hashSync(password, 12) });
 }
 
 export function verifyClientCredential(email: string, password: string) {
   const credential = clientCredentials.find((item) => item.email === email);
   if (!credential) return false;
-  const actual = scryptSync(password, credential.salt, 64);
-  const expected = Buffer.from(credential.passwordHash, "hex");
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  return verifyPasswordCredential(credential, password);
 }
 
 export function deleteClientCredential(email: string) {

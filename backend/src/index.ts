@@ -2,22 +2,61 @@ import "dotenv/config";
 import "reflect-metadata";
 import cors from "cors";
 import express from "express";
+import * as yup from "yup";
+import helmet from "helmet";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { RegisterRoutes } from "./generated/routes";
 import { findOwnerAccount, getProjectEngineers, getProjectManagers, initializeStore, ownerAuditLogs, people, projects, recordOwnerAction, restoreStoreSnapshot, saveStore, snapshotStore, type Expense, type ExpenseAllocation, type MaterialAllocation, type Payment, type SiteVisit } from "./data/store";
 import { getPushPublicKey, isPushSubscription, pushConfigured, removePushSubscription, savePushSubscription } from "./push";
 import { publishWorkspaceUpdate, subscribeToWorkspaceUpdates } from "./realtime";
-import { authenticateBearerHeader } from "./features/auth/session";
+import { authenticateBearerHeader, clearedSessionCookieHeaders, parseCookies, sessionCookieHeaders, validateCsrfCookie, validateCsrfToken } from "./features/auth/session";
 import { apiAccessMiddleware, scopeApiResponse, scopeWorkspaceUpdate } from "./features/auth/access";
-import { createInitialOwnerSetupCode } from "./features/auth/service";
+import { createInitialOwnerSetupCode, login, logout, refresh, verifyLoginCode } from "./features/auth/service";
+import { validatePathSegments, validateQueryInput, validateRequestInput, validateWithYup } from "./security/validation";
 
 const app = express();
 const port = Number(process.env.PORT ?? 3001);
 let workspaceRequestQueue: Promise<void> = Promise.resolve();
 
+const configuredCorsOrigins = (process.env.CORS_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.disable("x-powered-by");
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      baseUri: ["'self'"],
+      connectSrc: ["'self'", "https:"],
+      fontSrc: ["'self'", "data:"],
+      imgSrc: ["'self'", "data:", "blob:", "https:"],
+      objectSrc: ["'none'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      frameAncestors: ["'none'"]
+    }
+  }
+}));
+app.use(cors({
+  credentials: true,
+  origin(origin, callback) {
+    if (!origin || configuredCorsOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error("Origin is not allowed"));
+  },
+  methods: ["GET", "HEAD", "POST", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Authorization", "Content-Type", "X-CSRF-Token"],
+  maxAge: 600
+}));
+
 function auditOwnerRequest(request: express.Request, body: unknown) {
-  const session = authenticateBearerHeader(request.get("authorization"));
+  const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
   const owner = session?.role === "owner" ? findOwnerAccount(session.email) : undefined;
   if (!owner || request.path.startsWith("/api/push/") || request.path.startsWith("/api/auth/")) return;
   const parts = request.path.split("/").filter(Boolean);
@@ -67,8 +106,74 @@ function auditOwnerRequest(request: express.Request, body: unknown) {
   recordOwnerAction(owner, action, resource, target);
 }
 
-app.use(cors());
 app.use(express.json({ limit: "15mb" }));
+app.use((request, response, next) => {
+  if (["POST", "PATCH"].includes(request.method) &&
+    request.path.startsWith("/api/") &&
+    !request.is("application/json")) {
+    response.status(415).json({ error: "Content-Type must be application/json." });
+    return;
+  }
+  next();
+});
+app.use((request, response, next) => {
+  if (!request.path.startsWith("/api/")) {
+    next();
+    return;
+  }
+  if (request.body !== undefined &&
+    (!request.body || typeof request.body !== "object" || Array.isArray(request.body))) {
+    response.status(400).json({ error: "The request body must be a JSON object." });
+    return;
+  }
+  const bodyError = request.body === undefined ? undefined : validateRequestInput(request.body);
+  const queryError = validateQueryInput(request.query);
+  const pathSegments = request.path.split("/").filter(Boolean);
+  if (bodyError || queryError || request.path.length > 4096 ||
+    !validatePathSegments(pathSegments)) {
+    response.status(400).json({ error: bodyError ?? queryError ?? "The request path or query is invalid or too long." });
+    return;
+  }
+  next();
+});
+
+function originMatchesRequest(request: express.Request): boolean {
+  const origin = request.get("origin");
+  if (!origin) return true;
+  try {
+    const originUrl = new URL(origin);
+    const host = request.get("host");
+    if (host && originUrl.host === host) return true;
+    return configuredCorsOrigins.includes(originUrl.origin);
+  } catch {
+    return false;
+  }
+}
+
+app.use((request, response, next) => {
+  if (!request.path.startsWith("/api/") || ["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+    next();
+    return;
+  }
+  if (!originMatchesRequest(request)) {
+    response.status(403).json({ error: "Cross-origin mutation requests are not allowed." });
+    return;
+  }
+  const publicLoginFlow = /^\/api\/auth\/(setup|login|send-code|verify-code)$/.test(request.path);
+  if (publicLoginFlow) {
+    next();
+    return;
+  }
+  const csrfToken = request.get("x-csrf-token");
+  const validCsrf = request.path === "/api/auth/refresh" || request.path === "/api/auth/logout"
+    ? validateCsrfCookie(request.get("cookie"), csrfToken)
+    : validateCsrfToken(request.get("authorization"), request.get("cookie"), csrfToken);
+  if (!validCsrf) {
+    response.status(403).json({ error: "A valid CSRF token is required." });
+    return;
+  }
+  next();
+});
 app.use((request, response, next) => {
   const attendanceReadMayMaterializeRecords = request.method === "GET" && (
     request.path === "/api/attendance" ||
@@ -390,6 +495,57 @@ app.use((request, response, next) => {
   next();
 });
 
+function setSessionCookies(response: express.Response, body: unknown): void {
+  if (!body || typeof body !== "object") return;
+  const value = body as Record<string, unknown>;
+  if (typeof value.accessToken === "string" && typeof value.refreshToken === "string" && typeof value.csrfToken === "string") {
+    response.setHeader("Set-Cookie", sessionCookieHeaders(value.accessToken, value.refreshToken, value.csrfToken));
+  }
+}
+
+function withoutSessionTokens(body: unknown): unknown {
+  if (!body || typeof body !== "object") return body;
+  const { accessToken: _accessToken, refreshToken: _refreshToken, csrfToken: _csrfToken, ...publicBody } =
+    body as Record<string, unknown>;
+  return publicBody;
+}
+
+app.post("/api/auth/login", async (request, response) => {
+  const result = await login(request.body);
+  setSessionCookies(response, result.body);
+  response.status(result.status ?? 200).json(withoutSessionTokens(result.body));
+});
+
+app.post("/api/auth/verify-code", async (request, response) => {
+  const result = await verifyLoginCode(request.body);
+  setSessionCookies(response, result.body);
+  response.status(result.status ?? 200).json(withoutSessionTokens(result.body));
+});
+
+app.post("/api/auth/refresh", async (request, response) => {
+  const validation = validateWithYup(yup.object({}).required(), request.body ?? {});
+  if (validation.error) {
+    response.status(400).json({ error: validation.error });
+    return;
+  }
+  const cookies = parseCookies(request.get("cookie"));
+  const result = await refresh({ refreshToken: cookies.buildtrack_refresh });
+  setSessionCookies(response, result.body);
+  response.status(result.status ?? 200).json(withoutSessionTokens(result.body));
+});
+
+app.post("/api/auth/logout", async (request, response) => {
+  const validation = validateWithYup(yup.object({}).required(), request.body ?? {});
+  if (validation.error) {
+    response.status(400).json({ error: validation.error });
+    return;
+  }
+  const cookies = parseCookies(request.get("cookie"));
+  await logout(request.get("authorization"), cookies.buildtrack_refresh, request.get("cookie"));
+  response.setHeader("Set-Cookie", clearedSessionCookieHeaders());
+  response.status(200).json({ status: "ok" });
+});
+
 app.use(apiAccessMiddleware);
 
 app.use((request, response, next) => {
@@ -475,7 +631,13 @@ app.post("/api/push/subscriptions", (request, response) => {
   const body = request.body && typeof request.body === "object" ? request.body as Record<string, unknown> : {};
   const { subscription } = body;
   const session = response.locals.authSession;
-  if (!session || !isPushSubscription(subscription)) {
+  const validation = validateWithYup(yup.object({
+    subscription: yup.mixed().test("push-subscription", "A valid push subscription is required.", isPushSubscription).required(),
+    role: yup.string().optional(),
+    userName: yup.string().max(100).optional(),
+    userEmail: yup.string().email().max(254).optional()
+  }).required(), body);
+  if (!session || validation.error || !isPushSubscription(subscription)) {
     response.status(400).json({ error: "A valid push subscription is required." });
     return;
   }
@@ -489,7 +651,10 @@ app.post("/api/push/subscriptions", (request, response) => {
 app.delete("/api/push/subscriptions", (request, response) => {
   const endpoint = request.body?.endpoint;
   const session = response.locals.authSession;
-  if (typeof endpoint !== "string" || !endpoint.startsWith("https://")) {
+  const validation = validateWithYup(yup.object({
+    endpoint: yup.string().url().required().test("https-url", "Endpoint must use HTTPS.", (value) => value.startsWith("https://"))
+  }).required(), request.body);
+  if (validation.error || typeof endpoint !== "string" || !endpoint.startsWith("https://")) {
     response.status(400).json({ error: "A valid push subscription endpoint is required." });
     return;
   }
@@ -498,7 +663,7 @@ app.delete("/api/push/subscriptions", (request, response) => {
 });
 
 app.get("/api/audit-logs", (request, response) => {
-  const session = authenticateBearerHeader(request.get("authorization"));
+  const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
   if (!session) {
     response.status(401).json({ error: "Sign-in is required to view audit logs." });
     return;

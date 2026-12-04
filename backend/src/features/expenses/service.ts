@@ -1,7 +1,35 @@
+import * as yup from "yup";
 import { getProjectManagers, nextId, people, projects, readAmount, readCompressedImage, readText, type ExpenseAllocation } from "../../data/store";
 import { expenses, expenseAllocations } from "./data";
 import { failure, result, today } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
+import { commonRecordFields, optionalBooleanInput, optionalNumberInput, optionalPayloadInput, optionalTextInput, validateWithYup } from "../../security/validation";
+
+const expenseBodySchema = yup.object({
+  ...commonRecordFields,
+  assignee: optionalTextInput,
+  engineer: optionalTextInput,
+  assigneeRole: optionalTextInput,
+  amount: optionalNumberInput,
+  receipt: optionalPayloadInput,
+  project: optionalTextInput,
+  description: optionalTextInput,
+  attachment: optionalPayloadInput,
+  attachments: yup.mixed().test("attachments", "Attachments must be a list of at most five strings.", (value) =>
+    value === undefined || value === null ||
+    Array.isArray(value) && value.length <= 5 && value.every((item) => typeof item === "string" && item.length <= 3_500_000)
+  ),
+  entryType: yup.mixed().test("entry-type", "Entry type is invalid.", (value) =>
+    value === undefined || value === "log" || value === "request"
+  ),
+  allocationId: optionalTextInput,
+  requireAllocation: optionalBooleanInput,
+  submittedBy: optionalTextInput,
+  assignedBy: optionalTextInput,
+  status: yup.mixed().test("expense-status", "Expense status is invalid.", (value) =>
+    value === undefined || ["Approved", "Declined", "Paid"].includes(value as string)
+  )
+}).required();
 
 export const listExpenses = () => expenses;
 
@@ -35,6 +63,9 @@ export const listExpenseAllocations = (engineer?: string) =>
     .map(allocationTotals);
 
 export async function createExpenseAllocation(body: any) {
+  const validation = validateWithYup(expenseBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const engineer = readText(body?.assignee) ?? readText(body?.engineer);
   const assigneeRole = body?.assigneeRole ?? "Site Engineer";
   const amount = readPositiveCurrencyAmount(body?.amount);
@@ -80,6 +111,9 @@ export async function createExpenseAllocation(body: any) {
 }
 
 export async function createExpense(body: any) {
+  const validation = validateWithYup(expenseBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const description = readText(body?.description);
   const project = readText(body?.project);
   const amount = readPositiveCurrencyAmount(body?.amount);
@@ -134,6 +168,9 @@ export async function createExpense(body: any) {
 }
 
 export async function updateExpense(id: string, body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {
+  const validation = validateWithYup(expenseBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const expense = expenses.find((item) => item.id === id);
   if (!expense) return failure(404, "Expense not found.");
   if (expense.entryType === "log" || expense.status === "Logged") {

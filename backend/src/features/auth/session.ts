@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { AccountRole } from "../../data/store";
 import { prisma } from "../../prisma";
 
@@ -6,7 +6,7 @@ export type AuthenticatedSession = { name: string; email: string; role: AccountR
 
 const accessTokenLifetimeMs = 60 * 60 * 1000;
 const refreshTokenLifetimeMs = 30 * 24 * 60 * 60 * 1000;
-const accessTokens = new Map<string, { user: AuthenticatedSession; expiresAt: number }>();
+const accessTokens = new Map<string, { user: AuthenticatedSession; expiresAt: number; csrfToken: string }>();
 
 function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -18,8 +18,9 @@ function issueAccessToken(user: AuthenticatedSession) {
     if (session.expiresAt <= now) accessTokens.delete(token);
   }
   const accessToken = randomBytes(32).toString("base64url");
-  accessTokens.set(accessToken, { user, expiresAt: now + accessTokenLifetimeMs });
-  return accessToken;
+  const csrfToken = randomBytes(32).toString("base64url");
+  accessTokens.set(accessToken, { user, expiresAt: now + accessTokenLifetimeMs, csrfToken });
+  return { accessToken, csrfToken };
 }
 
 export async function createSession(user: AuthenticatedSession) {
@@ -29,15 +30,37 @@ export async function createSession(user: AuthenticatedSession) {
     INSERT INTO "RefreshToken" ("tokenHash", "userJson", "expiresAt")
     VALUES (${hashToken(refreshToken)}, ${JSON.stringify(user)}, ${expiresAt})
   `;
+  const issued = issueAccessToken(user);
   return {
-    accessToken: issueAccessToken(user),
+    accessToken: issued.accessToken,
+    csrfToken: issued.csrfToken,
     refreshToken,
     expiresIn: accessTokenLifetimeMs / 1000
   };
 }
 
-export function authenticateBearerHeader(authorization?: string): AuthenticatedSession | undefined {
-  const token = authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1];
+export function parseCookies(cookieHeader?: string): Record<string, string> {
+  const cookies: Record<string, string> = {};
+  for (const part of (cookieHeader ?? "").split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    const name = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    if (name) {
+      try {
+        cookies[name] = decodeURIComponent(value);
+      } catch {
+        continue;
+      }
+    }
+  }
+  return cookies;
+}
+
+export function authenticateBearerHeader(authorization?: string, cookieHeader?: string): AuthenticatedSession | undefined {
+  const bearerToken = authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1];
+  const cookieToken = parseCookies(cookieHeader)["buildtrack_access"];
+  const token = bearerToken ?? cookieToken;
   if (!token) return undefined;
   const session = accessTokens.get(token);
   if (!session) return undefined;
@@ -92,18 +115,55 @@ export async function rotateRefreshToken(token: string) {
     return true;
   });
   if (!rotated) return undefined;
+  const issued = issueAccessToken(user);
   return {
     user,
-    accessToken: issueAccessToken(user),
+    accessToken: issued.accessToken,
+    csrfToken: issued.csrfToken,
     refreshToken: nextRefreshToken,
     expiresIn: accessTokenLifetimeMs / 1000
   };
 }
 
-export async function revokeTokens(authorization?: string, refreshToken?: string) {
-  const accessToken = authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1];
+export async function revokeTokens(authorization?: string, refreshToken?: string, cookieHeader?: string) {
+  const accessToken = authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1] ??
+    parseCookies(cookieHeader)["buildtrack_access"];
   if (accessToken) accessTokens.delete(accessToken);
   if (refreshToken && /^[A-Za-z0-9_-]{64}$/.test(refreshToken)) {
     await prisma.$executeRaw`DELETE FROM "RefreshToken" WHERE "tokenHash" = ${hashToken(refreshToken)}`;
   }
+}
+
+export function validateCsrfToken(authorization?: string, cookieHeader?: string, suppliedToken?: string): boolean {
+  const bearerToken = authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1];
+  const accessToken = bearerToken ?? parseCookies(cookieHeader)["buildtrack_access"];
+  if (!accessToken || !suppliedToken) return false;
+  const session = accessTokens.get(accessToken);
+  if (!session || session.expiresAt <= Date.now()) return false;
+  return session.csrfToken.length === suppliedToken.length &&
+    timingSafeEqual(Buffer.from(session.csrfToken), Buffer.from(suppliedToken));
+}
+
+export function validateCsrfCookie(cookieHeader?: string, suppliedToken?: string): boolean {
+  const csrfToken = parseCookies(cookieHeader)["buildtrack_csrf"];
+  if (!csrfToken || !suppliedToken || csrfToken.length !== suppliedToken.length) return false;
+  return timingSafeEqual(Buffer.from(csrfToken), Buffer.from(suppliedToken));
+}
+
+export function sessionCookieHeaders(accessToken: string, refreshToken: string, csrfToken: string): string[] {
+  const secure = process.env.NODE_ENV === "production" || process.env.COOKIE_SECURE === "true" ? "; Secure" : "";
+  return [
+    `buildtrack_access=${encodeURIComponent(accessToken)}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${accessTokenLifetimeMs / 1000}${secure}`,
+    `buildtrack_refresh=${encodeURIComponent(refreshToken)}; HttpOnly; Path=/api/auth; SameSite=Strict; Max-Age=${refreshTokenLifetimeMs / 1000}${secure}`,
+    `buildtrack_csrf=${encodeURIComponent(csrfToken)}; Path=/; SameSite=Strict; Max-Age=${refreshTokenLifetimeMs / 1000}${secure}`
+  ];
+}
+
+export function clearedSessionCookieHeaders(): string[] {
+  const secure = process.env.NODE_ENV === "production" || process.env.COOKIE_SECURE === "true" ? "; Secure" : "";
+  return [
+    `buildtrack_access=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0${secure}`,
+    `buildtrack_refresh=; HttpOnly; Path=/api/auth; SameSite=Strict; Max-Age=0${secure}`,
+    `buildtrack_csrf=; Path=/; SameSite=Strict; Max-Age=0${secure}`
+  ];
 }

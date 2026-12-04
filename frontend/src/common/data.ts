@@ -59,19 +59,8 @@ export const emptyDashboardData: DashboardData = {
 
 localStorage.removeItem("buildtrack-mode");
 localStorage.removeItem("buildtrack-demo-data");
-
-export function readAccessToken(): string | null {
-  return localStorage.getItem("buildtrack-access-token");
-}
-
-export function readRefreshToken(): string | null {
-  return localStorage.getItem("buildtrack-refresh-token");
-}
-
-export function saveAuthTokens(accessToken: string, refreshToken: string): void {
-  localStorage.setItem("buildtrack-access-token", accessToken);
-  localStorage.setItem("buildtrack-refresh-token", refreshToken);
-}
+localStorage.removeItem("buildtrack-access-token");
+localStorage.removeItem("buildtrack-refresh-token");
 
 export function clearAuthTokens(): void {
   localStorage.removeItem("buildtrack-access-token");
@@ -85,10 +74,6 @@ export function readSession(): SessionUser | null {
     const user = JSON.parse(session) as SessionUser;
     if (!user || typeof user.name !== "string" || typeof user.email !== "string" ||
       (user.role !== "owner" && user.role !== "employee" && user.role !== "project_manager" && user.role !== "client")) {
-      localStorage.removeItem("buildtrack-session");
-      return null;
-    }
-    if (!readAccessToken() || !readRefreshToken()) {
       localStorage.removeItem("buildtrack-session");
       return null;
     }

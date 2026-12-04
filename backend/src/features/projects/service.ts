@@ -1,6 +1,26 @@
+import * as yup from "yup";
 import { nextId, people, readProject, readText } from "../../data/store";
 import { projects } from "./data";
 import { failure, result } from "../shared";
+import { commonRecordFields, optionalNumberInput, optionalPayloadInput, optionalTextInput, optionalTextListInput, validateWithYup } from "../../security/validation";
+
+const projectBodySchema = yup.object({
+  ...commonRecordFields,
+  name: optionalTextInput,
+  site: optionalTextInput,
+  engineer: optionalTextInput,
+  engineers: optionalTextListInput,
+  projectManager: optionalTextInput,
+  projectManagers: optionalTextListInput,
+  client: optionalTextInput,
+  status: optionalTextInput,
+  dueDate: optionalTextInput,
+  image: optionalPayloadInput,
+  progress: optionalNumberInput,
+  budget: optionalNumberInput,
+  spent: optionalNumberInput,
+  quotationAmount: optionalNumberInput
+}).required();
 
 export function listProjects(options: { offset?: number; limit?: number; search?: string; status?: string } = {}) {
   const search = options.search?.trim().toLowerCase();
@@ -29,6 +49,9 @@ function validAssignees(names: string[], role: "Site Engineer" | "Project Manage
 }
 
 export function createProject(body: any) {
+  const validation = validateWithYup(projectBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const name = readText(body?.name);
   const site = readText(body?.site);
   const engineers = selectedNames(body, "engineers", "engineer", true);
@@ -62,6 +85,9 @@ export function createProject(body: any) {
 }
 
 export function updateProject(id: string, body: any) {
+  const validation = validateWithYup(projectBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const project = projects.find((item) => item.id === id);
   if (!project) return failure(404, "Project not found.");
   const input = { ...project, ...body };

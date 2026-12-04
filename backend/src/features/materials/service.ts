@@ -1,6 +1,41 @@
+import * as yup from "yup";
 import { getProjectEngineers, materialAllocations, materialCategories, materialRequests, materialUsageLogs, nextId, people, projects, readAmount, readText } from "../../data/store";
 import { materials } from "./data";
 import { failure, result } from "../shared";
+import { commonRecordFields, optionalBooleanInput, optionalTextInput, validateWithYup } from "../../security/validation";
+
+const materialBodySchema = yup.object({
+  ...commonRecordFields,
+  material: optionalTextInput,
+  project: optionalTextInput,
+  category: optionalTextInput,
+  quantity: yup.mixed().test("quantity", "Quantity must be text or a finite number.", (value) =>
+    value === undefined || value === null || typeof value === "string" ||
+    typeof value === "number" && Number.isFinite(value)
+  ),
+  unit: optionalTextInput,
+  engineer: optionalTextInput,
+  assignedBy: optionalTextInput,
+  allocationId: optionalTextInput,
+  loggedBy: optionalTextInput,
+  note: optionalTextInput,
+  requestedBy: optionalTextInput,
+  status: yup.mixed().test("material-status", "Material status is invalid.", (value) =>
+    value === undefined || value === "Approved" || value === "Declined"
+  ),
+  reviewedBy: optionalTextInput,
+  addStock: optionalBooleanInput,
+  recordMissingMaterial: optionalBooleanInput,
+  received: optionalTextInput,
+  submittedBy: optionalTextInput,
+  name: optionalTextInput,
+  createdBy: optionalTextInput
+}).required();
+
+function validateMaterialBody(body: unknown) {
+  const validation = validateWithYup(materialBodySchema, body);
+  return validation.error ? failure(400, validation.error) : undefined;
+}
 
 export const listMaterials = () => materials;
 export const listMaterialCategories = () => materialCategories;
@@ -73,6 +108,8 @@ function buildAllocation(body: any, project: string, material: string, quantity:
 }
 
 export function createMaterialAllocation(body: any) {
+  const invalid = validateMaterialBody(body);
+  if (invalid) return invalid;
   const material = readText(body?.material);
   const project = readText(body?.project);
   const quantity = readPositiveQuantity(body?.quantity);
@@ -98,6 +135,8 @@ export function createMaterialAllocation(body: any) {
 }
 
 export function createMaterialUsage(body: any) {
+  const invalid = validateMaterialBody(body);
+  if (invalid) return invalid;
   const allocationId = readText(body?.allocationId);
   const quantity = readPositiveQuantity(body?.quantity);
   const engineer = readText(body?.engineer);
@@ -132,6 +171,8 @@ export function createMaterialUsage(body: any) {
 }
 
 export function createMaterialRequest(body: any) {
+  const invalid = validateMaterialBody(body);
+  if (invalid) return invalid;
   const material = readText(body?.material);
   const project = readText(body?.project);
   const quantityText = readText(body?.quantity);
@@ -156,6 +197,8 @@ export function createMaterialRequest(body: any) {
 }
 
 export function updateMaterialRequest(id: string, body: any) {
+  const invalid = validateMaterialBody(body);
+  if (invalid) return invalid;
   const request = materialRequests.find((item) => item.id === id);
   if (!request) return failure(404, "Material request not found.");
   if (body?.recordMissingMaterial === true) {
@@ -262,6 +305,8 @@ export function updateMaterialRequest(id: string, body: any) {
 }
 
 export function createMaterial(body: any) {
+  const invalid = validateMaterialBody(body);
+  if (invalid) return invalid;
   const category = readText(body?.category);
   const receivedQuantity = parseQuantityText(readText(body?.received) ?? readText(body?.quantity));
   const selectedCategory = materialCategories.find((item) => item.name.toLowerCase() === category?.toLowerCase());
@@ -302,6 +347,8 @@ export function createMaterial(body: any) {
 }
 
 export function createMaterialCategory(body: any) {
+  const invalid = validateMaterialBody(body);
+  if (invalid) return invalid;
   const name = readText(body?.name);
   if (!name) return failure(400, "Category name is required.");
   if (materialCategories.some((category) => category.name.toLowerCase() === name.toLowerCase())) {

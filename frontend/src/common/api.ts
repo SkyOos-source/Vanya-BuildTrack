@@ -1,27 +1,33 @@
-import { clearAuthTokens, readAccessToken, readRefreshToken, saveAuthTokens } from "./data";
+import { clearAuthTokens } from "./data";
 
-let refreshInFlight: Promise<string | null> | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
 
-async function refreshAccessToken(): Promise<string | null> {
+function readCsrfToken(): string | null {
+  const cookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith("buildtrack_csrf="));
+  if (!cookie) return null;
+  return decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1));
+}
+
+async function refreshAccessToken(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
-  const refreshToken = readRefreshToken();
-  if (!refreshToken) return null;
   refreshInFlight = (async () => {
+    const csrfToken = readCsrfToken();
     const response = await fetch("/api/auth/refresh", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken })
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {})
+      },
+      body: JSON.stringify({})
     });
     if (response.status === 401) {
       clearAuthTokens();
       localStorage.removeItem("buildtrack-session");
-      return null;
+      return false;
     }
     if (!response.ok) throw new Error(`Session refresh failed (${response.status}).`);
-    const result = await response.json() as { accessToken?: string; refreshToken?: string };
-    if (!result.accessToken || !result.refreshToken) throw new Error("Session refresh response did not include both tokens.");
-    saveAuthTokens(result.accessToken, result.refreshToken);
-    return result.accessToken;
+    return true;
   })();
   try {
     return await refreshInFlight;
@@ -33,24 +39,24 @@ async function refreshAccessToken(): Promise<string | null> {
 export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const baseRequest = input instanceof Request ? input.clone() : null;
   const originalHeaders = init?.headers ?? baseRequest?.headers;
-  const fetchWithToken = (token: string | null) => {
+  const fetchWithSession = () => {
     const headers = new Headers(originalHeaders);
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    const requestInit = { ...init, headers };
+    const method = (init?.method ?? baseRequest?.method ?? "GET").toUpperCase();
+    if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+      const csrfToken = readCsrfToken();
+      if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+    }
+    const requestInit = { ...init, headers, credentials: "include" as RequestCredentials };
     return baseRequest
       ? fetch(new Request(baseRequest.clone(), requestInit))
       : fetch(input, requestInit);
   };
   const url = new URL(baseRequest?.url ?? input.toString(), window.location.href);
   const isAuthEndpoint = url.pathname.startsWith("/api/auth/");
-  const accessToken = readAccessToken();
-  const response = await fetchWithToken(accessToken);
+  const response = await fetchWithSession();
   if (response.status !== 401 || isAuthEndpoint) return response;
-
-  const currentToken = readAccessToken();
-  if (currentToken && currentToken !== accessToken) return fetchWithToken(currentToken);
-  const renewedToken = await refreshAccessToken();
-  return renewedToken ? fetchWithToken(renewedToken) : response;
+  const renewed = await refreshAccessToken();
+  return renewed ? fetchWithSession() : response;
 }
 
 export function connectWorkspaceEvents(

@@ -29,6 +29,7 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       PORT: "3001"
       FRONTEND_URL: https://vanyabuildtrack.duckdns.org
       DATABASE_URL: postgresql://${POSTGRES_USER:-buildtrack}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the deployment root .env}@buildtrack-postgres:5432/${POSTGRES_DB:-buildtrack}?schema=public

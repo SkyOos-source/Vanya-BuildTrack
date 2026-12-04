@@ -1,8 +1,28 @@
+import * as yup from "yup";
 import { nextId, projects, readAmount, readAttachment, readText } from "../../data/store";
 import { publishWorkspaceUpdate } from "../../realtime";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 import { activities, progressUpdates } from "./data";
+import { commonRecordFields, optionalNumberInput, optionalPayloadInput, optionalTextInput, validateWithYup } from "../../security/validation";
+
+const progressBodySchema = yup.object({
+  ...commonRecordFields,
+  description: optionalTextInput,
+  project: optionalTextInput,
+  attachment: optionalPayloadInput,
+  attachments: yup.mixed().test("progress-attachments", "Attachments must be a list of at most five strings.", (value) =>
+    value === undefined || value === null ||
+    Array.isArray(value) && value.length <= 5 && value.every((item) => typeof item === "string")
+  ),
+  stage: yup.mixed().test("progress-stage", "Progress stage is invalid.", (value) =>
+    value === undefined || value === "Start" || value === "Progress" || value === "Completion"
+  ),
+  progress: optionalNumberInput,
+  completionSummary: optionalTextInput,
+  actor: optionalTextInput,
+  submittedBy: optionalTextInput
+}).required();
 
 export function listProgress(options: { offset?: number; limit?: number; project?: string; date?: string; timezoneOffset?: number } = {}) {
   const matchingUpdates = progressUpdates().filter((activity) => {
@@ -23,6 +43,9 @@ export function listProgress(options: { offset?: number; limit?: number; project
 }
 
 export async function createProgress(body: any) {
+  const validation = validateWithYup(progressBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
   const description = readText(body?.description);
   const project = readText(body?.project);
   const attachment = readAttachment(body?.attachment);

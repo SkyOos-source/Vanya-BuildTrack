@@ -1,5 +1,25 @@
 import { activities, attendance, createClientCredential, createEmployeeCredential, deleteClientCredential, deleteEmployeeCredential, expenseAllocations, expenses, feedback, getProjectEngineers, getProjectManagers, materialAllocations, materialRequests, materialUsageLogs, materials, nextId, people, projects, quotations, readText, siteVisits, updatePersonCredentialEmail } from "../../data/store";
 import { failure, result } from "../shared";
+import * as yup from "yup";
+import { commonRecordFields, validateWithYup } from "../../security/validation";
+
+const personCreateSchema = yup.object({
+  ...commonRecordFields,
+  name: yup.string().trim().min(1).max(100).required(),
+  email: yup.string().trim().lowercase().email().max(254).required(),
+  project: yup.string().trim().optional(),
+  password: yup.string().required().min(8).max(256),
+  phone: yup.string().trim().required(),
+  role: yup.string().oneOf(["Client", "Site Engineer", "Project Manager"]).required()
+}).required();
+
+const personUpdateSchema = yup.object({
+  ...commonRecordFields,
+  name: yup.string().trim().min(1).max(100).required(),
+  email: yup.string().trim().lowercase().email().max(254).required(),
+  phone: yup.string().trim().optional(),
+  project: yup.string().trim().optional()
+}).required();
 
 export const listPeople = () => people;
 
@@ -12,12 +32,15 @@ function normalizePhone(value: unknown) {
 }
 
 export function createPerson(body: any) {
-  const name = readText(body?.name);
-  const email = readText(body?.email);
-  const project = readText(body?.project);
-  const password = readText(body?.password);
-  const phone = normalizePhone(body?.phone);
-  const role = body?.role;
+  const validation = validateWithYup<{ name: string; email: string; project?: string; password: string; phone: string; role: "Client" | "Site Engineer" | "Project Manager" }>(personCreateSchema, body);
+  if (validation.error) return failure(400, validation.error);
+  const input = validation.value!;
+  const name = input.name;
+  const email = input.email.toLowerCase();
+  const project = input.project;
+  const password = input.password;
+  const phone = normalizePhone(input.phone);
+  const role = input.role;
   if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
     (role !== "Client" && role !== "Site Engineer" && role !== "Project Manager") ||
     (role === "Client" && !project) ||
@@ -47,12 +70,15 @@ export function createPerson(body: any) {
 export function updatePerson(id: string, body: any) {
   const person = people.find((item) => item.id === id);
   if (!person) return failure(404, "Person not found.");
-  const name = readText(body?.name);
-  const email = readText(body?.email);
-  const phoneInput = typeof body?.phone === "string" ? body.phone.trim() : "";
+  const validation = validateWithYup<{ name: string; email: string; phone?: string; project?: string }>(personUpdateSchema, body);
+  if (validation.error) return failure(400, validation.error);
+  const input = validation.value!;
+  const name = input.name;
+  const email = input.email.toLowerCase();
+  const phoneInput = input.phone?.trim() ?? "";
   const phone = phoneInput ? normalizePhone(phoneInput) : person.phone;
-  const projectProvided = typeof body?.project === "string";
-  const nextProject = projectProvided ? readText(body.project) : person.project;
+  const projectProvided = typeof input.project === "string";
+  const nextProject = projectProvided ? input.project : person.project;
   if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return failure(400, "Enter a valid name and email address.");
   }

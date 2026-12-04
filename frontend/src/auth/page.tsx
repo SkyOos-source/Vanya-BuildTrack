@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { SessionUser } from "../common/types";
-import { readSession, rolePath, saveAuthTokens } from "../common/data";
+import { readSession, rolePath } from "../common/data";
 import { BuildingIcon, PasswordInput } from "../common/components";
 import { apiFetch } from "../common/api";
 import { withRetryGuidance } from "../common/utils";
+import { ownerSetupSchema, signInSchema, validateForm } from "../common/validation";
 
 type SetupOwner = { name: string; email: string; phone: string; password: string; confirmation: string };
 const emptySetupOwners: SetupOwner[] = [
@@ -63,12 +64,13 @@ export function SignInPage() {
     setSubmitting(true);
     setError("");
     try {
+      await validateForm<{ email: string; password: string }>(signInSchema, { email, password });
       const response = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password })
       });
-      const result = await response.json() as { user?: SessionUser; accessToken?: string; refreshToken?: string; challengeId?: string; phoneRequired?: boolean; phoneHint?: string; error?: string };
+      const result = await response.json() as { user?: SessionUser; challengeId?: string; phoneRequired?: boolean; phoneHint?: string; error?: string };
       if (!response.ok) throw new Error(result.error || `Sign-in failed (${response.status})`);
       if (result.challengeId) {
         setAuthChallenge({ challengeId: result.challengeId, phoneRequired: result.phoneRequired === true, phoneHint: result.phoneHint });
@@ -76,9 +78,7 @@ export function SignInPage() {
         return;
       }
       if (!result.user) throw new Error(result.error || "Sign-in response did not include an account.");
-      if (!result.accessToken || !result.refreshToken) throw new Error("Sign-in response did not include both session tokens.");
       localStorage.setItem("buildtrack-session", JSON.stringify(result.user));
-      saveAuthTokens(result.accessToken, result.refreshToken);
       const destination = (location.state as { from?: string } | null)?.from;
       navigate(destination?.startsWith(rolePath(result.user.role)) ? destination : rolePath(result.user.role), { replace: true });
     } catch (cause) {
@@ -127,11 +127,9 @@ export function SignInPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ challengeId: authChallenge.challengeId, code: verificationCode })
       });
-      const result = await response.json() as { user?: SessionUser; accessToken?: string; refreshToken?: string; error?: string };
+      const result = await response.json() as { user?: SessionUser; error?: string };
       if (!response.ok || !result.user) throw new Error(result.error || `Verification failed (${response.status}).`);
-      if (!result.accessToken || !result.refreshToken) throw new Error("Verification response did not include both session tokens.");
       localStorage.setItem("buildtrack-session", JSON.stringify(result.user));
-      saveAuthTokens(result.accessToken, result.refreshToken);
       const destination = (location.state as { from?: string } | null)?.from;
       navigate(destination?.startsWith(rolePath(result.user.role)) ? destination : rolePath(result.user.role), { replace: true });
     } catch (cause) {
@@ -180,6 +178,10 @@ export function SignInPage() {
       if (setupOwners.some((owner) => owner.password !== owner.confirmation)) {
         throw new Error("Each owner password and confirmation must match.");
       }
+      await validateForm(ownerSetupSchema, {
+        setupCode,
+        owners: setupOwners.map(({ name, email, phone, password }) => ({ name, email, phone, password }))
+      });
       const response = await apiFetch("/api/auth/setup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -213,8 +215,8 @@ export function SignInPage() {
       <label>Full name<input autoComplete="name" value={owner.name} onChange={(event) => updateSetupOwner(index, "name", event.target.value)} required maxLength={100} /></label>
       <label>Email address<input type="email" autoComplete="username" value={owner.email} onChange={(event) => updateSetupOwner(index, "email", event.target.value)} required maxLength={254} /></label>
       <label>Phone number<div className="phone-input-prefix"><span>+91</span><input type="tel" autoComplete="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} value={owner.phone} onChange={(event) => updateSetupOwner(index, "phone", event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210" required /></div></label>
-      <label>Password (at least 12 characters)<PasswordInput autoComplete="new-password" value={owner.password} onChange={(event) => updateSetupOwner(index, "password", event.target.value)} required minLength={12} maxLength={256} /></label>
-      <label>Confirm password<PasswordInput autoComplete="new-password" value={owner.confirmation} onChange={(event) => updateSetupOwner(index, "confirmation", event.target.value)} required minLength={12} maxLength={256} /></label>
+      <label>Password (at least 8 characters)<PasswordInput autoComplete="new-password" value={owner.password} onChange={(event) => updateSetupOwner(index, "password", event.target.value)} required minLength={8} maxLength={256} /></label>
+      <label>Confirm password<PasswordInput autoComplete="new-password" value={owner.confirmation} onChange={(event) => updateSetupOwner(index, "confirmation", event.target.value)} required minLength={8} maxLength={256} /></label>
     </fieldset>)}
     {setupError && <div className="signin-error" role="alert">{setupError}</div>}
     <button className="button button-primary signin-submit" type="submit" disabled={setupSubmitting}>{setupSubmitting ? "Setting up..." : "Create owner accounts"} <span>→</span></button>
@@ -228,7 +230,7 @@ export function SignInPage() {
         <span className="signin-card-icon"><BuildingIcon /></span>
         {setupState === "required" ? <>
           <span className="panel-kicker">FIRST-TIME WORKSPACE SETUP</span><h2>Create owner accounts</h2>
-          <p className="signin-description">Use the one-time setup code from this environment's VPS logs. Choose private passwords of at least 12 characters.</p>
+          <p className="signin-description">Use the one-time setup code from this environment's VPS logs. Choose private passwords of at least 8 characters.</p>
           {setupForm}
         </> : setupState === "checking" ? <>
           <span className="panel-kicker">WORKSPACE</span><h2>Checking setup</h2><p className="signin-description">Connecting securely to your workspace...</p>

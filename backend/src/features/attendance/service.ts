@@ -1,6 +1,39 @@
+import * as yup from "yup";
 import { Attendance, AttendanceLeaveRequest, AttendanceRegularizationRequest, attendance, attendanceLeaveRequests, attendanceLeaves, attendanceRegularizationRequests, nextAttendanceLeaveId, nextId, people, readAttendanceProof, readText } from "../../data/store";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
+import { commonRecordFields, optionalTextInput, validateWithYup } from "../../security/validation";
+
+const attendanceBodySchema = yup.object({
+  ...commonRecordFields,
+  engineer: optionalTextInput,
+  date: optionalTextInput,
+  reason: optionalTextInput,
+  attendanceId: optionalTextInput,
+  capturedAt: optionalTextInput,
+  title: optionalTextInput,
+  decision: yup.mixed().test("decision", "Decision must be Approved or Declined.", (value) =>
+    value === undefined || value === "Approved" || value === "Declined"
+  ),
+  regularizedBy: optionalTextInput,
+  action: yup.mixed().test("attendance-action", "Attendance action is invalid.", (value) =>
+    value === undefined || value === "check-in" || value === "check-out"
+  ),
+  proof: yup.mixed().test("attendance-proof", "Attendance proof must be an object.", (value) =>
+    value === undefined || value !== null && typeof value === "object" && !Array.isArray(value) &&
+    typeof (value as Record<string, unknown>).image === "string" &&
+    typeof (value as Record<string, unknown>).capturedAt === "string" &&
+    typeof (value as Record<string, unknown>).latitude === "number" &&
+    typeof (value as Record<string, unknown>).longitude === "number" &&
+    typeof (value as Record<string, unknown>).accuracy === "number" &&
+    ((value as Record<string, unknown>).locationName === undefined || typeof (value as Record<string, unknown>).locationName === "string")
+  )
+}).required();
+
+function validateAttendanceBody(body: unknown) {
+  const validation = validateWithYup(attendanceBodySchema, body);
+  return validation.error ? failure(400, validation.error) : undefined;
+}
 
 function dateKey(date: Date) {
   const year = date.getFullYear();
@@ -77,6 +110,8 @@ export const listAttendanceLeaveRequests = (engineer?: string) => attendanceLeav
   .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt));
 
 export function createAttendanceLeaveRequest(body: any) {
+  const invalid = validateAttendanceBody(body);
+  if (invalid) return invalid;
   const engineer = readText(body?.engineer);
   const date = readText(body?.date);
   const reason = readText(body?.reason);
@@ -111,6 +146,8 @@ export function createAttendanceLeaveRequest(body: any) {
 }
 
 export function reviewAttendanceLeaveRequest(id: string, body: any, reviewedBy: string) {
+  const invalid = validateAttendanceBody(body);
+  if (invalid) return invalid;
   const request = attendanceLeaveRequests.find((item) => item.id === id);
   if (!request) return failure(404, "Leave request was not found.");
   if (request.status !== "Pending review") return failure(409, "This leave request has already been reviewed.");
@@ -147,6 +184,8 @@ export function reviewAttendanceLeaveRequest(id: string, body: any, reviewedBy: 
 }
 
 export function createAttendanceRegularizationRequest(body: any) {
+  const invalid = validateAttendanceBody(body);
+  if (invalid) return invalid;
   const attendanceId = readText(body?.attendanceId);
   const engineer = readText(body?.engineer);
   const capturedAt = readText(body?.capturedAt);
@@ -185,6 +224,8 @@ export function createAttendanceRegularizationRequest(body: any) {
 }
 
 export function reviewAttendanceRegularizationRequest(id: string, body: any, reviewedBy: string) {
+  const invalid = validateAttendanceBody(body);
+  if (invalid) return invalid;
   const request = attendanceRegularizationRequests.find((item) => item.id === id);
   if (!request) return failure(404, "Attendance regularization request was not found.");
   if (request.status !== "Pending review") return failure(409, "This request has already been reviewed.");
@@ -209,6 +250,8 @@ export function reviewAttendanceRegularizationRequest(id: string, body: any, rev
 }
 
 export function createAttendanceLeave(body: any) {
+  const invalid = validateAttendanceBody(body);
+  if (invalid) return invalid;
   const title = readText(body?.title);
   const date = readText(body?.date);
   const parsedDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
@@ -232,6 +275,8 @@ export function deleteAttendanceLeave(id: string) {
 }
 
 export function regularizeAttendance(id: string, body: any) {
+  const invalid = validateAttendanceBody(body);
+  if (invalid) return invalid;
   const record = attendance.find((item) => item.id === id);
   if (!record) return failure(404, "Attendance record was not found.");
   if (!record.checkIn || record.checkOut || record.checkoutRegularization) {
@@ -262,6 +307,8 @@ export function regularizeAttendance(id: string, body: any) {
 }
 
 export async function recordAttendance(body: any) {
+  const invalid = validateAttendanceBody(body);
+  if (invalid) return invalid;
   const engineer = readText(body?.engineer);
   const date = readText(body?.date);
   const action = body?.action;

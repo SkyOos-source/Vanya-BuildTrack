@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import * as yup from "yup";
 import {
   type AccountRole,
   completeInitialOwnerSetup,
@@ -15,6 +16,7 @@ import {
 } from "../../data/store";
 import { createSession, revokeTokens, rotateRefreshToken } from "./session";
 import { failure, result } from "../shared";
+import { validateWithYup } from "../../security/validation";
 
 let initialOwnerSetupCode: string | null = null;
 type LoginChallenge = { email: string; role: AccountRole; phone?: string; expiresAt: number; attempts: number };
@@ -22,6 +24,41 @@ const loginChallenges = new Map<string, LoginChallenge>();
 const sentCodesByPhone = new Map<string, number[]>();
 const challengeLifetimeMs = 10 * 60 * 1000;
 const maxCodeAttempts = 5;
+
+const loginSchema = yup.object({
+  email: yup.string().trim().lowercase().email().max(254).required(),
+  password: yup.string().required().min(8).max(256)
+}).required();
+
+const setupOwnerSchema = yup.object({
+  name: yup.string().trim().min(1).max(100).required(),
+  email: yup.string().trim().lowercase().email().max(254).required(),
+  phone: yup.string().trim().required(),
+  password: yup.string().required().min(8).max(256)
+}).noUnknown().required();
+
+const setupSchema = yup.object({
+  setupCode: yup.string().trim().required(),
+  owners: yup.array().of(setupOwnerSchema).length(2).required()
+}).noUnknown().required();
+
+const sendCodeSchema = yup.object({
+  challengeId: yup.string().trim().required(),
+  phone: yup.string().trim().optional()
+}).noUnknown().required();
+
+const verifyCodeSchema = yup.object({
+  challengeId: yup.string().trim().required(),
+  code: yup.string().trim().matches(/^\d{4,10}$/).required()
+}).noUnknown().required();
+
+const refreshSchema = yup.object({
+  refreshToken: yup.string().trim().required()
+}).required();
+
+const logoutSchema = yup.object({
+  refreshToken: yup.string().trim().optional()
+}).default({});
 
 export function createInitialOwnerSetupCode() {
   if (!isInitialOwnerSetupRequired()) return null;
@@ -36,8 +73,9 @@ export function initialOwnerSetupStatus() {
 export async function setupInitialOwners(body: unknown) {
   if (!isInitialOwnerSetupRequired()) return failure(409, "Initial owner setup is already complete.");
   if (!initialOwnerSetupCode) return failure(503, "Initial owner setup is not available. Check the server logs after restarting the application.");
-
-  const input = body && typeof body === "object" ? body as Record<string, unknown> : {};
+  const validation = validateWithYup<{ setupCode: string; owners: Array<{ email: string; name: string; password: string; phone: string }> }>(setupSchema, body);
+  if (validation.error) return failure(400, validation.error);
+  const input = validation.value!;
   const setupCode = typeof input.setupCode === "string" ? input.setupCode : "";
   const expectedCode = Buffer.from(initialOwnerSetupCode, "utf8");
   const suppliedCode = Buffer.from(setupCode, "utf8");
@@ -60,8 +98,8 @@ export async function setupInitialOwners(body: unknown) {
       return failure(400, "Enter a valid name and email address for each owner.");
     }
     if (!phone) return failure(400, "Enter a valid 10-digit India mobile number for each owner.");
-    if (password.length < 12 || password.length > 256 || !password.trim()) {
-      return failure(400, "Each owner password must be at least 12 characters.");
+    if (password.length < 8 || password.length > 256 || !password.trim()) {
+      return failure(400, "Each owner password must be at least 8 characters.");
     }
     owners.push({ email, name, password, phone });
   }
@@ -74,8 +112,10 @@ export async function setupInitialOwners(body: unknown) {
 }
 
 export async function login(body: any) {
-  const email = readText(body?.email)?.toLowerCase() ?? "";
-  const password = readText(body?.password) ?? "";
+  const validation = validateWithYup<{ email: string; password: string }>(loginSchema, body);
+  if (validation.error) return failure(400, validation.error);
+  const email = validation.value!.email.toLowerCase();
+  const password = validation.value!.password;
   let role: AccountRole | undefined;
   let account: { name: string; email: string } | undefined;
 
@@ -98,6 +138,7 @@ export async function login(body: any) {
   if (!role || !account) {
     return failure(401, "Email or password is incorrect.");
   }
+  await saveStore();
   const user = { name: account.name, email: account.email, role };
   if (role === "client") {
     if (!await consumeClientLoginQuota(email)) {
@@ -121,8 +162,10 @@ export async function login(body: any) {
 
 export async function sendLoginCode(body: unknown) {
   if (!isMfaEnabled()) return failure(403, "SMS two-step verification is currently disabled.");
-  const input = asRecord(body);
-  const challengeId = readText(input.challengeId) ?? "";
+  const validation = validateWithYup<{ challengeId: string; phone?: string }>(sendCodeSchema, body);
+  if (validation.error) return failure(400, validation.error);
+  const input = validation.value!;
+  const challengeId = input.challengeId;
   const challenge = getLoginChallenge(challengeId);
   if (!challenge) return failure(401, "This sign-in attempt expired. Enter your password again.");
   const requestedPhone = input.phone === undefined ? challenge.phone : normalizePhone(input.phone);
@@ -142,9 +185,11 @@ export async function sendLoginCode(body: unknown) {
 
 export async function verifyLoginCode(body: unknown) {
   if (!isMfaEnabled()) return failure(403, "SMS two-step verification is currently disabled.");
-  const input = asRecord(body);
-  const challengeId = readText(input.challengeId) ?? "";
-  const code = typeof input.code === "string" ? input.code.trim() : "";
+  const validation = validateWithYup<{ challengeId: string; code: string }>(verifyCodeSchema, body);
+  if (validation.error) return failure(400, validation.error);
+  const input = validation.value!;
+  const challengeId = input.challengeId;
+  const code = input.code;
   const challenge = getLoginChallenge(challengeId);
   if (!challenge) return failure(401, "This sign-in attempt expired. Enter your password again.");
   if (!challenge.phone) return failure(400, "Add a phone number before requesting a verification code.");
@@ -175,15 +220,15 @@ export async function verifyLoginCode(body: unknown) {
 }
 
 export async function refresh(body: any) {
-  const refreshToken = readText(body?.refreshToken);
-  if (!refreshToken) return failure(401, "A valid refresh token is required.");
-  const session = await rotateRefreshToken(refreshToken);
+  const validation = validateWithYup<{ refreshToken: string }>(refreshSchema, body);
+  if (validation.error) return failure(400, validation.error);
+  const session = await rotateRefreshToken(validation.value!.refreshToken);
   if (!session) return failure(401, "Refresh token is invalid or expired. Sign in again.");
   return result(session);
 }
 
-export const logout = async (authorization?: string, refreshToken?: string) => {
-  await revokeTokens(authorization, refreshToken);
+export const logout = async (authorization?: string, refreshToken?: string, cookieHeader?: string) => {
+  await revokeTokens(authorization, refreshToken, cookieHeader);
   return result({ status: "ok" });
 };
 

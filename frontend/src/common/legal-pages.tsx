@@ -26,7 +26,7 @@ export function PrivacyPolicyPage() {
       <li><strong>Account and workspace records:</strong> names, email addresses, roles, project and site details, assignments, schedules, quotations, payments, expenses, materials, progress updates, attendance, site visits, and feedback entered by workspace users.</li>
       <li><strong>Photos and attachments:</strong> images and documents users choose to attach to progress updates, attendance, site visits, expenses, payments, or quotations.</li>
       <li><strong>Location:</strong> if you allow location access and submit an attendance or site-visit check-in or check-out, the app can include your device’s location coordinates with that record. Location is requested for that action; it is not used for continuous background tracking.</li>
-      <li><strong>Browser and device storage:</strong> BuildTrack stores sign-in session and token data, your selected display palette, and your cookie/storage preference in your browser’s local storage. The app also uses a service worker for installable app and notification features.</li>
+      <li><strong>Browser and device storage:</strong> BuildTrack stores minimal sign-in profile data, your selected display palette, and your cookie/storage preference in local storage. Session tokens are stored in HttpOnly cookies. The app also uses a service worker for installable app and notification features.</li>
       <li><strong>Push notifications:</strong> if you enable browser notifications, the browser provides a push subscription so the app can deliver workspace alerts to that device. You can turn notifications off in the app or revoke permission in your browser.</li>
     </ul>
     <h2>How information is used</h2>
@@ -35,7 +35,7 @@ export function PrivacyPolicyPage() {
     <p>Workspace information is available to authorized users according to their account role and project access. The organization operating the workspace and people it authorizes may access records to manage its projects. The app’s hosting, database, and file-storage services configured for a deployment may process information to operate the service.</p>
     <p>Do not add personal information or attachments unless you are authorized to share them with the workspace. BuildTrack does not sell workspace information.</p>
     <h2>Storage and security</h2>
-    <p>Workspace records are stored by the backend and in any configured file or object storage. Sign-in tokens and preferences are stored in the browser’s local storage on the device you use. Keep your device and account secure, sign out on shared devices, and do not share sign-in details. No internet service can guarantee absolute security.</p>
+    <p>Workspace records are stored by the backend and in any configured file or object storage. Session tokens are stored in HttpOnly cookies, while preferences and minimal sign-in profile data are kept in local storage on the device you use. Keep your device and account secure, sign out on shared devices, and do not share sign-in details. No internet service can guarantee absolute security.</p>
     <h2>Retention and your choices</h2>
     <p>The organization operating the workspace controls how long its project records are kept and can manage them through the app or its configured data store. Backups or deployment-specific retention procedures may keep copies for a period. Contact your workspace administrator to request access to, correction of, or deletion of workspace information.</p>
     <p>You can manage location access and notifications in your device or browser settings. Clearing browser storage removes locally saved session data and preferences from that browser, but does not delete records already stored in the workspace.</p>
@@ -55,7 +55,7 @@ export function DataUsagePage() {
       <li><strong>Attendance:</strong> check-in and check-out timestamps, photos, and location coordinates when attendance is submitted.</li>
     </ul>
     <h2>What happens to the data</h2>
-    <p>The frontend requests workspace records from the app API, and the backend persists them in the configured database. The sign-in session is stored in browser local storage. Uploaded attachments are stored with their related records.</p>
+    <p>The frontend requests workspace records from the app API, and the backend persists them in the configured database. Session tokens are stored in HttpOnly cookies, and minimal sign-in profile data is stored in browser local storage. Uploaded attachments are stored with their related records.</p>
     <h2>Use and sharing</h2>
     <p>Data is displayed to support the selected workspace role and related project workflows. The app has no advertising or analytics integration. Only use this workspace if you are authorized to access its records.</p>
     <h2>Managing records</h2>

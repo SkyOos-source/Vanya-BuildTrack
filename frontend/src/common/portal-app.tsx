@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import type { Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, Backup, DashboardData, Expense, ExpenseAllocation, Feedback, Material, MaterialAllocation, MaterialCategory, MaterialRequest, MaterialUsageLog, Payment, PaymentRequest, Person, Project, Quote, RecordModalType, Role, RoleId, SiteVisit, SiteVisitProof, Activity, NotificationItem } from "./types";
-import { clearAuthTokens, emptyDashboardData, navigation, pageFromPath, pagePath, readRefreshToken, readSession, roleId, roleName, rolePath } from "./data";
+import { clearAuthTokens, emptyDashboardData, navigation, pageFromPath, pagePath, readSession, roleId, roleName, rolePath } from "./data";
 import { apiFetch, connectWorkspaceEvents } from "./api";
 import { compressImageFile, currentMonthKey, formatCurrency, googleReviewUrl, initials, siteVisitDateParts, withRetryGuidance } from "./utils";
 import { BuildingIcon, RecordModal } from "./components";
@@ -16,6 +16,7 @@ import OwnerFinancialReport from "../owner/dashboard/financial-report";
 import { NotFoundPage } from "./legal-pages";
 import { AccountProfilePage } from "./profile-page";
 import type { SiteVisitAction } from "./site-visits-page";
+import { personCreateSchema, validateForm } from "./validation";
 
 type PushStatus = "checking" | "ready" | "enabled" | "unsupported" | "unconfigured" | "denied" | "error";
 
@@ -1051,6 +1052,16 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         progress: modal === "progress" ? form.get("progress") : undefined,
         completionSummary: modal === "progress" ? form.get("completionSummary") : undefined
       };
+      if (modal === "person") {
+        await validateForm(personCreateSchema, {
+          name: body.name,
+          email: body.email,
+          phone: body.phone,
+          role: body.role,
+          project: body.project,
+          password: body.password
+        });
+      }
       const response = await apiFetch(endpoint, {
         method: modal === "project" && editingProject ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -1647,7 +1658,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       const response = await apiFetch("/api/auth/logout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken: readRefreshToken() })
+        body: JSON.stringify({})
       });
       if (!response.ok) throw new Error(`Sign-out failed (${response.status})`);
     } catch (error) {

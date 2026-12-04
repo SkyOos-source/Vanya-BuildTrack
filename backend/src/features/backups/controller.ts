@@ -10,7 +10,7 @@ type OwnerAuthorization =
   | { error: string; status: 401 | 403 };
 
 function authorizeOwner(request: ExpressRequest): OwnerAuthorization {
-  const session = authenticateBearerHeader(request.get("authorization"));
+  const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
   if (!session) return { status: 401, error: "Sign-in is required to access backups." };
   if (session.role !== "owner") return { status: 403, error: "Owner access is required to access backups." };
   return { session };
