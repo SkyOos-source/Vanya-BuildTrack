@@ -1,4 +1,4 @@
-import { activities, expenses, materialUsageLogs, materials, payments, people, projects } from "../../data/store";
+import { activities, expenses, materialUsageLogs, materials, payments, people, projects, quotations } from "../../data/store";
 import { listAttendance } from "../attendance/service";
 import { listMaterialAllocations } from "../materials/service";
 
@@ -13,6 +13,61 @@ function monthForDate(value: unknown) {
 
 function isInMonth(value: unknown, month: string) {
   return monthForDate(value) === month;
+}
+
+export function projectFinancialsForPage(month: string, requestedPage: number, pageSize: number, projectFilter?: string) {
+  const totals = new Map(projects.map((project) => [
+    project.name,
+    { quotations: 0, payments: 0, revenue: 0, expenses: 0, expenditure: 0 }
+  ]));
+  const matchesMonth = (date: string) => !month || isInMonth(date, month);
+
+  for (const quote of quotations) {
+    if (!matchesMonth(quote.date)) continue;
+    const total = totals.get(quote.project);
+    if (total) total.quotations += 1;
+  }
+  for (const payment of payments) {
+    if (!matchesMonth(payment.date)) continue;
+    const total = totals.get(payment.project);
+    if (total) {
+      total.payments += 1;
+      total.revenue += payment.amount;
+    }
+  }
+  for (const expense of expenses) {
+    if (
+      !(expense.entryType === "log" || (!expense.entryType && expense.status === "Logged")) ||
+      !expense.project ||
+      !matchesMonth(expense.date)
+    ) continue;
+    const total = totals.get(expense.project);
+    if (total) {
+      total.expenses += 1;
+      total.expenditure += expense.amount;
+    }
+  }
+
+  const filteredProjects = projects.filter((project) => !projectFilter || project.name === projectFilter);
+  const totalItems = filteredProjects.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const records = filteredProjects.slice((page - 1) * pageSize, page * pageSize).map((project) => {
+    const total = totals.get(project.name);
+    const revenue = total?.revenue ?? 0;
+    const expenditure = total?.expenditure ?? 0;
+    return {
+      project,
+      quotations: total?.quotations ?? 0,
+      payments: total?.payments ?? 0,
+      revenue,
+      expenses: total?.expenses ?? 0,
+      expenditure,
+      profit: revenue - expenditure
+    };
+  });
+
+  return { records, pagination: { page, pageSize, totalItems, totalPages } };
 }
 
 function quantityParts(value: string) {

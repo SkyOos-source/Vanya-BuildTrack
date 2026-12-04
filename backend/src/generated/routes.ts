@@ -364,6 +364,9 @@ export function RegisterRoutes(app: Router) {
         const argsReportsController_get: Record<string, TsoaRoute.ParameterSchema> = {
                 type: {"in":"path","name":"type","required":true,"dataType":"string"},
                 month: {"in":"query","name":"month","dataType":"string"},
+                page: {"in":"query","name":"page","dataType":"double"},
+                pageSize: {"in":"query","name":"pageSize","dataType":"double"},
+                project: {"in":"query","name":"project","dataType":"string"},
         };
         app.get('/api/reports/:type',
             ...(fetchMiddlewares<RequestHandler>(ReportsController)),

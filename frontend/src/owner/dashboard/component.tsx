@@ -21,7 +21,7 @@ export function OwnerDashboard({ data, selectedMonth, onMonthChange, onNavigate,
   const chartMax = Math.max(0, ...chart.flatMap((item) => [item.revenue, item.expenses]));
   const chartAxisMax = chartMax > 0 ? Math.ceil(chartMax / 4) * 4 : 4;
   const chartAxisLabels = Array.from({ length: 5 }, (_, index) => Math.round(chartAxisMax * (4 - index) / 4));
-  return <>
+  return <div className="owner-dashboard">
     <div className="stat-grid owner-stat-grid">
       <article className="financial-summary-card">
         <div className="financial-summary-top">
@@ -51,5 +51,5 @@ export function OwnerDashboard({ data, selectedMonth, onMonthChange, onNavigate,
     <section className="panel project-panel"><div className="panel-heading compact"><div><span className="panel-kicker">YOUR PORTFOLIO</span><h2>Active projects <span className="heading-count">{data.projects.length}</span></h2></div><button className="text-link" onClick={() => onNavigate("Projects & Sites")}>All projects ↗</button></div><ProjectCards projects={data.projects.slice(0, 3)} onOpen={onOpenProject} /></section>
     <div className="bottom-grid"><section className="panel table-panel"><div className="panel-heading compact"><div><span className="panel-kicker">ACTION REQUIRED</span><h2>Fund requests</h2></div><button className="text-link" onClick={() => onNavigate("Expenses")}>Review requests ↗</button></div><ExpenseRows expenses={data.expenses.filter((item) => !isLoggedExpense(item) && item.status === "Pending review").slice(0, 3)} /></section><section className="panel visit-panel"><div className="panel-heading compact"><div><span className="panel-kicker">ENGINEER ACTIVITY</span><h2>Site visits</h2></div><button className="text-link" onClick={() => onNavigate("Site Visits")}>View all ↗</button></div><div className="visit-list">{data.siteVisits.filter((visit) => visit.status === "Scheduled" || visit.status === "Checked in").slice(0, 2).map((visit) => { const date = siteVisitDateParts(visit.date); return <div className="visit-item" key={visit.id}><div className="visit-date"><strong>{date.day}</strong><span>{date.month}</span></div><div className="visit-info"><strong>{visit.project}</strong><span>{visit.site} · {visit.engineer}</span></div></div>; })}</div></section></div>
     <button className="create-quotation-action" onClick={() => onCreate("quote")}><span>＋</span> Create quotation</button>
-  </>;
+  </div>;
 }

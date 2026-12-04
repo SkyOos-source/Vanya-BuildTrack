@@ -10,6 +10,7 @@ import {
   payments,
   people,
   projects,
+  quotations,
   restoreStoreSnapshot,
   snapshotStore
 } from "../src/data/store";
@@ -93,6 +94,72 @@ test("monthly reports filter transactions and summarize cash and material totals
 test("monthly reports reject malformed month values", () => {
   const response = getReport("expenses", "2026-13");
   assert.equal(response.status, 400);
+});
+
+test("project financial reports paginate and aggregate records on the backend", () => {
+  const original = snapshotStore();
+  try {
+    for (const name of ["Financial A", "Financial B", "Financial C"]) {
+      projects.push({
+        id: name,
+        name,
+        site: `${name} site`,
+        engineer: "Test engineer",
+        client: "Test client",
+        status: "Active",
+        progress: 0,
+        budget: 1000,
+        spent: 0,
+        dueDate: "30 Apr 2026",
+        image: ""
+      });
+    }
+    quotations.push(
+      { id: "financial-quote-apr", project: "Financial B", title: "Work", client: "Test client", amount: 200, date: "15 Apr 2026", status: "Available" },
+      { id: "financial-quote-mar", project: "Financial B", title: "Earlier", client: "Test client", amount: 100, date: "15 Mar 2026", status: "Available" }
+    );
+    payments.push({
+      id: "financial-payment-apr",
+      project: "Financial B",
+      amount: 500,
+      method: "Cash",
+      recordedBy: "Owner",
+      recordedByRole: "Owner",
+      date: "18 Apr 2026"
+    });
+    expenses.push({
+      id: "financial-expense-apr",
+      project: "Financial B",
+      category: "Other",
+      description: "Materials",
+      amount: 125,
+      date: "20 Apr 2026",
+      submittedBy: "Owner",
+      status: "Logged",
+      entryType: "log"
+    });
+
+    const report = getReport("project-financials", "2026-04", 2, 1).body;
+    assert.deepEqual(report.pagination, { page: 2, pageSize: 1, totalItems: 3, totalPages: 3 });
+    assert.deepEqual(report.records.map((record: { project: { name: string } }) => record.project.name), ["Financial B"]);
+    const financialB = report.records[0];
+    assert.equal(financialB.quotations, 1);
+    assert.equal(financialB.payments, 1);
+    assert.equal(financialB.revenue, 500);
+    assert.equal(financialB.expenses, 1);
+    assert.equal(financialB.expenditure, 125);
+    assert.equal(financialB.profit, 375);
+
+    const filtered = getReport("project-financials", "2026-04", 1, 10, "Financial C").body;
+    assert.equal(filtered.pagination.totalItems, 1);
+    assert.deepEqual(filtered.records.map((record: { project: { name: string } }) => record.project.name), ["Financial C"]);
+    assert.equal(getReport("project-financials", "2026-04", 99, 1).body.pagination.page, 3);
+    assert.equal(getReport("project-financials", "2026-13", 1, 10).status, 400);
+    assert.equal(getReport("project-financials", "2026-04", 0, 10).status, 400);
+    assert.equal(getReport("project-financials", "2026-04", 1, 101).status, 400);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
 });
 
 test("monthly attendance reports include staff roles and calculate regularized and recorded hours", () => {

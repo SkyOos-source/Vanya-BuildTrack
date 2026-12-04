@@ -520,7 +520,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     .filter((record) => role === "Owner" || role === "ProjectManager" || record.engineer === currentUser)
     .filter((record) => !historyDate || record.date === historyDate);
 
-  return <div className="feature-page">
+  return <div className="feature-page attendance-feature-page">
     {(role === "Employee" || role === "ProjectManager") && <section className="panel feature-panel attendance-capture-panel">
       <div className="attendance-today-card">
         <div><strong>Today: {new Date().toLocaleDateString()}</strong>

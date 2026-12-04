@@ -258,10 +258,16 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .financial-report-table td:first-child strong, .financial-report-table td:first-child small { display: block; }
 .financial-report-table td:first-child strong { color: #403a35; font-weight: 600; }
 .financial-report-table td:first-child small { margin-top: 4px; color: #958e88; font-size: 9px; }
+.financial-report-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; color: #77716b; font-size: 10px; }
+.financial-report-pagination > div { display: flex; align-items: center; gap: 9px; }
+.financial-report-pagination .button { min-height: 30px; padding: 0 9px; font-size: 10px; }
+.financial-report-error { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .progress-track, .spend-progress, .client-progress-track { overflow: hidden; height: 6px; border-radius: 10px; background: #514b46; }
 .legend-orange, .legend-charcoal { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); }
 .legend-charcoal { background: var(--graphite); }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(290px, .94fr); gap: 14px; margin-bottom: 14px; }
+.owner-dashboard { min-width: 0; }
+.owner-dashboard > * { min-width: 0; }
 .chart-panel { min-height: 306px; padding: 17px 19px 13px; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .panel-heading h2 { margin: 5px 0 0; color: #302b27; font: 700 15px "Manrope", sans-serif; letter-spacing: -.35px; }
@@ -1233,10 +1239,15 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .financial-report-total strong { font-size: 19px; }
   .financial-report-panel .list-toolbar { align-items: start; flex-direction: column; }
   .financial-report-panel .toolbar-actions { width: 100%; justify-content: space-between; }
+  .financial-report-pagination { align-items: flex-start; flex-direction: column; }
+  .financial-report-pagination > div { width: 100%; justify-content: space-between; }
+  .financial-report-error { align-items: flex-start; flex-direction: column; }
   .financial-report-table th, .financial-report-table td { padding: 9px 8px; }
   .stat-card { min-height: 117px; padding: 12px; }
   .stat-value { font-size: 22px; }
   .dashboard-grid, .bottom-grid { gap: 10px; margin-bottom: 10px; }
+  .owner-dashboard .chart-panel .panel-heading { align-items: flex-start; flex-direction: column; }
+  .owner-dashboard .chart-panel .toolbar-actions { width: 100%; min-width: 0; justify-content: space-between; }
   .chart-panel, .activity-panel, .project-panel, .table-panel, .visit-panel, .instructions-panel, .my-sites-panel, .today-panel, .timeline-panel, .client-quote-panel, .photo-update-panel, .client-spend-panel { padding: 14px 12px; }
   .chart-panel { min-height: 276px; }
   .chart { height: 170px; }
@@ -1254,6 +1265,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .footer > span:nth-child(2) { display: none; }
   .list-toolbar { align-items: stretch; flex-direction: column; }
   .toolbar-actions { justify-content: space-between; }
+  .owner-materials-page .toolbar-actions { display: grid; width: 100%; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .owner-materials-page .toolbar-actions > * { width: 100%; min-width: 0; }
+  .owner-materials-page .toolbar-actions > .button { grid-column: 1 / -1; white-space: normal; }
   .owner-projects-page .owner-projects-toolbar { align-items: center; flex-direction: row; }
   .owner-projects-page .owner-projects-toolbar .search-box { width: auto; min-width: 0; flex: 1; }
   .owner-projects-page .owner-projects-toolbar .toolbar-actions { width: auto; flex-shrink: 0; }
@@ -1387,7 +1401,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .checklist-item strong, .spend-total, .spend-row, .spend-row strong { font-size: 10px; }
 .checklist-item small, .client-progress-foot { font-size: 9px; }
 
-.attendance-capture-panel { margin-bottom: 14px; }
+.attendance-capture-panel { margin-bottom: 0; }
 .attendance-today-card { display: flex; min-height: 100px; align-items: center; justify-content: space-between; gap: 18px; padding: 19px 22px; border: 1px solid #eadfd3; border-radius: 7px; background: #fffaf5; }
 .attendance-today-card > div { display: grid; gap: 7px; }
 .attendance-today-card strong { color: #38322e; font: 600 16px "Manrope", sans-serif; }
@@ -1513,7 +1527,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .attendance-preview-dialog > img { width: 100%; max-height: 65vh; border-radius: 5px; object-fit: contain; background: #f4f1ed; }
 .attendance-preview-dialog p { margin: 0; color: #77716b; font-size: 11px; }
 .attendance-preview-dialog a { color: var(--orange-dark); font-size: 11px; }
-.attendance-calendar-panel { margin-bottom: 14px; }
+.attendance-calendar-panel { margin-bottom: 0; }
+.attendance-feature-page { display: grid; align-content: start; gap: 14px; }
 .attendance-request-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; color: #77716b; font-size: 10px; }
 .attendance-request-pagination > div { display: flex; align-items: center; gap: 9px; }
 .attendance-request-pagination .button { min-height: 30px; padding: 0 9px; font-size: 10px; }

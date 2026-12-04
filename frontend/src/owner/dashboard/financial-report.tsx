@@ -1,13 +1,67 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DashboardData, Project } from "../../common/types";
 import { formatCurrency, formatMonthLabel, isLoggedExpense, monthKeyForDate } from "../../common/utils";
+import { apiFetch } from "../../common/api";
 
 type ProjectFinancials = { project: Project; quotations: number; payments: number; revenue: number; expenses: number; expenditure: number; profit: number };
 type ProjectFinancialTotals = Omit<ProjectFinancials, "project" | "profit">;
+type ProjectFinancialPage = { page: number; pageSize: number; totalItems: number; totalPages: number };
+
+const PROJECTS_PER_PAGE = 10;
 
 export default function OwnerFinancialReport({ data, selectedMonth, onMonthChange, onBack }: { data: DashboardData; selectedMonth: string; onMonthChange: (month: string) => void; onBack: () => void }) {
   const [projectFilter, setProjectFilter] = useState("All");
+  const [projectPage, setProjectPage] = useState(1);
+  const [financialRows, setFinancialRows] = useState<ProjectFinancials[]>([]);
+  const [financialPage, setFinancialPage] = useState<ProjectFinancialPage>({
+    page: 1,
+    pageSize: PROJECTS_PER_PAGE,
+    totalItems: 0,
+    totalPages: 1
+  });
+  const [financialRowsLoading, setFinancialRowsLoading] = useState(true);
+  const [financialRowsError, setFinancialRowsError] = useState("");
+  const [financialRowsRetry, setFinancialRowsRetry] = useState(0);
   const monthLabel = selectedMonth ? formatMonthLabel(selectedMonth) : "All months";
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      month: selectedMonth,
+      page: String(projectPage),
+      pageSize: String(PROJECTS_PER_PAGE)
+    });
+    if (projectFilter !== "All") params.set("project", projectFilter);
+
+    setFinancialRowsLoading(true);
+    setFinancialRowsError("");
+    setFinancialRows([]);
+    void apiFetch(`/api/reports/project-financials?${params.toString()}`, { signal: controller.signal })
+      .then(async (response) => {
+        const result = await response.json() as {
+          records?: ProjectFinancials[];
+          pagination?: ProjectFinancialPage;
+          error?: string;
+        };
+        if (!response.ok) throw new Error(result.error || `Financial project request failed (${response.status}).`);
+        if (!Array.isArray(result.records) || !result.pagination) {
+          throw new Error("Financial project response did not include records and pagination details.");
+        }
+        setFinancialRows(result.records);
+        setFinancialPage(result.pagination);
+        if (result.pagination.page !== projectPage) setProjectPage(result.pagination.page);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setFinancialRowsError(error instanceof Error ? error.message : "Financial project data could not be loaded.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setFinancialRowsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [selectedMonth, projectFilter, projectPage, financialRowsRetry]);
+
   const projectFinancials = useMemo(() => {
     const totals = new Map<string, ProjectFinancialTotals>();
     for (const project of data.projects) {
@@ -67,11 +121,11 @@ export default function OwnerFinancialReport({ data, selectedMonth, onMonthChang
       <div className="list-toolbar">
         <div><span className="panel-kicker">PROJECT PERFORMANCE</span><h2 className="list-title">Revenue vs expenses by project</h2></div>
         <div className="toolbar-actions">
-          <select className="select-button" aria-label="Filter financial report by project" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
+          <select className="select-button" aria-label="Filter financial report by project" value={projectFilter} onChange={(event) => { setProjectFilter(event.target.value); setProjectPage(1); }}>
             <option value="All">All projects</option>
             {data.projects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}
           </select>
-          <input className="select-button" type="month" aria-label="Filter financial report by month" value={selectedMonth} onChange={(event) => onMonthChange(event.target.value)} />
+          <input className="select-button" type="month" aria-label="Filter financial report by month" value={selectedMonth} onChange={(event) => { onMonthChange(event.target.value); setProjectPage(1); }} />
           <button className="button button-outline" onClick={onBack}>← Dashboard</button>
         </div>
       </div>
@@ -102,9 +156,14 @@ export default function OwnerFinancialReport({ data, selectedMonth, onMonthChang
           </div>)}</div> : <div className="inline-empty financial-profit-empty">Profit data will appear when revenue or expenditure is recorded.</div>}
         </section>
       </div> : null}
-      {projectFinancials.length ? <div className="financial-report-table-wrap"><table className="financial-report-table">
+      {financialRowsError
+        ? <div className="inline-empty financial-report-error" role="alert">{financialRowsError}<button className="text-link" type="button" onClick={() => setFinancialRowsRetry((retry) => retry + 1)}>Retry</button></div>
+        : financialRowsLoading && !financialRows.length
+          ? <div className="inline-empty" role="status">Loading project financials…</div>
+          : financialPage.totalItems ? <>
+        <div className="financial-report-table-wrap"><table className="financial-report-table">
         <thead><tr><th>Project</th><th>Quotations</th><th>Payments</th><th>Revenue received</th><th>Expenses</th><th>Expenditure</th><th>Profit / loss</th></tr></thead>
-        <tbody>{projectFinancials.map(({ project, quotations, payments, revenue, expenses, expenditure, profit }) => <tr key={project.id}>
+        <tbody>{financialRows.map(({ project, quotations, payments, revenue, expenses, expenditure, profit }) => <tr key={project.id}>
           <td><strong>{project.name}</strong><small>{project.site}</small></td>
           <td>{quotations}</td>
           <td>{payments}</td>
@@ -113,7 +172,16 @@ export default function OwnerFinancialReport({ data, selectedMonth, onMonthChang
           <td>{formatCurrency(expenditure)}</td>
           <td className={profit < 0 ? "financial-loss" : ""}>{formatCurrency(profit)}</td>
         </tr>)}</tbody>
-      </table></div> : <div className="inline-empty">No project financial data is available yet.</div>}
+      </table></div>
+        {financialPage.totalPages > 1 && <div className="financial-report-pagination">
+          <span>Showing {(financialPage.page - 1) * financialPage.pageSize + 1}–{Math.min(financialPage.page * financialPage.pageSize, financialPage.totalItems)} of {financialPage.totalItems}</span>
+          <div>
+            <button className="button button-outline" type="button" disabled={financialPage.page <= 1 || financialRowsLoading} onClick={() => setProjectPage((page) => page - 1)}>Previous</button>
+            <span>Page {financialPage.page} of {financialPage.totalPages}</span>
+            <button className="button button-outline" type="button" disabled={financialPage.page >= financialPage.totalPages || financialRowsLoading} onClick={() => setProjectPage((page) => page + 1)}>Next</button>
+          </div>
+        </div>}
+      </> : <div className="inline-empty">No project financial data is available yet.</div>}
     </section>
   </div>;
 }
