@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Activity, Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Expense, MaterialRequest, OwnerAuditLog, Payment, PaymentRequest, Project, Quote, RecordModalType, Role, SiteVisit, SiteVisitProof, Person } from "./types";
 import { apiFetch } from "./api";
+import { buildWorkProgressQuery } from "./progress-query";
 import { compressImageFile, formatCurrency, initials, isLoggedExpense, withRetryGuidance } from "./utils";
 import { DateInput, ExpenseRows, ImageAttachments, ProjectCards, StatusBadge } from "./components";
 import { AttendancePage } from "./attendance-page";
@@ -324,12 +325,12 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     setWorkProgressLoadError("");
 
     try {
-      const params = new URLSearchParams({
-        offset: String(offset),
-        limit: String(WORK_PROGRESS_PAGE_SIZE),
+      const params = buildWorkProgressQuery({
+        offset,
+        limit: WORK_PROGRESS_PAGE_SIZE,
         project: workProgressProject,
         date: workProgressDate,
-        timezoneOffset: String(new Date().getTimezoneOffset())
+        timezoneOffset: new Date().getTimezoneOffset()
       });
       const response = await apiFetch(`/api/progress?${params}`, { signal: controller.signal });
       if (!response.ok) throw new Error(`Work progress request failed (${response.status}).`);
