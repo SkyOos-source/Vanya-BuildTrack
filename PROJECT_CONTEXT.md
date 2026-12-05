@@ -16,7 +16,7 @@ Use this document to orient future AI assistants working in this repository. It 
 
 ### Owner
 
-Manages projects and sites, clients and engineers, quotations, expenses, materials, attendance, site visits, reports, feedback, and backups. Reviews and acts on submissions.
+Manages projects and sites, clients and engineers, quotations, expenses, materials, attendance, site visits, reports, and feedback. Reviews and acts on submissions.
 
 ### Site engineer
 
@@ -89,7 +89,6 @@ Feature routes are declared in `backend/src/features` and generated into `backen
 - `/api/attendance`, `/api/attendance/leaves`
 - `/api/people`
 - `/api/feedback`
-- `/api/backups`
 - `/api/reports/:type`
 - `/api/events` (Server-Sent Events)
 - `/api/push/config`, `/api/push/subscriptions`
@@ -175,6 +174,6 @@ The root `npm run build` runs both workspace builds. No dedicated test script is
 ## Product limitations and future implementation considerations
 
 - The backend is not a production-ready multi-user service. It has no database-backed tenancy, server-side session security, or complete production authorization layer.
-- Preserve the server-side role/project access checks as API routes evolve. Before running multiple app replicas, replace the process-local access-token cache and single-record workspace persistence with concurrency-safe shared storage; keep backup/retention and operational error handling current.
+- Preserve the server-side role/project access checks as API routes evolve. Before running multiple app replicas, replace the process-local access-token cache and single-record workspace persistence with concurrency-safe shared storage; keep retention and operational error handling current.
 - Business-specific Google review, external links, and production deployment settings must be provided/configured; do not fabricate them.
 - `FEATURES.md` is a product description and can describe intended behavior beyond what exists in code. Verify implementation in source before asserting a feature is complete.

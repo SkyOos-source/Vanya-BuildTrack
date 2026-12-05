@@ -288,8 +288,8 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       }
       return { allowed: true };
     }
-    if (method === "POST" && ["/api/projects", "/api/people", "/api/backups"].includes(path)) {
-      return { allowed: false, status: 403, error: "Project managers cannot create projects, people, or workspace backups." };
+    if (method === "POST" && ["/api/projects", "/api/people"].includes(path)) {
+      return { allowed: false, status: 403, error: "Project managers cannot create projects or people." };
     }
     if (method === "DELETE" && (/^\/api\/projects\/[^/]+$/.test(path) || /^\/api\/people\/[^/]+$/.test(path))) {
       return { allowed: false, status: 403, error: "Project managers cannot delete projects or people." };
@@ -564,7 +564,6 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
     attendanceLeaveRequests: isEmployee ? attendanceLeaveRequests.filter((item) => sameName(item.engineer, ownName)) : [],
     attendanceRegularizationRequests: isEmployee ? attendanceRegularizationRequests.filter((item) => sameName(item.engineer, ownName)) : [],
     feedback: feedback.filter((item) => projectNames.has(item.project)),
-    backups: [],
     people: ownPeople
   };
 }
@@ -717,7 +716,6 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
         sameName((item as { requestedBy?: unknown }).requestedBy, session.name)) &&
       (session.role !== "client" || pathname !== "/api/progress" || (item as Activity).kind === "progress"));
   }
-  if (pathname === "/api/backups") return [];
   return body;
 }
 

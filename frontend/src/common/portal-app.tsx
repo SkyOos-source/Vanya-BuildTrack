@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import type { Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, Backup, DashboardData, Expense, ExpenseAllocation, Feedback, Material, MaterialAllocation, MaterialCategory, MaterialRequest, MaterialUsageLog, Payment, PaymentRequest, Person, Project, Quote, RecordModalType, Role, RoleId, SiteVisit, SiteVisitProof, Activity, NotificationItem } from "./types";
+import type { Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Expense, ExpenseAllocation, Feedback, Material, MaterialAllocation, MaterialCategory, MaterialRequest, MaterialUsageLog, Payment, PaymentRequest, Person, Project, Quote, RecordModalType, Role, RoleId, SiteVisit, SiteVisitProof, Activity, NotificationItem } from "./types";
 import { clearAuthTokens, emptyDashboardData, navigation, pageFromPath, pagePath, readSession, roleId, roleName, rolePath } from "./data";
 import { apiFetch, connectWorkspaceEvents } from "./api";
 import { compressImageFile, currentMonthKey, formatCurrency, googleReviewUrl, initials, siteVisitDateParts, withRetryGuidance } from "./utils";
@@ -706,7 +706,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       "Site Visits": "/api/site-visits",
       Feedback: "/api/feedback",
       People: "/api/people",
-      "Settings & Backup": "/api/backups"
     };
     const endpoint = resources[page];
     if (!endpoint) return;
@@ -793,8 +792,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
               return { ...current, feedback: result as DashboardData["feedback"] };
             case "People":
               return { ...current, people: result as DashboardData["people"] };
-            case "Settings & Backup":
-              return { ...current, backups: result as DashboardData["backups"] };
             default:
               return current;
           }
@@ -1632,23 +1629,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     }
   };
 
-  const requestBackup = async () => {
-    const release = acquireMutation("backup:create");
-    if (!release) return;
-    try {
-      const response = await apiFetch("/api/backups", { method: "POST" });
-      if (!response.ok) throw new Error(`Backup request failed (${response.status})`);
-      const result = await response.json() as { record: Backup };
-      setData((current) => ({ ...current, backups: [result.record, ...current.backups] }));
-      showToast(`Backup ${result.record.id} requested. Status: ${result.record.status}.`);
-    } catch (error) {
-      console.error("Unable to request account backup:", error);
-      showToast(withRetryGuidance("Could not request a backup. Check the API connection."));
-    } finally {
-      release();
-    }
-  };
-
   const signOut = async () => {
     const release = acquireMutation("auth:sign-out");
     if (!release) return;
@@ -1691,7 +1671,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     Reports: role === "Owner" ? "Project, attendance, expense, and material reports." : "Project-wise progress, expenses, and materials.",
     "Financial Overview": "Review monthly payments received, logged expenses, and profit or loss across your projects.",
     "Site Visits": "View and filter engineer site check-ins and check-outs.",
-    "Settings & Backup": "Manage your profile and request an account data backup.",
     Logs: "Review recent owner actions across the workspace.",
     Settings: "Choose your personal color palette and workspace appearance.",
     Profile: "Manage your BuildTrack contact details and profile photo.",
@@ -1727,7 +1706,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     onAttendanceLeaveReview: reviewAttendanceLeaveRequest,
     onToast: showToast,
     onFeedback: submitFeedback,
-    onBackup: requestBackup,
     workRequestsRefresh
   };
 
@@ -1754,9 +1732,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           ))}
         </nav>
         <div className="sidebar-bottom">
-          {role === "Owner"
-            ? <button className={`nav-item ${page === "Settings & Backup" ? "nav-active" : ""}`} onClick={() => { navigateToPage("Settings & Backup"); setMobileNavOpen(false); }}><span className="nav-icon"><NavigationIcon name="settings" /></span><span>Settings & Backup</span></button>
-            : <button className={`nav-item ${page === "Settings" ? "nav-active" : ""}`} onClick={() => { navigateToPage("Settings"); setMobileNavOpen(false); }}><span className="nav-icon"><NavigationIcon name="settings" /></span><span>Settings</span></button>}
+          <button className={`nav-item ${page === "Settings" ? "nav-active" : ""}`} onClick={() => { navigateToPage("Settings"); setMobileNavOpen(false); }}><span className="nav-icon"><NavigationIcon name="settings" /></span><span>Settings</span></button>
           <div className="sidebar-divider" />
           <button className="logout-button" onClick={() => setLogoutConfirmationOpen(true)}><span>↪</span> Sign out</button>
         </div>
@@ -1772,7 +1748,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           </div>
         </header>
 
-        <div className={`content-area ${page === "Settings" || page === "Settings & Backup" ? "content-area-settings" : ""}`}>
+        <div className={`content-area ${page === "Settings" ? "content-area-settings" : ""}`}>
           <section className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-dot" /> BUILDTRACK / {roleDisplayName.toUpperCase()}</div><h1>{pageTitle}</h1><p>{pageDescription[page] || "Your construction workspace at a glance."}</p></div>
             <div className="heading-actions">

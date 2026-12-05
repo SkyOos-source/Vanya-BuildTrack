@@ -106,12 +106,6 @@ Clients follow the work on their assigned projects and respond to quotations.
 - Track whether the client has accepted or rejected the quotation.
 - Keep the quotation and decision in the project activity history.
 
-### Account backup
-
-- Allow an owner to request an export or backup of their account's project and business records.
-- Restrict backup access to authorized account owners.
-- Make backup availability and completion status visible to the requester.
-
 ### Feedback and reviews
 
 - Let clients save a project rating and comment in BuildTrack for the owner, and open the configured Google review page to post it publicly.

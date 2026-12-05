@@ -87,9 +87,9 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
         offset: String(offset),
         limit: String(SITE_VISITS_PAGE_SIZE),
         engineer: role === "Owner" ? engineerFilter : "All",
-        project: projectFilter,
-        date: visitDateFilter
+        project: projectFilter
       });
+      if (visitDateFilter) params.set("date", visitDateFilter);
       const response = await apiFetch(`/api/site-visits?${params}`, { signal: controller.signal });
       if (!response.ok) throw new Error(`Site visits request failed (${response.status}).`);
       const result: unknown = await response.json();

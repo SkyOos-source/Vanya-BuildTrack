@@ -128,7 +128,6 @@ export type AttendanceLeave = { id: string; title: string; date: string };
 export type AttendanceLeaveRequest = { id: string; engineer: string; date: string; reason: string; requestedAt: string; status: "Pending review" | "Approved" | "Declined"; reviewedBy?: string; reviewedAt?: string };
 export type AttendanceRegularizationRequest = { id: string; attendanceId: string; engineer: string; date: string; capturedAt: string; reason: string; requestedAt: string; status: "Pending review" | "Approved" | "Declined"; reviewedBy?: string; reviewedAt?: string };
 export type Feedback = { id: string; project: string; client: string; rating: number; comment: string; date: string };
-export type Backup = { id: string; status: string; requestedAt: string; requestedBy: string };
 export type Person = { id: string; name: string; role: "Client" | "Site Engineer" | "Project Manager"; project: string; email: string; phone?: string; phoneVerified?: boolean; image?: string };
 export type OwnerProfile = { phone: string; phoneVerified?: boolean; image: string };
 export const ownerProfiles: Record<string, OwnerProfile> = {};
@@ -163,7 +162,6 @@ export const attendanceLeaves: AttendanceLeave[] = [];
 export const attendanceLeaveRequests: AttendanceLeaveRequest[] = [];
 export const attendanceRegularizationRequests: AttendanceRegularizationRequest[] = [];
 export const feedback: Feedback[] = [];
-export const backups: Backup[] = [];
 export const people: Person[] = [];
 export const ownerAuditLogs: OwnerAuditLog[] = [];
 
@@ -172,7 +170,7 @@ export const clientCredentials: EmployeeCredential[] = [];
 export const pushSubscriptions: PushSubscriptionRecord[] = [];
 export const ownerAccounts: OwnerAccount[] = [];
 
-export const store = { projects, quotations, expenses, payments, paymentRequests, expenseAllocations, siteVisits, activities, materials, materialCategories, materialAllocations, materialUsageLogs, materialRequests, workRequests, attendance, attendanceLeaves, attendanceLeaveRequests, attendanceRegularizationRequests, feedback, backups, people, pushSubscriptions, ownerProfiles, ownerAccounts, ownerAuditLogs };
+export const store = { projects, quotations, expenses, payments, paymentRequests, expenseAllocations, siteVisits, activities, materials, materialCategories, materialAllocations, materialUsageLogs, materialRequests, workRequests, attendance, attendanceLeaves, attendanceLeaveRequests, attendanceRegularizationRequests, feedback, people, pushSubscriptions, ownerProfiles, ownerAccounts, ownerAuditLogs };
 let projectSequence = 1;
 let quotationSequence = 1;
 let expenseSequence = 1;
@@ -359,7 +357,6 @@ export async function initializeStore() {
   restore(attendanceLeaveRequests, "attendanceLeaveRequests");
   restore(attendanceRegularizationRequests, "attendanceRegularizationRequests");
   restore(feedback, "feedback");
-  restore(backups, "backups");
   restore(people, "people");
   restore(ownerAuditLogs, "ownerAuditLogs");
   restore(employeeCredentials, "employeeCredentials");
@@ -533,7 +530,6 @@ export function restoreStoreSnapshot(snapshot: string) {
   restoreArray(attendanceLeaveRequests, "attendanceLeaveRequests");
   restoreArray(attendanceRegularizationRequests, "attendanceRegularizationRequests");
   restoreArray(feedback, "feedback");
-  restoreArray(backups, "backups");
   restoreArray(people, "people");
   restoreArray(ownerAuditLogs, "ownerAuditLogs");
   restoreArray(pushSubscriptions, "pushSubscriptions");

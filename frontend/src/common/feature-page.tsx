@@ -13,7 +13,7 @@ import { WorkRequestsPage } from "./work-requests-page";
 import { ReportsPage } from "./reports-page";
 import { getProjectEngineers, getProjectManagers, sameAssignmentName } from "./project-assignments";
 
-export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; onBackup: () => void; workRequestsRefresh: number };
+export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
 
 const RECORDS_PER_PAGE = 10;
 const AUDIT_LOGS_PER_PAGE = 20;
@@ -65,7 +65,7 @@ function isAssignedToProjectManager(project: Project, manager: Person) {
     !project.projectManagers && project.name.trim().toLocaleLowerCase() === manager.project.trim().toLocaleLowerCase();
 }
 
-export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, onBackup, workRequestsRefresh }: FeaturePageProps) {
+export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
   const [rating, setRating] = useState(5);
   const [expenseForApproval, setExpenseForApproval] = useState<Expense | null>(null);
   const [expenseApprovalBusy, setExpenseApprovalBusy] = useState(false);
@@ -88,6 +88,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [fundRequestPage, setFundRequestPage] = useState(1);
   const [auditLogsPage, setAuditLogsPage] = useState(1);
   const [allocationAssigneeFilter, setAllocationAssigneeFilter] = useState("All");
+  const [allocationDateFilter, setAllocationDateFilter] = useState("");
   const [expenseProjectFilter, setExpenseProjectFilter] = useState("All");
   const [expenseDateFilter, setExpenseDateFilter] = useState("");
   const [paymentProjectFilter, setPaymentProjectFilter] = useState("All");
@@ -275,10 +276,13 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     `${allocation.assigneeRole ?? "Site Engineer"}:${allocation.engineer}`,
     `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"}`
   ])).entries()).sort((left, right) => left[1].localeCompare(right[1]));
-  const filteredExpenseAllocations = visibleExpenseAllocations.filter((allocation) =>
-    role !== "Owner" || allocationAssigneeFilter === "All" ||
-      `${allocation.assigneeRole ?? "Site Engineer"}:${allocation.engineer}` === allocationAssigneeFilter
-  );
+  const filteredExpenseAllocations = visibleExpenseAllocations.filter((allocation) => {
+    if (role !== "Owner") return true;
+    if (allocationAssigneeFilter !== "All" &&
+      `${allocation.assigneeRole ?? "Site Engineer"}:${allocation.engineer}` !== allocationAssigneeFilter) return false;
+    if (allocationDateFilter && localDateKey(allocation.assignedAt) !== allocationDateFilter) return false;
+    return true;
+  });
   const totalAssignedFunds = visibleExpenseAllocations.reduce((total, allocation) => total + allocation.amount, 0);
   const allocationIds = new Set(visibleExpenseAllocations.map((allocation) => allocation.id));
   const totalLoggedExpenses = visibleExpenses.filter((expense) => isLoggedExpense(expense) &&
@@ -314,7 +318,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   }, [page]);
   useEffect(() => {
     setAllocationPage(1);
-  }, [allocationAssigneeFilter, page]);
+  }, [allocationAssigneeFilter, allocationDateFilter, page]);
   const newestProgressUpdateId = data.activities.find((item) => item.kind === "progress")?.id ?? "";
   const loadWorkProgressPage = useCallback(async (offset: number, replace: boolean) => {
     if (workProgressRequestInFlightRef.current) return;
@@ -442,22 +446,6 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     </>;
   };
 
-  const downloadBackup = async (id: string) => {
-    try {
-      const response = await apiFetch(`/api/backups/${id}/download`);
-      if (!response.ok) throw new Error(`Backup download failed (${response.status}).`);
-      const file = new Blob([JSON.stringify(await response.json(), null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(file);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `buildtrack-${id}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error("Unable to download workspace backup:", error);
-      onToast(withRetryGuidance(error instanceof Error ? error.message : "Could not download this backup."));
-    }
-  };
   const downloadWorkProgressPhoto = async (item: Activity, photoIndex: number) => {
     try {
       const response = await apiFetch(`/api/progress/${encodeURIComponent(item.id)}/photos/${photoIndex}/download`);
@@ -543,6 +531,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
               <option value="All">All team members</option>
               {allocationAssignees.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>}
+            {role === "Owner" && <label className="work-progress-date-filter"><DateInput aria-label="Filter fund allocations by date" value={allocationDateFilter} onChange={(event) => setAllocationDateFilter(event.target.value)} onClear={() => setAllocationDateFilter("")} /></label>}
             {role === "Owner" && <button className="button button-outline" onClick={() => onCreate("expense-allocation")}>＋ Assign funds</button>}
           </div>
         </div>
@@ -552,7 +541,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
             ? `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"}${allocation.project ? ` · ${allocation.project}` : ""}`
             : `Assigned ${allocation.assignedAt}${allocation.project ? ` · ${allocation.project}` : ""}`}</strong><span>{formatCurrency(allocation.spentAmount)} spent · {formatCurrency(allocation.remainingAmount)} remaining</span></div>
           <div><strong>{formatCurrency(allocation.amount)}</strong>{allocation.receipt && <ImageAttachments images={[allocation.receipt]} label={`${allocation.engineer} fund allocation receipt`} />}</div>
-        </article>)}</div> : <div className="inline-empty">{role === "Owner" ? allocationAssigneeFilter === "All" ? "No funds have been assigned to team members yet." : "No funds have been assigned to this team member yet." : "No funds have been assigned to you yet."}</div>}
+        </article>)}</div> : <div className="inline-empty">{role === "Owner" ? allocationDateFilter ? "No fund allocations match these filters." : allocationAssigneeFilter === "All" ? "No funds have been assigned to team members yet." : "No funds have been assigned to this team member yet." : "No funds have been assigned to you yet."}</div>}
         <RecordPagination page={currentAllocationPage} totalItems={filteredExpenseAllocations.length} onPageChange={setAllocationPage} />
       </section>
       <section className="panel feature-panel">
@@ -613,15 +602,12 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     {page === "Site Visits" && <SiteVisitsPage visits={data.siteVisits} projects={projects} role={role} currentUser={currentUser} onAction={onVisitStatus} onCheckIn={onVisitCheckIn} />}
     {page === "Work Requests" && <WorkRequestsPage role={role} currentUser={currentUser} projects={data.projects} refreshKey={workRequestsRefresh} onToast={onToast} />}
     {page === "Reports" && <ReportsPage role={role} />}
-    {(page === "Settings" || page === "Settings & Backup") && <>
+    {page === "Settings" && <>
       <section className="panel palette-settings">
         <div className="panel-heading compact"><div><span className="panel-kicker">PERSONAL APPEARANCE</span><h2>Color palette</h2></div><span className="palette-scope-label">Saved per user</span></div>
         <p className="palette-settings-copy">Choose the colors for your account. Your selection is saved in this browser and does not change other users' palettes.</p>
         <PalettePicker onError={onToast} />
       </section>
-      {page === "Settings & Backup" && role === "Owner" && <>
-        <section className="backup-layout"><article className="panel backup-card"><span className="report-icon">↧</span><span className="panel-kicker">ACCOUNT DATA</span><h2>Back up your workspace</h2><p>Download a JSON export of your project, site, quotation, and expense records.</p><ul><li>Project and site summaries</li><li>Quotations and expense records</li><li>Activity and attendance history</li></ul><button className="button button-primary" onClick={onBackup}>＋ Request account backup</button><small>Backups are generated from current workspace data.</small></article><section className="panel backup-history"><div className="panel-heading compact"><div><span className="panel-kicker">RECENT REQUESTS</span><h2>Backup history</h2></div><span className="backup-count">{data.backups.length} requests</span></div><div className="backup-list">{data.backups.map((backup) => <article className="backup-row" key={backup.id}><span className="backup-file">↧</span><div><strong>{backup.id} · Workspace data export</strong><small>Requested by {backup.requestedBy} · {backup.requestedAt}</small></div><button className="button button-outline" onClick={() => void downloadBackup(backup.id)}>Download</button><StatusBadge status={backup.status} /></article>)}</div></section></section>
-      </>}
     </>}
     {page === "Logs" && role === "Owner" && <section className="panel backup-history owner-audit-history">
       <div className="panel-heading compact"><div><span className="panel-kicker">OWNER ACTIVITY</span><h2>Audit log</h2></div><button className="button button-outline" disabled={auditLogsLoading} onClick={() => void loadOwnerAuditLogs()}>{auditLogsLoading ? "Refreshing…" : "Refresh"}</button></div>
@@ -672,7 +658,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       </>}
     </section>}
     {page === "Work Progress" && (role === "Client" || role === "Owner" || role === "ProjectManager") && <section className="panel feature-panel">
-      <div className="list-toolbar"><div><span className="panel-kicker">{role === "Client" ? "FROM YOUR PROJECT TEAM" : "SITE TEAM UPDATES"}</span><h2 className="list-title">Work progress</h2><p className="feature-subtitle">{role === "Client" ? "Updates and photos shared by your project team." : "Review site updates and share work completed at your projects."}</p></div><div className="toolbar-actions">{role !== "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("progress")}>＋ Submit work update</button>}<select className="select-button" aria-label="Filter work progress by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter work progress by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>
+      <div className="list-toolbar work-progress-toolbar"><div><span className="panel-kicker">{role === "Client" ? "FROM YOUR PROJECT TEAM" : "SITE TEAM UPDATES"}</span><h2 className="list-title">Work progress</h2><p className="feature-subtitle">{role === "Client" ? "Updates and photos shared by your project team." : "Review site updates and share work completed at your projects."}</p></div><div className="toolbar-actions work-progress-toolbar-actions"><div className="work-progress-filters"><select className="select-button" aria-label="Filter work progress by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter work progress by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div>{role !== "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("progress")}>＋ Submit work update</button>}</div></div>
       {workProgressPageItems.length > 0
         ? <div className="progress-update-list">{workProgressPageItems.map(renderProgressRow)}</div>
         : loadingWorkProgress

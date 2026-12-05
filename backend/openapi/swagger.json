@@ -759,29 +759,6 @@
 				],
 				"type": "object"
 			},
-			"Backup": {
-				"properties": {
-					"requestedBy": {
-						"type": "string"
-					},
-					"requestedAt": {
-						"type": "string"
-					},
-					"status": {
-						"type": "string"
-					},
-					"id": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"requestedBy",
-					"requestedAt",
-					"status",
-					"id"
-				],
-				"type": "object"
-			},
 			"AttendanceLeave": {
 				"properties": {
 					"date": {
@@ -2449,12 +2426,6 @@
 											},
 											"type": "array"
 										},
-										"backups": {
-											"items": {
-												"$ref": "#/components/schemas/Backup"
-											},
-											"type": "array"
-										},
 										"feedback": {
 											"items": {
 												"$ref": "#/components/schemas/Feedback"
@@ -2685,7 +2656,6 @@
 									},
 									"required": [
 										"people",
-										"backups",
 										"feedback",
 										"attendance",
 										"materialRequests",
@@ -2710,91 +2680,6 @@
 				},
 				"security": [],
 				"parameters": []
-			}
-		},
-		"/api/backups": {
-			"get": {
-				"operationId": "List",
-				"responses": {
-					"200": {
-						"description": "Ok",
-						"content": {
-							"application/json": {
-								"schema": {}
-							}
-						}
-					}
-				},
-				"security": [],
-				"parameters": []
-			},
-			"post": {
-				"operationId": "Create",
-				"responses": {
-					"200": {
-						"description": "Ok",
-						"content": {
-							"application/json": {
-								"schema": {}
-							}
-						}
-					}
-				},
-				"security": [],
-				"parameters": []
-			}
-		},
-		"/api/backups/{id}/download": {
-			"get": {
-				"operationId": "Download",
-				"responses": {
-					"200": {
-						"description": "",
-						"content": {
-							"application/json": {
-								"schema": {}
-							}
-						}
-					},
-					"204": {
-						"description": "No content"
-					},
-					"401": {
-						"description": "",
-						"content": {
-							"application/json": {
-								"schema": {}
-							}
-						}
-					},
-					"403": {
-						"description": "",
-						"content": {
-							"application/json": {
-								"schema": {}
-							}
-						}
-					},
-					"404": {
-						"description": "",
-						"content": {
-							"application/json": {
-								"schema": {}
-							}
-						}
-					}
-				},
-				"security": [],
-				"parameters": [
-					{
-						"in": "path",
-						"name": "id",
-						"required": true,
-						"schema": {
-							"type": "string"
-						}
-					}
-				]
 			}
 		},
 		"/api/auth/setup/status": {

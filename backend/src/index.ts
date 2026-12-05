@@ -85,7 +85,6 @@ function auditOwnerRequest(request: express.Request, body: unknown) {
     leaves: "Attendance leave",
     people: "Person",
     feedback: "Feedback",
-    backups: "Backup",
     profiles: "Profile"
   };
   const resource = resources[collection] ?? collection.replace(/-/g, " ").replace(/s$/, "");
@@ -104,8 +103,6 @@ function auditOwnerRequest(request: express.Request, body: unknown) {
     action = requestedStatus;
   } else if (parts.includes("regularize")) {
     action = "Regularized";
-  } else if (request.path === "/api/backups") {
-    action = "Requested";
   }
   recordOwnerAction(owner, action, resource, target);
 }
