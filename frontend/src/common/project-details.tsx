@@ -100,15 +100,23 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({})
       });
-      const cleanup = await cleanupResponse.json() as { deletedImages?: number; preservedSharedImages?: number; failedImages?: number; error?: string };
+      const cleanup = await cleanupResponse.json() as {
+        deletedImages?: number;
+        preservedSharedImages?: number;
+        failedImages?: number;
+        deletedPdfs?: number;
+        preservedSharedPdfs?: number;
+        failedPdfs?: number;
+        error?: string;
+      };
       if (!cleanupResponse.ok) throw new Error(cleanup.error || `R2 cleanup failed (${cleanupResponse.status}).`);
-      if (cleanup.failedImages) {
-        onToast(`${retryingCleanup ? "Cleanup retry" : "Package downloaded"}, but ${cleanup.failedImages} R2 image(s) could not be removed. Try again.`);
+      if (cleanup.failedImages || cleanup.failedPdfs) {
+        onToast(`${retryingCleanup ? "Cleanup retry" : "Package downloaded"}, but ${cleanup.failedImages ?? 0} R2 image(s) and ${cleanup.failedPdfs ?? 0} quotation PDF(s) could not be removed. Try again.`);
         return;
       }
       setCompletionCleanupExportId(null);
       setCompletionExportDone(true);
-      onToast(`${retryingCleanup ? "Project image cleanup completed" : "Project package downloaded"}. ${cleanup.deletedImages ?? 0} R2 image(s) removed.${cleanup.preservedSharedImages ? ` ${cleanup.preservedSharedImages} image(s) still used elsewhere were retained.` : ""}`);
+      onToast(`${retryingCleanup ? "Project file cleanup completed" : "Project package downloaded"}. ${cleanup.deletedImages ?? 0} R2 image(s) and ${cleanup.deletedPdfs ?? 0} quotation PDF(s) removed.${cleanup.preservedSharedImages ? ` ${cleanup.preservedSharedImages} image(s) still used elsewhere were retained.` : ""}${cleanup.preservedSharedPdfs ? ` ${cleanup.preservedSharedPdfs} quotation PDF(s) still used elsewhere were retained.` : ""}`);
     } catch (error) {
       console.error("Unable to complete project export:", error);
       const message = error instanceof Error ? error.message : "Project completion export failed.";
@@ -185,7 +193,7 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
       <div><span className="panel-kicker">PROJECT DETAILS</span><h2 className="list-title">{project.name}</h2></div>
       <div className="toolbar-actions">
         {project.progress >= 100 && <button className="button button-primary" type="button" onClick={() => { setCompletionReportGeneratedAt(new Date()); setShowCompletionReport(true); }}>View completion report</button>}
-        {(role === "Owner" || role === "ProjectManager") && project.progress >= 100 && <button className="button button-outline" type="button" disabled={completionExportBusy || completionExportDone} onClick={() => void exportAndCompleteProject()}>{completionExportBusy ? "Preparing project package…" : completionExportDone ? "Project completed" : completionCleanupExportId ? "Retry image cleanup" : "Complete project"}</button>}
+        {(role === "Owner" || role === "ProjectManager") && project.progress >= 100 && <button className="button button-outline" type="button" disabled={completionExportBusy || completionExportDone} onClick={() => void exportAndCompleteProject()}>{completionExportBusy ? "Preparing project package…" : completionExportDone ? "Project completed" : completionCleanupExportId ? "Retry file cleanup" : "Complete project"}</button>}
         {(role === "Owner" || role === "ProjectManager") && onEdit && <button className="button button-outline" onClick={() => onEdit(project)}>{role === "Owner" ? "Edit site & assignments" : "Edit details"}</button>}
         <button className="button button-outline" onClick={onBack}>← Back to projects</button>
       </div>

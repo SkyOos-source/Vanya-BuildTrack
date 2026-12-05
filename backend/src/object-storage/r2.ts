@@ -15,6 +15,7 @@ const bucketName = process.env.R2_BUCKET_NAME?.trim();
 const publicBaseUrl = process.env.R2_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "");
 const MAX_IMAGE_UPLOAD_BYTES = 400 * 1024;
 const MAX_LEGACY_IMAGE_BYTES = 500 * 1024;
+const MAX_PROJECT_PDF_BYTES = 2_500_000;
 
 export const r2Configured = Boolean(accountId && accessKeyId && secretAccessKey && bucketName && publicBaseUrl);
 
@@ -38,7 +39,7 @@ function parsePdfDataUrl(value: string): { bytes: Buffer; contentType: "applicat
   const match = /^data:application\/pdf;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
   if (!match) return null;
   const bytes = Buffer.from(match[1], "base64");
-  if (bytes.length < 5 || bytes.length > 2_500_000 || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") return null;
+  if (bytes.length < 5 || bytes.length > MAX_PROJECT_PDF_BYTES || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") return null;
   return { bytes, contentType: "application/pdf" };
 }
 
@@ -146,7 +147,7 @@ export async function downloadProjectImage(source: string): Promise<{ bytes: Buf
   }
 
   try {
-    const response = await fetch(imageUrl, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(imageUrl, { redirect: "error", signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new R2StorageError(`A project image could not be downloaded (${response.status}).`);
     const contentType = response.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
     const contentLengthHeader = response.headers.get("content-length");
@@ -172,7 +173,48 @@ export async function downloadProjectImage(source: string): Promise<{ bytes: Buf
   }
 }
 
-export function isR2ProjectImageUrl(source: string): boolean {
+export async function downloadProjectPdf(source: string): Promise<{ bytes: Buffer; contentType: "application/pdf"; isR2: boolean }> {
+  const inlinePdf = parsePdfDataUrl(source);
+  if (inlinePdf) return { ...inlinePdf, isR2: false };
+  if (!publicBaseUrl) throw new R2StorageError("R2 file storage is not configured.");
+
+  let fileUrl: URL;
+  let baseUrl: URL;
+  try {
+    fileUrl = new URL(source);
+    baseUrl = new URL(publicBaseUrl);
+  } catch {
+    throw new R2StorageError("A quotation PDF has an unsupported URL.");
+  }
+  const basePath = baseUrl.pathname.replace(/\/+$/, "");
+  if (fileUrl.protocol !== "https:" || fileUrl.origin !== baseUrl.origin ||
+    fileUrl.username || fileUrl.password || fileUrl.search || fileUrl.hash ||
+    !fileUrl.pathname.startsWith(`${basePath}/`)) {
+    throw new R2StorageError("A quotation PDF is not stored in the configured R2 bucket.");
+  }
+
+  try {
+    const response = await fetch(fileUrl, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) throw new R2StorageError(`A quotation PDF could not be downloaded (${response.status}).`);
+    const contentType = response.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
+    const contentLengthHeader = response.headers.get("content-length");
+    const contentLength = contentLengthHeader ? Number(contentLengthHeader) : undefined;
+    if (contentType !== "application/pdf" ||
+      contentLength !== undefined && Number.isFinite(contentLength) && contentLength > MAX_PROJECT_PDF_BYTES) {
+      throw new R2StorageError("A quotation PDF has an unsupported type or size.");
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length < 5 || bytes.length > MAX_PROJECT_PDF_BYTES || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      throw new R2StorageError("A quotation PDF is invalid or exceeds the size limit.");
+    }
+    return { bytes, contentType: "application/pdf", isR2: true };
+  } catch (error) {
+    if (error instanceof R2StorageError) throw error;
+    throw new R2StorageError(error instanceof Error ? error.message : "Quotation PDF download failed.");
+  }
+}
+
+export function isR2ProjectAssetUrl(source: string): boolean {
   if (!publicBaseUrl) return false;
   try {
     const imageUrl = new URL(source);

@@ -28,7 +28,7 @@ Views assigned projects, timelines, progress photos, and quotations; responds to
 
 ### Access boundaries
 
-The frontend calls the PostgreSQL-backed API. Express validates bearer access tokens and applies role/project-scoped API access. Browser session state remains client-side, while access tokens are cached in process memory; run one app replica until persistence is safe across multiple instances. This is a single-workspace app, not a multi-tenant authorization system.
+The frontend calls the PostgreSQL-backed API. Express validates bearer access tokens and applies role/project-scoped API access. Successful sign-ins are capped at five per email per UTC day; five incorrect passwords for a known email within 24 hours lock it for 24 hours from the fifth failure, and a successful sign-in clears the failed-password counter. Both limits are persisted in the database. Browser session state remains client-side, while access tokens are cached in process memory; run one app replica until persistence is safe across multiple instances. This is a single-workspace app, not a multi-tenant authorization system.
 
 ## Application routes
 
@@ -102,7 +102,7 @@ See `README.md` for the fuller endpoint and behavior list. Follow the existing c
 - The client project details page shows **Get the project report** only when the project progress is at least 100%.
 - The completion report displays project facts and compares photos marked `Start` and `Completion`. Where a stage is not marked, the first/last chronological photo is used. If only one image exists, the report explains the limitation.
 - The report includes a print/save action and a link that opens the configured Google review page. The client Feedback page lets clients save a rating and comment to the existing `/api/feedback` API for the owner, then open the same Google review link to post it publicly.
-- Owners and assigned project managers can use **Complete project** at 100% to download a ZIP containing project images, a formatted XLSX workbook, and a PDF completion report. The archive is generated first; a separate authenticated cleanup then removes unshared project-linked R2 images and clears references while retaining shared images and project, progress, and financial records. The export endpoints and package generation are in `backend/src/features/projects/controller.ts` and `backend/src/features/projects/completion-export.ts`.
+- Owners and assigned project managers can use **Complete project** at 100% to download a ZIP containing project images, quotation PDFs, a formatted XLSX workbook, and a PDF completion report. The archive is generated first; a separate authenticated cleanup then removes unshared project-linked R2 images and quotation PDFs and clears their references while retaining shared files and project, progress, quotation, and financial records. The export endpoints and package generation are in `backend/src/features/projects/controller.ts` and `backend/src/features/projects/completion-export.ts`.
 - The default review link opens the verified Google Maps listing for Vanya Concrete Technologies; clients can choose **Write a review** there. Set `VITE_GOOGLE_REVIEW_URL` in `frontend/.env` to override it with a direct review-form URL.
 - The engineer progress form is in `frontend/src/common/components.tsx`; payload handling is in `frontend/src/common/portal-app.tsx`; backend validation/update logic is in `backend/src/features/progress/service.ts`.
 

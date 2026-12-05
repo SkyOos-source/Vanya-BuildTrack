@@ -27,7 +27,13 @@ import {
   type Project
 } from "../../data/store";
 import type { AuthenticatedSession } from "../auth/session";
-import { R2StorageError, deleteR2Image, downloadProjectImage, isR2ProjectImageUrl } from "../../object-storage/r2";
+import {
+  R2StorageError,
+  deleteR2Image,
+  downloadProjectImage,
+  downloadProjectPdf,
+  isR2ProjectAssetUrl
+} from "../../object-storage/r2";
 import { publishWorkspaceUpdate } from "../../realtime";
 
 type ExportErrorStatus = 403 | 404 | 409 | 502;
@@ -59,14 +65,32 @@ type ExportJob = {
   requesterEmail: string;
   requesterRole: AuthenticatedSession["role"];
   r2ImageUrls: string[];
+  r2PdfUrls: string[];
   expiresAt: number;
-  cleanupResult?: { deletedImages: number; preservedSharedImages: number; failedImages: number };
+  cleanupResult?: {
+    deletedImages: number;
+    preservedSharedImages: number;
+    failedImages: number;
+    deletedPdfs: number;
+    preservedSharedPdfs: number;
+    failedPdfs: number;
+  };
 };
 
 const exportJobs = new Map<string, ExportJob>();
 const MAX_PROJECT_EXPORT_IMAGES = 500;
+const MAX_PROJECT_EXPORT_PDFS = 100;
 const MAX_PROJECT_EXPORT_BYTES = 100 * 1024 * 1024;
+const PROJECT_IMAGE_DOWNLOAD_CONCURRENCY = 4;
 const EXPORT_JOB_LIFETIME_MS = 15 * 60 * 1000;
+
+type ExportedQuotationPdf = {
+  source: string;
+  quotationId: string;
+  archivePath: string;
+  bytes: Buffer;
+  isR2: boolean;
+};
 
 function safeFilename(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
@@ -125,6 +149,14 @@ function collectImageReferences(projectName?: string): ImageReference[] {
     addMany(request.photos, "work-requests", request.id, `Work request photo · ${request.id}`);
   }
   return references;
+}
+
+function collectQuotationPdfReferences(projectName?: string) {
+  return quotations
+    .filter((quotation) => !projectName || quotation.project === projectName)
+    .flatMap((quotation) => typeof quotation.attachment === "string" && quotation.attachment
+      ? [{ source: quotation.attachment, quotationId: quotation.id }]
+      : []);
 }
 
 function columnName(index: number) {
@@ -209,9 +241,17 @@ function imagePathsBySource(images: ExportedImage[]) {
   return paths;
 }
 
-function makeWorkbook(project: Project, images: ExportedImage[], reportId: string, generatedAt: Date, preparedFor: string) {
+function makeWorkbook(
+  project: Project,
+  images: ExportedImage[],
+  quotationPdfs: ExportedQuotationPdf[],
+  reportId: string,
+  generatedAt: Date,
+  preparedFor: string
+) {
   const workbook: WorkbookSheet[] = [];
   const imagePaths = imagePathsBySource(images);
+  const quotationPdfPaths = new Map(quotationPdfs.map((pdf) => [pdf.source, pdf.archivePath]));
   const pathsFor = (sources: Array<string | undefined>) =>
     sources.filter((source): source is string => Boolean(source)).flatMap((source) => imagePaths.get(source) ?? []).join("\n");
 
@@ -257,8 +297,9 @@ function makeWorkbook(project: Project, images: ExportedImage[], reportId: strin
     item.id, item.createdAt ?? item.time, item.stage ?? "", item.description ?? "", item.completionSummary ?? "", item.actor, item.action,
     pathsFor([...(item.attachments ?? []), item.attachment])
   ]));
-  addTableSheet(workbook, "Quotations", ["ID", "Title", "Date", "Client", "Amount", "Status", "PDF attached"], projectQuotes.map((item) => [
-    item.id, item.title, item.date, item.client, item.amount, item.status, item.attachment ? "Yes" : "No"
+  addTableSheet(workbook, "Quotations", ["ID", "Title", "Date", "Client", "Amount", "Status", "PDF file"], projectQuotes.map((item) => [
+    item.id, item.title, item.date, item.client, item.amount, item.status,
+    item.attachment ? quotationPdfPaths.get(item.attachment) ?? "Not included" : ""
   ]));
   addTableSheet(workbook, "Payments", ["ID", "Date", "Amount", "Method", "Recorded by", "Role", "Note", "Proof image"], projectPayments.map((item) => [
     item.id, item.date, item.amount, item.method, item.recordedBy, item.recordedByRole, item.note ?? "", pathsFor([item.proofImage])
@@ -300,6 +341,7 @@ function makeWorkbook(project: Project, images: ExportedImage[], reportId: strin
     item.id, item.date, item.client, item.rating, item.comment
   ]));
   addTableSheet(workbook, "Image Files", ["Archive path", "Description"], images.map((image) => [image.archivePath, image.description]));
+  addTableSheet(workbook, "Quotation PDFs", ["Quotation ID", "Archive path"], quotationPdfs.map((pdf) => [pdf.quotationId, pdf.archivePath]));
   return makeWorkbookBuffer(workbook);
 }
 
@@ -429,6 +471,12 @@ function clearProjectImageReference(projectName: string, source: string) {
   }
 }
 
+function clearProjectQuotationPdfReference(projectName: string, source: string) {
+  for (const quotation of quotations.filter((item) => item.project === projectName && item.attachment === source)) {
+    delete quotation.attachment;
+  }
+}
+
 function projectReferenceCount(projectName: string, source: string) {
   return collectImageReferences(projectName).filter((reference) => reference.source === source).length;
 }
@@ -465,32 +513,67 @@ export async function createProjectCompletionArchive(projectId: string, session:
   if (references.length > MAX_PROJECT_EXPORT_IMAGES) {
     throw new ProjectCompletionExportError(409, "This project has too many images for one completion package.");
   }
+  const quotationPdfReferences = [...new Map(
+    collectQuotationPdfReferences(project.name).map((reference) => [reference.source, reference])
+  ).values()];
+  if (quotationPdfReferences.length > MAX_PROJECT_EXPORT_PDFS) {
+    throw new ProjectCompletionExportError(409, "This project has too many quotation PDFs for one completion package.");
+  }
   const uniqueReferences = [...new Map(references.map((reference) => [reference.source, reference])).values()];
   const downloadedImages: ExportedImage[] = [];
+  const quotationPdfs: ExportedQuotationPdf[] = [];
   let totalImageBytes = 0;
   try {
-    for (const reference of uniqueReferences) {
-      if (/^https:\/\//i.test(reference.source) && !isR2ProjectImageUrl(reference.source)) {
-        if (reference.category === "progress") {
-          throw new R2StorageError("A progress photo is outside the configured R2 bucket and cannot be included safely.");
+    for (let offset = 0; offset < uniqueReferences.length; offset += PROJECT_IMAGE_DOWNLOAD_CONCURRENCY) {
+      const batch = await Promise.allSettled(uniqueReferences.slice(offset, offset + PROJECT_IMAGE_DOWNLOAD_CONCURRENCY).map(async (reference) => {
+        if (/^https:\/\//i.test(reference.source) && !isR2ProjectAssetUrl(reference.source)) {
+          if (reference.category === "progress") {
+            throw new R2StorageError("A progress photo is outside the configured R2 bucket and cannot be included safely.");
+          }
+          return undefined;
         }
-        continue;
+        const downloaded = await downloadProjectImage(reference.source);
+        const extension = downloaded.contentType === "image/jpeg" ? "jpg"
+          : downloaded.contentType === "image/png" ? "png" : "webp";
+        return {
+          ...reference,
+          archivePath: `Images/${reference.category}/${reference.filename.replace(/\.[^.]+$/, `.${extension}`)}`,
+          ...downloaded
+        };
+      }));
+      for (const result of batch) {
+        if (result.status === "rejected") throw result.reason;
+        if (!result.value) continue;
+        totalImageBytes += result.value.bytes.length;
+        if (totalImageBytes > MAX_PROJECT_EXPORT_BYTES) {
+          throw new R2StorageError("Project images exceed the completion package size limit.");
+        }
+        downloadedImages.push(result.value);
       }
-      const downloaded = await downloadProjectImage(reference.source);
-      totalImageBytes += downloaded.bytes.length;
-      if (totalImageBytes > MAX_PROJECT_EXPORT_BYTES) {
-        throw new R2StorageError("Project images exceed the completion package size limit.");
+    }
+    for (let offset = 0; offset < quotationPdfReferences.length; offset += PROJECT_IMAGE_DOWNLOAD_CONCURRENCY) {
+      const batch = await Promise.allSettled(quotationPdfReferences.slice(offset, offset + PROJECT_IMAGE_DOWNLOAD_CONCURRENCY).map(async (reference) => {
+        if (/^https:\/\//i.test(reference.source) && !isR2ProjectAssetUrl(reference.source)) {
+          throw new R2StorageError("A quotation PDF is outside the configured R2 bucket and cannot be included safely.");
+        }
+        const downloaded = await downloadProjectPdf(reference.source);
+        return {
+          ...reference,
+          archivePath: `Documents/quotations/${safeFilename(reference.quotationId)}.pdf`,
+          ...downloaded
+        };
+      }));
+      for (const result of batch) {
+        if (result.status === "rejected") throw result.reason;
+        totalImageBytes += result.value.bytes.length;
+        if (totalImageBytes > MAX_PROJECT_EXPORT_BYTES) {
+          throw new R2StorageError("Project images and quotation PDFs exceed the completion package size limit.");
+        }
+        quotationPdfs.push(result.value);
       }
-      const extension = downloaded.contentType === "image/jpeg" ? "jpg"
-        : downloaded.contentType === "image/png" ? "png" : "webp";
-      downloadedImages.push({
-        ...reference,
-        archivePath: `Images/${reference.category}/${reference.filename.replace(/\.[^.]+$/, `.${extension}`)}`,
-        ...downloaded
-      });
     }
   } catch (error) {
-    throw new ProjectCompletionExportError(502, error instanceof Error ? error.message : "Project images could not be collected.");
+    throw new ProjectCompletionExportError(502, error instanceof Error ? error.message : "Project files could not be collected.");
   }
 
   const generatedAt = new Date();
@@ -498,7 +581,7 @@ export async function createProjectCompletionArchive(projectId: string, session:
   let workbookBuffer: Buffer;
   let reportBuffer: Buffer;
   try {
-    workbookBuffer = await makeWorkbook(project, downloadedImages, reportId, generatedAt, session.name);
+    workbookBuffer = await makeWorkbook(project, downloadedImages, quotationPdfs, reportId, generatedAt, session.name);
     reportBuffer = await makeCompletionReport(project, reportId, generatedAt, downloadedImages, session.name);
   } catch (error) {
     throw new ProjectCompletionExportError(502, error instanceof Error ? error.message : "Project reports could not be generated.");
@@ -506,11 +589,12 @@ export async function createProjectCompletionArchive(projectId: string, session:
 
   const zip = new JSZip();
   for (const image of downloadedImages) zip.file(image.archivePath, image.bytes);
+  for (const pdf of quotationPdfs) zip.file(pdf.archivePath, pdf.bytes);
   zip.file("Project Data.xlsx", workbookBuffer);
   zip.file("Project Completion Report.pdf", reportBuffer);
   let archive: Buffer;
   try {
-    archive = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
+    archive = await zip.generateAsync({ type: "nodebuffer", compression: "STORE" });
   } catch (error) {
     throw new ProjectCompletionExportError(502, error instanceof Error ? error.message : "The completion package could not be generated.");
   }
@@ -523,6 +607,7 @@ export async function createProjectCompletionArchive(projectId: string, session:
     requesterEmail: session.email.toLowerCase(),
     requesterRole: session.role,
     r2ImageUrls: [...new Set(downloadedImages.filter((image) => image.isR2).map((image) => image.source))],
+    r2PdfUrls: [...new Set(quotationPdfs.filter((pdf) => pdf.isR2).map((pdf) => pdf.source))],
     expiresAt: Date.now() + EXPORT_JOB_LIFETIME_MS
   });
   return { archive, exportId, filename: `${safeFilename(project.name)}-completion-package.zip` };
@@ -545,7 +630,9 @@ export async function cleanupProjectCompletionArchive(
   assertProjectManagerAssignment(project, session);
 
   const imagesToDelete: string[] = [];
+  const pdfsToDelete: string[] = [];
   let preservedSharedImages = 0;
+  let preservedSharedPdfs = 0;
   let changedReferences = false;
   for (const source of job.r2ImageUrls) {
     const referenceCount = projectReferenceCount(job.projectName, source);
@@ -558,11 +645,21 @@ export async function cleanupProjectCompletionArchive(
       changedReferences = true;
     }
   }
+  for (const source of job.r2PdfUrls) {
+    const referenceCount = collectQuotationPdfReferences(job.projectName).filter((reference) => reference.source === source).length;
+    const allReferenceCount = collectQuotationPdfReferences().filter((reference) => reference.source === source).length;
+    if (allReferenceCount > referenceCount) preservedSharedPdfs += 1;
+    else pdfsToDelete.push(source);
+    if (referenceCount > 0) {
+      clearProjectQuotationPdfReference(job.projectName, source);
+      changedReferences = true;
+    }
+  }
   const owner = session.role === "owner" ? findOwnerAccount(session.email) : undefined;
-  if (owner) recordOwnerAction(owner, "Removed project image files", "Project", job.projectId);
+  if (owner) recordOwnerAction(owner, "Removed project image and quotation PDF files", "Project", job.projectId);
   if (changedReferences || owner) await saveStore();
   if (changedReferences) {
-    for (const resource of ["progress", "expenses", "payments", "attendance", "workRequests"] as const) {
+    for (const resource of ["progress", "expenses", "payments", "attendance", "workRequests", "quotations"] as const) {
       publishWorkspaceUpdate({ resource, project: job.projectName });
     }
   }
@@ -578,7 +675,25 @@ export async function cleanupProjectCompletionArchive(
       failedImages.push(source);
     }
   }
-  const cleanupResult = { deletedImages, preservedSharedImages, failedImages: failedImages.length };
-  if (!failedImages.length) job.cleanupResult = cleanupResult;
+  let deletedPdfs = 0;
+  const failedPdfs: string[] = [];
+  for (const source of pdfsToDelete) {
+    try {
+      await deleteR2Image(source);
+      deletedPdfs += 1;
+    } catch (error) {
+      console.error("Unable to remove exported quotation PDF from R2:", error);
+      failedPdfs.push(source);
+    }
+  }
+  const cleanupResult = {
+    deletedImages,
+    preservedSharedImages,
+    failedImages: failedImages.length,
+    deletedPdfs,
+    preservedSharedPdfs,
+    failedPdfs: failedPdfs.length
+  };
+  if (!failedImages.length && !failedPdfs.length) job.cleanupResult = cleanupResult;
   return cleanupResult;
 }

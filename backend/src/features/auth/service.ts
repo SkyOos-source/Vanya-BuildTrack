@@ -2,12 +2,15 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import * as yup from "yup";
 import {
   type AccountRole,
+  clearLoginAttemptLockout,
   completeInitialOwnerSetup,
-  consumeClientLoginQuota,
+  consumeDailyLoginQuota,
   findOwnerAccount,
+  getLoginLockoutUntil,
   isInitialOwnerSetupRequired,
   ownerProfiles,
   people,
+  recordFailedLoginAttempt,
   readText,
   saveStore,
   verifyClientCredential,
@@ -111,11 +114,41 @@ export async function setupInitialOwners(body: unknown) {
   return result({ status: "ok" });
 }
 
-export async function login(body: any) {
+type LoginDependencies = {
+  clearLoginAttemptLockout: typeof clearLoginAttemptLockout;
+  consumeDailyLoginQuota: typeof consumeDailyLoginQuota;
+  getLoginLockoutUntil: typeof getLoginLockoutUntil;
+  recordFailedLoginAttempt: typeof recordFailedLoginAttempt;
+  saveStore: typeof saveStore;
+  createSession: typeof createSession;
+};
+
+function resolveLoginDependencies(overrides: Partial<LoginDependencies> = {}): LoginDependencies {
+  return {
+    clearLoginAttemptLockout: overrides.clearLoginAttemptLockout ?? clearLoginAttemptLockout,
+    consumeDailyLoginQuota: overrides.consumeDailyLoginQuota ?? consumeDailyLoginQuota,
+    getLoginLockoutUntil: overrides.getLoginLockoutUntil ?? getLoginLockoutUntil,
+    recordFailedLoginAttempt: overrides.recordFailedLoginAttempt ?? recordFailedLoginAttempt,
+    saveStore: overrides.saveStore ?? saveStore,
+    createSession: overrides.createSession ?? createSession
+  };
+}
+
+function loginLockoutFailure(lockedUntil: number) {
+  return failure(429, `Too many incorrect password attempts. Try again after ${new Date(lockedUntil).toISOString()}.`);
+}
+
+export async function login(body: any, dependencies?: Partial<LoginDependencies>) {
+  const auth = resolveLoginDependencies(dependencies);
   const validation = validateWithYup<{ email: string; password: string }>(loginSchema, body);
   if (validation.error) return failure(400, validation.error);
   const email = validation.value!.email.toLowerCase();
   const password = validation.value!.password;
+  const accountExists = Boolean(findOwnerAccount(email) || people.some((person) => person.email.toLowerCase() === email));
+  if (accountExists) {
+    const lockedUntil = await auth.getLoginLockoutUntil(email);
+    if (lockedUntil) return loginLockoutFailure(lockedUntil);
+  }
   let role: AccountRole | undefined;
   let account: { name: string; email: string } | undefined;
 
@@ -136,17 +169,28 @@ export async function login(body: any) {
     }
   }
   if (!role || !account) {
+    if (accountExists) {
+      const lockedUntil = await auth.recordFailedLoginAttempt(email);
+      if (lockedUntil) return loginLockoutFailure(lockedUntil);
+    }
     return failure(401, "Email or password is incorrect.");
   }
-  await saveStore();
+  await auth.saveStore();
   const user = { name: account.name, email: account.email, role };
   if (role === "client") {
-    if (!await consumeClientLoginQuota(email)) {
+    if (!await auth.consumeDailyLoginQuota(email)) {
       return failure(429, "Daily sign-in limit reached. Try again after 00:00 UTC.");
     }
-    return result({ user, ...await createSession(user) });
+    await auth.clearLoginAttemptLockout(email);
+    return result({ user, ...await auth.createSession(user) });
   }
-  if (!isMfaEnabled()) return result({ user, ...await createSession(user) });
+  if (!isMfaEnabled()) {
+    if (!await auth.consumeDailyLoginQuota(email)) {
+      return failure(429, "Daily sign-in limit reached. Try again after 00:00 UTC.");
+    }
+    await auth.clearLoginAttemptLockout(email);
+    return result({ user, ...await auth.createSession(user) });
+  }
   const phone = accountPhone(email, role);
   const challengeId = createLoginChallenge(email, role, phone ?? undefined);
   if (!phone) return result({ challengeId, phoneRequired: true });
@@ -183,7 +227,8 @@ export async function sendLoginCode(body: unknown) {
   return result({ challengeId, phoneHint: maskPhone(requestedPhone) });
 }
 
-export async function verifyLoginCode(body: unknown) {
+export async function verifyLoginCode(body: unknown, dependencies?: Partial<LoginDependencies>) {
+  const auth = resolveLoginDependencies(dependencies);
   if (!isMfaEnabled()) return failure(403, "SMS two-step verification is currently disabled.");
   const validation = validateWithYup<{ challengeId: string; code: string }>(verifyCodeSchema, body);
   if (validation.error) return failure(400, validation.error);
@@ -209,14 +254,26 @@ export async function verifyLoginCode(body: unknown) {
       : "That verification code is incorrect or expired.");
   }
 
+  const accountAvailable = challenge.role === "owner"
+    ? findOwnerAccount(challenge.email)
+    : findPerson(challenge.email, challenge.role);
+  if (!accountAvailable) {
+    loginChallenges.delete(challengeId);
+    return failure(401, "This account is no longer available. Contact your workspace owner.");
+  }
+  if (!await auth.consumeDailyLoginQuota(challenge.email)) {
+    loginChallenges.delete(challengeId);
+    return failure(429, "Daily sign-in limit reached. Try again after 00:00 UTC.");
+  }
+  await auth.clearLoginAttemptLockout(challenge.email);
   const user = completePhoneVerification(challenge);
   if (!user) {
     loginChallenges.delete(challengeId);
     return failure(401, "This account is no longer available. Contact your workspace owner.");
   }
-  await saveStore();
+  await auth.saveStore();
   loginChallenges.delete(challengeId);
-  return result({ user, ...await createSession(user) });
+  return result({ user, ...await auth.createSession(user) });
 }
 
 export async function refresh(body: any) {

@@ -560,7 +560,7 @@ export async function saveStore() {
   await write;
 }
 
-export async function consumeClientLoginQuota(email: string): Promise<boolean> {
+export async function consumeDailyLoginQuota(email: string): Promise<boolean> {
   const day = new Date().toISOString().slice(0, 10);
   const rows = await prisma.$queryRaw<Array<{ loginCount: number }>>`
     INSERT INTO "ClientLoginQuota" ("email", "day", "loginCount")
@@ -576,6 +576,58 @@ export async function consumeClientLoginQuota(email: string): Promise<boolean> {
     RETURNING "loginCount"
   `;
   return rows.length > 0;
+}
+
+const maxFailedLoginAttempts = 5;
+const failedLoginWindowMs = 24 * 60 * 60 * 1000;
+const loginLockoutDurationMs = 24 * 60 * 60 * 1000;
+
+export async function getLoginLockoutUntil(email: string): Promise<number | undefined> {
+  const rows = await prisma.$queryRaw<Array<{ lockedUntil: number | null }>>`
+    SELECT "lockedUntil" FROM "LoginAttemptLockout" WHERE "email" = ${email.trim().toLowerCase()}
+  `;
+  const lockedUntil = Number(rows[0]?.lockedUntil);
+  return Number.isFinite(lockedUntil) && lockedUntil > Date.now() ? lockedUntil : undefined;
+}
+
+export async function recordFailedLoginAttempt(email: string): Promise<number | undefined> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const now = Date.now();
+  const windowThreshold = now - failedLoginWindowMs;
+  const lockoutUntil = now + loginLockoutDurationMs;
+  const rows = await prisma.$queryRaw<Array<{ failedAttempts: number; lockedUntil: number | null }>>`
+    INSERT INTO "LoginAttemptLockout" ("email", "failedAttempts", "windowStartedAt", "lockedUntil")
+    VALUES (${normalizedEmail}, 1, ${now}, NULL)
+    ON CONFLICT ("email") DO UPDATE SET
+      "failedAttempts" = CASE
+        WHEN "LoginAttemptLockout"."lockedUntil" > ${now} THEN "LoginAttemptLockout"."failedAttempts"
+        WHEN "LoginAttemptLockout"."lockedUntil" IS NOT NULL
+          OR "LoginAttemptLockout"."windowStartedAt" <= ${windowThreshold} THEN 1
+        ELSE "LoginAttemptLockout"."failedAttempts" + 1
+      END,
+      "windowStartedAt" = CASE
+        WHEN "LoginAttemptLockout"."lockedUntil" > ${now} THEN "LoginAttemptLockout"."windowStartedAt"
+        WHEN "LoginAttemptLockout"."lockedUntil" IS NOT NULL
+          OR "LoginAttemptLockout"."windowStartedAt" <= ${windowThreshold} THEN ${now}
+        ELSE "LoginAttemptLockout"."windowStartedAt"
+      END,
+      "lockedUntil" = CASE
+        WHEN "LoginAttemptLockout"."lockedUntil" > ${now} THEN "LoginAttemptLockout"."lockedUntil"
+        WHEN "LoginAttemptLockout"."lockedUntil" IS NOT NULL
+          OR "LoginAttemptLockout"."windowStartedAt" <= ${windowThreshold} THEN NULL
+        WHEN "LoginAttemptLockout"."failedAttempts" + 1 >= ${maxFailedLoginAttempts} THEN ${lockoutUntil}
+        ELSE NULL
+      END
+    RETURNING "failedAttempts", "lockedUntil"
+  `;
+  const nextLockedUntil = Number(rows[0]?.lockedUntil);
+  return Number.isFinite(nextLockedUntil) && nextLockedUntil > now ? nextLockedUntil : undefined;
+}
+
+export async function clearLoginAttemptLockout(email: string): Promise<void> {
+  await prisma.$executeRaw`
+    DELETE FROM "LoginAttemptLockout" WHERE "email" = ${email.trim().toLowerCase()}
+  `;
 }
 
 function verifyPasswordCredential(credential: EmployeeCredential | OwnerAccount, password: string): boolean {
