@@ -453,7 +453,7 @@ test("duplicate project names are excluded from scoped access", () => {
   }
 });
 
-test("duplicate project and person names are rejected at creation", () => {
+test("duplicate project and person names are rejected at creation", async () => {
   const projectsBefore = [...projects];
   const peopleBefore = [...people];
   try {
@@ -466,8 +466,8 @@ test("duplicate project and person names are rejected at creation", () => {
       project: "Alpha"
     });
 
-    assert.equal(createProject({ name: "alpha" }).status, 409);
-    const projectWithoutQuotationAmount = createProject({
+    assert.equal((await createProject({ name: "alpha" })).status, 409);
+    const projectWithoutQuotationAmount = await createProject({
       name: "Beta",
       site: "Beta site",
       engineer: employee.name,

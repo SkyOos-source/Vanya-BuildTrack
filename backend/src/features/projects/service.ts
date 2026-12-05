@@ -3,6 +3,7 @@ import { nextId, people, readProject, readText } from "../../data/store";
 import { projects } from "./data";
 import { failure, result } from "../shared";
 import { commonRecordFields, optionalNumberInput, optionalPayloadInput, optionalTextInput, optionalTextListInput, validateWithYup } from "../../security/validation";
+import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 
 const projectBodySchema = yup.object({
   ...commonRecordFields,
@@ -48,7 +49,7 @@ function validAssignees(names: string[], role: "Site Engineer" | "Project Manage
   return names.every((name) => people.some((person) => person.role === role && person.name.toLowerCase() === name.toLowerCase()));
 }
 
-export function createProject(body: any) {
+export async function createProject(body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {
   const validation = validateWithYup(projectBodySchema, body);
   if (validation.error) return failure(400, validation.error);
   body = validation.value;
@@ -64,6 +65,14 @@ export function createProject(body: any) {
   }
   if (!validAssignees(engineers, "Site Engineer") || !projectManagers || !validAssignees(projectManagers, "Project Manager")) {
     return failure(400, "Select existing engineers and project managers for this site.");
+  }
+  if (typeof body.image === "string" && body.image.startsWith("data:image/")) {
+    try {
+      body.image = await uploadImage(body.image, "projects");
+    } catch (error) {
+      return failure(error instanceof R2StorageError ? 503 : 500,
+        error instanceof R2StorageError ? error.message : "Project cover image could not be uploaded.");
+    }
   }
   const project = readProject({
     ...body,
@@ -84,7 +93,7 @@ export function createProject(body: any) {
   return result({ record: project }, 201);
 }
 
-export function updateProject(id: string, body: any) {
+export async function updateProject(id: string, body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {
   const validation = validateWithYup(projectBodySchema, body);
   if (validation.error) return failure(400, validation.error);
   body = validation.value;
@@ -104,6 +113,14 @@ export function updateProject(id: string, body: any) {
   if (!engineers || !projectManagers || !validAssignees(engineers, "Site Engineer") ||
     !validAssignees(projectManagers, "Project Manager")) {
     return failure(400, "Selected engineers and project managers must be active workspace team members.");
+  }
+  if (typeof body.image === "string" && body.image.startsWith("data:image/")) {
+    try {
+      input.image = await uploadImage(body.image, "projects");
+    } catch (error) {
+      return failure(error instanceof R2StorageError ? 503 : 500,
+        error instanceof R2StorageError ? error.message : "Project cover image could not be uploaded.");
+    }
   }
   input.engineers = engineers;
   input.engineer = engineers[0];

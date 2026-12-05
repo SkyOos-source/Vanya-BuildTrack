@@ -42,7 +42,7 @@ test("owners can assign multiple engineers and project managers to a site", asyn
       }))
     );
 
-    const created = createProject({
+    const created = await createProject({
       name: "Shared site",
       site: "North location",
       engineers: [engineers[0].name],
@@ -53,7 +53,7 @@ test("owners can assign multiple engineers and project managers to a site", asyn
     assert.deepEqual(site.engineers, [engineers[0].name]);
     assert.deepEqual(site.projectManagers, [managers[0].name]);
 
-    const assigned = updateProject(site.id, {
+    const assigned = await updateProject(site.id, {
       engineers: engineers.map((person) => person.name),
       projectManagers: managers.map((person) => person.name)
     });
@@ -98,7 +98,7 @@ test("owners can assign multiple engineers and project managers to a site", asyn
       quantity: 1
     }).status, 400);
 
-    const changed = updateProject(site.id, {
+    const changed = await updateProject(site.id, {
       engineers: [engineers[1].name],
       engineer: engineers[1].name,
       projectManagers: [],

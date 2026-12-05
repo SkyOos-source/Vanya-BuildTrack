@@ -999,6 +999,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       }
       const quotationAttachment = modal === "quote" ? await readFileDataUrl(quotationFile) : undefined;
       const coverImage = modal === "project" ? await readFileDataUrl(form.get("coverImage")) : undefined;
+      const completionSummaryValue = form.get("completionSummary");
       const body = {
         name,
         title: name,
@@ -1047,22 +1048,27 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         quotationAttachment,
         stage: modal === "progress" ? form.get("stage") : undefined,
         progress: modal === "progress" ? form.get("progress") : undefined,
-        completionSummary: modal === "progress" ? form.get("completionSummary") : undefined
+        completionSummary: modal === "progress" && typeof completionSummaryValue === "string" && completionSummaryValue.trim()
+          ? completionSummaryValue.trim()
+          : undefined
       };
+      const requestBody = Object.fromEntries(
+        Object.entries(body).filter(([, value]) => value !== null && value !== undefined)
+      );
       if (modal === "person") {
         await validateForm(personCreateSchema, {
           name: body.name,
           email: body.email,
           phone: body.phone,
           role: body.role,
-          project: body.project,
+          project: typeof body.project === "string" ? body.project : undefined,
           password: body.password
         });
       }
       const response = await apiFetch(endpoint, {
         method: modal === "project" && editingProject ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
+        body: JSON.stringify(requestBody)
       });
       const result = await response.json() as { record?: Project | Quote | Expense | Payment | PaymentRequest | ExpenseAllocation | SiteVisit | Activity | Material | DashboardData["materialCategories"][number] | MaterialAllocation | MaterialUsageLog | DashboardData["materialRequests"][number] | Person; allocation?: MaterialAllocation; material?: Material; project?: Project; error?: string };
       if (!response.ok) throw new Error(result.error || `Could not save record (${response.status})`);

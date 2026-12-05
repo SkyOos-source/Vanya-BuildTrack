@@ -88,7 +88,7 @@ export async function reverseGeocode(latitude: number, longitude: number): Promi
   }
 }
 
-const MAX_COMPRESSED_IMAGE_BYTES = 500 * 1024;
+const MAX_COMPRESSED_IMAGE_BYTES = 400 * 1024;
 
 export async function captureCameraPhoto(video: HTMLVideoElement, prefix: string): Promise<{ file: File; capturedAt: string }> {
   if (video.videoWidth === 0 || video.videoHeight === 0) {

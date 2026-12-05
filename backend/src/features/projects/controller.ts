@@ -21,10 +21,10 @@ export class ProjectsController extends ApiController {
   }
 
   @Post()
-  public create(@Body() body: any): any { return this.respond(createProject(body)); }
+  public async create(@Body() body: any): Promise<any> { return this.respond(await createProject(body)); }
 
   @Patch("{id}")
-  public update(@Path() id: string, @Body() body: any): any { return this.respond(updateProject(id, body)); }
+  public async update(@Path() id: string, @Body() body: any): Promise<any> { return this.respond(await updateProject(id, body)); }
 
   @Delete("{id}")
   public delete(@Path() id: string): any { return this.respond(deleteProject(id)); }
