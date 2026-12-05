@@ -96,6 +96,34 @@ test("progress photo downloads are available to roles that can view progress", (
   }
 });
 
+test("completion exports are restricted to owners and assigned project managers", () => {
+  const projectsBefore = [...projects];
+  const peopleBefore = [...people];
+  try {
+    projects.splice(0, projects.length, {
+      ...project("export-1", "Export site", employee.name, client.name),
+      projectManager: projectManager.name,
+      projectManagers: [projectManager.name]
+    });
+    people.splice(0, people.length,
+      { id: "manager", name: projectManager.name, email: projectManager.email, role: "Project Manager", project: "Export site" },
+      { id: "client", name: client.name, email: client.email, role: "Client", project: "Export site" }
+    );
+
+    const exportPath = "/api/projects/export-1/completion-export";
+    const cleanupPath = `${exportPath}/550e8400-e29b-41d4-a716-446655440000/cleanup`;
+    assert.equal(authorizeApiRequest(request("POST", exportPath), owner).allowed, true);
+    assert.equal(authorizeApiRequest(request("POST", cleanupPath), owner).allowed, true);
+    assert.equal(authorizeApiRequest(request("POST", exportPath), projectManager).allowed, true);
+    assert.equal(authorizeApiRequest(request("POST", cleanupPath), projectManager).allowed, true);
+    assert.equal(authorizeApiRequest(request("POST", exportPath), client).allowed, false);
+    assert.equal(authorizeApiRequest(request("POST", "/api/projects/other/completion-export"), projectManager).allowed, false);
+  } finally {
+    projects.splice(0, projects.length, ...projectsBefore);
+    people.splice(0, people.length, ...peopleBefore);
+  }
+});
+
 test("workspace owner contacts include every owner account", () => {
   const ownerAccountsBefore = [...ownerAccounts];
   const ownerProfilesBefore = { ...ownerProfiles };

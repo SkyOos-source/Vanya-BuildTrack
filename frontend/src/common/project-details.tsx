@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 import type { DashboardData, Project, Role } from "./types";
-import { formatCurrency, googleReviewUrl, isLoggedExpense, resolveProjectImageUrl } from "./utils";
+import { apiFetch } from "./api";
+import { formatCurrency, googleReviewUrl, isLoggedExpense, resolveProjectImageUrl, withRetryGuidance } from "./utils";
 import { ExpenseRows, ImageAttachments, StatusBadge } from "./components";
 import { QuotationPdfPreview } from "./quotation-pdf-preview";
 import { getProjectEngineers, getProjectManagers, sameAssignmentName } from "./project-assignments";
 
-export function ProjectDetails({ project, data, role, currentUser, onBack, onEdit, onCreate }: { project: Project; data: DashboardData; role: Role; currentUser: string; onBack: () => void; onEdit?: (project: Project) => void; onCreate?: (modal: "payment" | "expense-log", project: Project) => void }) {
+export function ProjectDetails({ project, data, role, currentUser, onBack, onEdit, onCreate, onToast }: { project: Project; data: DashboardData; role: Role; currentUser: string; onBack: () => void; onEdit?: (project: Project) => void; onCreate?: (modal: "payment" | "expense-log", project: Project) => void; onToast: (message: string) => void }) {
   const [showCompletionReport, setShowCompletionReport] = useState(false);
   const [completionReportGeneratedAt, setCompletionReportGeneratedAt] = useState<Date | null>(null);
+  const [completionExportBusy, setCompletionExportBusy] = useState(false);
+  const [completionExportDone, setCompletionExportDone] = useState(false);
+  const [completionCleanupExportId, setCompletionCleanupExportId] = useState<string | null>(null);
   useEffect(() => {
     if (!showCompletionReport || project.progress < 100) return;
     const previousTitle = document.title;
@@ -59,6 +63,62 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
   const formatPhotoDate = (createdAt?: string) => createdAt
     ? new Date(createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })
     : "Date not recorded";
+  const exportAndCompleteProject = async () => {
+    if (completionExportBusy || completionExportDone) return;
+    setCompletionExportBusy(true);
+    const retryingCleanup = Boolean(completionCleanupExportId);
+    let archiveDownloaded = false;
+    try {
+      let exportId = completionCleanupExportId;
+      if (!exportId) {
+        const response = await apiFetch(`/api/projects/${encodeURIComponent(project.id)}/completion-export`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({})
+        });
+        if (!response.ok) {
+          const result = await response.json() as { error?: string };
+          throw new Error(result.error || `Project export failed (${response.status}).`);
+        }
+        exportId = response.headers.get("X-Completion-Export-Id");
+        const archive = await response.blob();
+        if (!exportId || archive.size === 0) throw new Error("The completion package could not be downloaded.");
+        const url = URL.createObjectURL(archive);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project"}-completion-package.zip`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        archiveDownloaded = true;
+        setCompletionCleanupExportId(exportId);
+      }
+
+      const cleanupResponse = await apiFetch(`/api/projects/${encodeURIComponent(project.id)}/completion-export/${encodeURIComponent(exportId)}/cleanup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({})
+      });
+      const cleanup = await cleanupResponse.json() as { deletedImages?: number; preservedSharedImages?: number; failedImages?: number; error?: string };
+      if (!cleanupResponse.ok) throw new Error(cleanup.error || `R2 cleanup failed (${cleanupResponse.status}).`);
+      if (cleanup.failedImages) {
+        onToast(`${retryingCleanup ? "Cleanup retry" : "Package downloaded"}, but ${cleanup.failedImages} R2 image(s) could not be removed. Try again.`);
+        return;
+      }
+      setCompletionCleanupExportId(null);
+      setCompletionExportDone(true);
+      onToast(`${retryingCleanup ? "Project image cleanup completed" : "Project package downloaded"}. ${cleanup.deletedImages ?? 0} R2 image(s) removed.${cleanup.preservedSharedImages ? ` ${cleanup.preservedSharedImages} image(s) still used elsewhere were retained.` : ""}`);
+    } catch (error) {
+      console.error("Unable to complete project export:", error);
+      const message = error instanceof Error ? error.message : "Project completion export failed.";
+      onToast(archiveDownloaded || retryingCleanup
+        ? `Package downloaded, but image cleanup failed: ${withRetryGuidance(message)}`
+        : withRetryGuidance(message));
+    } finally {
+      setCompletionExportBusy(false);
+    }
+  };
   if (showCompletionReport && project.progress >= 100) {
     return <section className="panel completion-report">
       <header className="completion-report-brand">
@@ -125,6 +185,7 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
       <div><span className="panel-kicker">PROJECT DETAILS</span><h2 className="list-title">{project.name}</h2></div>
       <div className="toolbar-actions">
         {project.progress >= 100 && <button className="button button-primary" type="button" onClick={() => { setCompletionReportGeneratedAt(new Date()); setShowCompletionReport(true); }}>View completion report</button>}
+        {(role === "Owner" || role === "ProjectManager") && project.progress >= 100 && <button className="button button-outline" type="button" disabled={completionExportBusy || completionExportDone} onClick={() => void exportAndCompleteProject()}>{completionExportBusy ? "Preparing project package…" : completionExportDone ? "Project completed" : completionCleanupExportId ? "Retry image cleanup" : "Complete project"}</button>}
         {(role === "Owner" || role === "ProjectManager") && onEdit && <button className="button button-outline" onClick={() => onEdit(project)}>{role === "Owner" ? "Edit site & assignments" : "Edit details"}</button>}
         <button className="button button-outline" onClick={onBack}>← Back to projects</button>
       </div>

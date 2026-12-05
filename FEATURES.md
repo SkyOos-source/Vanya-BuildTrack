@@ -112,6 +112,7 @@ Clients follow the work on their assigned projects and respond to quotations.
 - Make received client feedback available to the owner.
 - When a project reaches 100% completion, let every role open a report for projects they can access. Include branded report metadata, a completion summary from the final progress update, project and team details, and all photos from the start and completion updates, falling back to the earliest and latest photo updates.
 - Let users export the completion report to PDF through the browser's print-to-PDF flow.
+- Let owners and assigned project managers complete a 100% project by downloading one ZIP containing project images, a formatted XLSX workbook, and a PDF completion report. After the archive is received, remove unshared project-linked R2 images and clear their references while retaining shared images and project, progress, and financial records.
 - Include a direct Google review link in the client's completion report.
 
 ### Engineer site visits

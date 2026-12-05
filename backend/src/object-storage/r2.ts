@@ -116,9 +116,81 @@ export async function downloadProgressPhoto(source: string): Promise<{ bytes: Bu
   }
 }
 
+export async function downloadProjectImage(source: string): Promise<{ bytes: Buffer; contentType: string; isR2: boolean }> {
+  const inlineImage = parseDataUrl(source, MAX_LEGACY_IMAGE_BYTES);
+  if (inlineImage) {
+    const validSignature = inlineImage.contentType === "image/jpeg"
+      ? inlineImage.bytes.length >= 3 && inlineImage.bytes[0] === 0xff && inlineImage.bytes[1] === 0xd8 && inlineImage.bytes[2] === 0xff
+      : inlineImage.contentType === "image/png"
+        ? inlineImage.bytes.length >= 8 && inlineImage.bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
+        : inlineImage.bytes.length >= 12 && inlineImage.bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+          inlineImage.bytes.subarray(8, 12).toString("ascii") === "WEBP";
+    if (!validSignature) throw new R2StorageError("A legacy project image is invalid.");
+    return { ...inlineImage, isR2: false };
+  }
+  if (!publicBaseUrl) throw new R2StorageError("R2 file storage is not configured.");
+
+  let imageUrl: URL;
+  let baseUrl: URL;
+  try {
+    imageUrl = new URL(source);
+    baseUrl = new URL(publicBaseUrl);
+  } catch {
+    throw new R2StorageError("A project image has an unsupported URL.");
+  }
+  const basePath = baseUrl.pathname.replace(/\/+$/, "");
+  if (imageUrl.protocol !== "https:" || imageUrl.origin !== baseUrl.origin ||
+    imageUrl.username || imageUrl.password || imageUrl.search || imageUrl.hash ||
+    !imageUrl.pathname.startsWith(`${basePath}/`)) {
+    throw new R2StorageError("A project image is not stored in the configured R2 bucket.");
+  }
+
+  try {
+    const response = await fetch(imageUrl, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new R2StorageError(`A project image could not be downloaded (${response.status}).`);
+    const contentType = response.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
+    const contentLengthHeader = response.headers.get("content-length");
+    const contentLength = contentLengthHeader ? Number(contentLengthHeader) : undefined;
+    if (!contentType || !["image/jpeg", "image/png", "image/webp"].includes(contentType) ||
+      contentLength !== undefined && Number.isFinite(contentLength) && contentLength > 2_500_000) {
+      throw new R2StorageError("A project image has an unsupported type or size.");
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const validSignature = contentType === "image/jpeg"
+      ? bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      : contentType === "image/png"
+        ? bytes.length >= 8 && bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
+        : bytes.length >= 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+          bytes.subarray(8, 12).toString("ascii") === "WEBP";
+    if (!validSignature || bytes.length > 2_500_000) {
+      throw new R2StorageError("A project image is invalid or exceeds the size limit.");
+    }
+    return { bytes, contentType, isR2: true };
+  } catch (error) {
+    if (error instanceof R2StorageError) throw error;
+    throw new R2StorageError(error instanceof Error ? error.message : "Project image download failed.");
+  }
+}
+
+export function isR2ProjectImageUrl(source: string): boolean {
+  if (!publicBaseUrl) return false;
+  try {
+    const imageUrl = new URL(source);
+    const baseUrl = new URL(publicBaseUrl);
+    const basePath = baseUrl.pathname.replace(/\/+$/, "");
+    return imageUrl.protocol === "https:" && imageUrl.origin === baseUrl.origin &&
+      !imageUrl.username && !imageUrl.password && !imageUrl.search && !imageUrl.hash &&
+      imageUrl.pathname.startsWith(`${basePath}/`);
+  } catch {
+    return false;
+  }
+}
+
 export async function deleteR2Image(url: string): Promise<void> {
-  if (!r2Configured || !client || !bucketName || !publicBaseUrl) return;
-  if (!url.startsWith(`${publicBaseUrl}/`)) return;
+  if (!publicBaseUrl || !url.startsWith(`${publicBaseUrl}/`)) return;
+  if (!r2Configured || !client || !bucketName) {
+    throw new R2StorageError("Cloudflare R2 deletion is not configured.");
+  }
   const key = decodeURIComponent(url.slice(publicBaseUrl.length + 1));
   await client.send(new DeleteObjectCommand({ Bucket: bucketName, Key: key }));
 }

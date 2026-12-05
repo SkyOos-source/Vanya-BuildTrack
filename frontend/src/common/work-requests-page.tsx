@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Project, Role, WorkRequest } from "./types";
 import { apiFetch } from "./api";
 import { compressImageFile, withRetryGuidance } from "./utils";
-import { StatusBadge } from "./components";
+import { ImageAttachments, StatusBadge } from "./components";
 
 type SelectedPhoto = { name: string; image: string };
 
@@ -174,7 +174,7 @@ export function WorkRequestsPage({ role, currentUser, projects, refreshKey, onTo
                 <StatusBadge status={request.status} />
               </div>
               <div className="work-request-meta"><span>Requested by <strong>{request.requestedBy}</strong></span><time>{new Date(request.requestedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time></div>
-              {request.photos.length > 0 && <div className="work-request-photos">{request.photos.map((photo, index) => <a key={`${request.id}-photo-${index}`} href={photo} target="_blank" rel="noreferrer"><img src={photo} alt={`Photo ${index + 1} for ${request.id}`} /></a>)}</div>}
+              {request.photos.length > 0 && <div className="work-request-photos"><ImageAttachments images={request.photos} label={`Work request ${request.id}`} /></div>}
               <div className="work-request-card-footer">
                 {request.reviewedBy && <span>Reviewed by <strong>{request.reviewedBy}</strong>{request.reviewedByRole ? ` · ${request.reviewedByRole}` : ""}{request.reviewedAt ? ` · ${new Date(request.reviewedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}</span>}
                 {!isClient && request.status === "Pending review" && <div className="work-request-review-actions">

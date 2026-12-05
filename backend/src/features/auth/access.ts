@@ -202,6 +202,16 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
   }
 
   if (session.role === "project_manager") {
+    const completionExportRoute = method === "POST"
+      ? /^\/api\/projects\/([^/]+)\/completion-export(?:\/[^/]+\/cleanup)?$/.exec(path)
+      : null;
+    if (completionExportRoute) {
+      const project = projects.find((item) => item.id === completionExportRoute[1]);
+      if (!project || !projectNames.has(project.name)) {
+        return { allowed: false, status: 403, error: "You can only complete projects assigned to you." };
+      }
+      return { allowed: true };
+    }
     if (method === "POST" && path === "/api/expenses/allocations") {
       return { allowed: false, status: 403, error: "Only owners can assign expense funds." };
     }

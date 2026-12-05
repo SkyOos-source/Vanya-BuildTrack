@@ -25,6 +25,17 @@ const configuredCorsOrigins = (process.env.CORS_ORIGINS ?? "")
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+const r2PublicFrameOrigin = (() => {
+  const configuredUrl = process.env.R2_PUBLIC_BASE_URL?.trim();
+  if (!configuredUrl) return undefined;
+  try {
+    const url = new URL(configuredUrl);
+    return url.protocol === "https:" ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+})();
+
 app.disable("x-powered-by");
 app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" },
@@ -34,6 +45,7 @@ app.use(helmet({
       baseUri: ["'self'"],
       connectSrc: ["'self'", "https:"],
       fontSrc: ["'self'", "data:"],
+      frameSrc: ["'self'", "data:", ...(r2PublicFrameOrigin ? [r2PublicFrameOrigin] : [])],
       imgSrc: ["'self'", "data:", "blob:", "https:"],
       objectSrc: ["'none'"],
       scriptSrc: ["'self'"],
@@ -99,7 +111,9 @@ function auditOwnerRequest(request: express.Request, body: unknown) {
     : parts.find((part, index) => index > 1 && part !== "regularize" && part !== "download");
   const requestedStatus = payload.decision ?? payload.status ?? record.status;
   let action = request.method === "POST" ? "Created" : request.method === "DELETE" ? "Deleted" : "Updated";
-  if (typeof requestedStatus === "string" && ["Approved", "Declined", "Paid"].includes(requestedStatus)) {
+  if (parts.includes("completion-export")) {
+    action = parts.includes("cleanup") ? "Removed project image files" : "Exported project completion package";
+  } else if (typeof requestedStatus === "string" && ["Approved", "Declined", "Paid"].includes(requestedStatus)) {
     action = requestedStatus;
   } else if (parts.includes("regularize")) {
     action = "Regularized";
@@ -267,11 +281,14 @@ app.use((request, response, next) => {
   };
   response.json = ((body: unknown) => {
     if (response.statusCode >= 400) return sendResponse(body);
-    if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS") {
+    const completionCleanupPersistsBeforeR2Delete = request.method === "POST" &&
+      /^\/api\/projects\/[^/]+\/completion-export\/[^/]+\/cleanup$/.test(request.path);
+    if (!completionCleanupPersistsBeforeR2Delete &&
+      request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS") {
       auditOwnerRequest(request, body);
     }
     const shouldPersist = request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS" &&
-      !request.path.startsWith("/api/auth/");
+      !request.path.startsWith("/api/auth/") && !completionCleanupPersistsBeforeR2Delete;
     if (!shouldPersist && !attendanceReadMayMaterializeRecords) return sendResponse(body);
     response.locals.persistencePending = true;
     void saveStore().then(() => {

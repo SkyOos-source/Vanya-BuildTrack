@@ -13,11 +13,12 @@ type OwnerProjectsProps = {
   search: string;
   filter: string;
   setSearch: (value: string) => void;
+  onToast: (message: string) => void;
   onCreate: (modal: RecordModalType | null, project?: Project) => void;
   onEditProject: (project: Project) => void;
 };
 
-export function OwnerProjectsComponent({ data, currentUser, search, filter, setSearch, onCreate, onEditProject }: OwnerProjectsProps) {
+export function OwnerProjectsComponent({ data, currentUser, search, filter, setSearch, onToast, onCreate, onEditProject }: OwnerProjectsProps) {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [pageProjects, setPageProjects] = useState<Project[]>([]);
   const [hasMoreProjects, setHasMoreProjects] = useState(true);
@@ -90,7 +91,7 @@ export function OwnerProjectsComponent({ data, currentUser, search, filter, setS
   }, [hasMoreProjects, loadProjectPage, loadingProjects, pageProjects.length, projectsLoadError]);
 
   if (selectedProject) {
-    return <div className="feature-page owner-projects-page"><ProjectDetails project={selectedProject} data={data} role="Owner" currentUser={currentUser} onBack={() => setSelectedProjectId(null)} onEdit={onEditProject} onCreate={onCreate} /></div>;
+    return <div className="feature-page owner-projects-page"><ProjectDetails project={selectedProject} data={data} role="Owner" currentUser={currentUser} onBack={() => setSelectedProjectId(null)} onEdit={onEditProject} onCreate={onCreate} onToast={onToast} /></div>;
   }
 
   return <div className="feature-page owner-projects-page"><section className="panel feature-panel"><div className="list-toolbar owner-projects-toolbar"><div className="search-box"><span>⌕</span><input aria-label="Search projects" placeholder="Search projects, sites, clients..." value={search} onChange={(event) => setSearch(event.target.value)} /></div><div className="toolbar-actions"><button className="button button-primary" onClick={() => onCreate("project")}>＋ New project</button></div></div><ProjectCards projects={pageProjects} onOpen={(project) => setSelectedProjectId(project.id)} />{projectsLoadError ? <div className="projects-load-error" role="alert">{projectsLoadError} <button className="text-link" onClick={() => void loadProjectPage(pageProjects.length, pageProjects.length === 0)}>Retry</button></div> : hasMoreProjects && (typeof IntersectionObserver === "undefined" ? <button className="button button-outline projects-load-fallback" onClick={() => void loadProjectPage(pageProjects.length, false)} disabled={loadingProjects}>{loadingProjects ? "Loading…" : "Load 5 more projects"}</button> : <div ref={loadMoreRef} className="projects-load-sentinel" role="status" aria-live="polite">{loadingProjects ? "Loading projects…" : "Scroll to load more projects"}</div>)}</section></div>;
