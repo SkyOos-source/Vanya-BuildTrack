@@ -26,7 +26,7 @@ To display readable place names for site-visit and attendance check-in/check-out
 
 The Docker deployment builds the React frontend and serves its static files from Express on the same origin as the API. Production uses a private PostgreSQL container with a persistent database volume; the app binds only to localhost port `3102`, so use a reverse proxy for public HTTPS access.
 
-Before deploying, point `vanyabuildtrack.duckdns.org` at the VPS public IP. Install Docker Engine with the Compose plugin and Nginx on the VPS, then clone this repository. MFA is off by default, so Twilio credentials are not required unless you decide to enable it.
+Before deploying, point `vanyabuildtrack.com` and `www.vanyabuildtrack.com` at the VPS public IP (an A record for `@` and a CNAME for `www` are typical). Install Docker Engine with the Compose plugin and Nginx on the VPS, then clone this repository. Configure Nginx for both hostnames using `deploy/nginx-buildtrack.conf.example`, then obtain HTTPS certificates for both with Certbot's Nginx plugin. MFA is off by default, so Twilio credentials are not required unless you decide to enable it.
 
 On a VPS that currently has UAT, remove its app container and database volume before updating the Compose file. From the existing deployment directory, run:
 
