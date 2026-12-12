@@ -1773,8 +1773,8 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           </div>}
 
           {page === "Profile" && role !== "Client" && <AccountProfilePage role={role} email={userEmail} onProfileImageChange={setProfileImage} />}
-          {page === "Dashboard" && role === "Owner" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} />}
-          {page === "Dashboard" && role === "ProjectManager" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} />}
+          {page === "Dashboard" && role === "Owner" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} showFinancialOverview />}
+          {page === "Dashboard" && role === "ProjectManager" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} showFinancialOverview={false} />}
           {page === "Dashboard" && role === "Employee" && <EngineerDashboard data={data} currentUser={currentUser} onNavigate={navigateToPage} />}
           {page === "Dashboard" && role === "Client" && <ClientDashboard data={data} currentUser={currentUser} currentUserEmail={userEmail} onNavigate={navigateToPage} />}
           {page === "Financial Overview" && role === "Owner" && (dashboardDataLoading

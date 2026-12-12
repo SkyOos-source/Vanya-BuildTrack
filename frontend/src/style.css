@@ -185,6 +185,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .panel { min-width: 0; border: 1px solid var(--border); border-radius: 9px; background: #fff; box-shadow: var(--shadow); }
 .stat-grid { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 13px; margin-bottom: 14px; }
 .owner-stat-grid { grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr)); }
+.project-manager-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stat-card { min-width: 0; min-height: 131px; padding: 15px 16px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; box-shadow: var(--shadow); }
 .stat-card-dark { border-color: var(--charcoal); background: var(--charcoal); }
 .stat-card-dark .stat-label, .stat-card-dark .stat-value { color: #fff; }
@@ -266,6 +267,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .legend-orange, .legend-charcoal { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); }
 .legend-charcoal { background: var(--graphite); }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(290px, .94fr); gap: 14px; margin-bottom: 14px; }
+.project-manager-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
 .owner-dashboard { min-width: 0; }
 .owner-dashboard > * { min-width: 0; }
 .chart-panel { min-height: 306px; padding: 17px 19px 13px; }
@@ -1109,8 +1111,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .topbar { padding: 0 23px; }
   .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .owner-stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .project-manager-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .financial-summary-card { grid-column: span 2; }
   .dashboard-grid { grid-template-columns: minmax(0, 1.4fr) minmax(260px, .9fr); }
+  .project-manager-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
   .quote-row { grid-template-columns: 32px minmax(130px, 1.5fr) minmax(90px, .8fr) auto auto auto; gap: 8px; }
   .quote-row-client { display: none; }
 }
@@ -1232,6 +1236,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .button { min-height: 33px; padding-right: 10px; padding-left: 10px; font-size: 10px; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; margin-bottom: 10px; }
   .owner-stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .project-manager-stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .financial-summary-card { min-height: 124px; padding: 13px 12px 10px; }
   .financial-summary-top strong { font-size: 15px; }
   .financial-summary-top small, .financial-summary-foot, .financial-summary-card span { font-size: 10px; }
