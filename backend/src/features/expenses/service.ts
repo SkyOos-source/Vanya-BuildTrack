@@ -1,5 +1,5 @@
 import * as yup from "yup";
-import { getProjectManagers, nextId, people, projects, readAmount, readCompressedImage, readText, type ExpenseAllocation } from "../../data/store";
+import { nextId, people, projects, readAmount, readCompressedImage, readText, type ExpenseAllocation } from "../../data/store";
 import { expenses, expenseAllocations } from "./data";
 import { failure, result, today } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
@@ -82,12 +82,10 @@ export async function createExpenseAllocation(body: any) {
   if (!assignee) {
     return failure(400, `Select an existing ${assigneeRole.toLowerCase()}.`);
   }
-  const project = assigneeRole === "Project Manager" ? readText(body?.project) : undefined;
-  if (assigneeRole === "Project Manager" && (!project || !projects.some((item) =>
-    item.name === project &&
-    (getProjectManagers(item).some((name) => name.toLowerCase() === engineer.toLowerCase()) ||
-      !Array.isArray(item.projectManagers) && typeof assignee.project === "string" && assignee.project.toLowerCase() === project.toLowerCase())
-  ))) return failure(400, "Select a site assigned to this project manager.");
+  const project = readText(body?.project);
+  if (project && !projects.some((item) => item.name === project)) {
+    return failure(400, "Select an existing project for this fund allocation.");
+  }
   let uploadedReceipt: string | undefined;
   if (receipt) {
     try {
@@ -147,10 +145,15 @@ export async function createExpense(body: any) {
   }
   if (allocationId) {
     allocation = expenseAllocations.find((item) => item.id === allocationId);
-    if (!allocation || allocation.engineer.toLowerCase() !== String(body?.submittedBy ?? "").toLowerCase()) {
+    const submitter = people.find((person) =>
+      person.name.toLowerCase() === String(body?.submittedBy ?? "").toLowerCase()
+    );
+    const expectedRole = submitter?.role === "Project Manager" ? "Project Manager" : "Site Engineer";
+    if (!allocation || allocation.engineer.toLowerCase() !== String(body?.submittedBy ?? "").toLowerCase() ||
+      (allocation.assigneeRole ?? "Site Engineer") !== expectedRole) {
       return failure(400, "Select one of your assigned expense allocations.");
     }
-    if (allocation.project && allocation.project !== project) {
+    if (allocation.project && allocation.project !== project && allocation.assigneeRole !== "Project Manager") {
       return failure(400, "The expense project must match the site assigned to these funds.");
     }
     if (!isLog) return failure(400, "Expense requests cannot be charged to an allocation.");

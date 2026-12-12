@@ -137,7 +137,8 @@ function scopedExpenseAllocations(session: AuthenticatedSession, projectNames = 
   return expenseAllocations
     .filter((allocation) => sameName(allocation.engineer, session.name) &&
       (isProjectManager
-        ? allocation.assigneeRole === "Project Manager" && projectNames.has(allocation.project ?? "")
+        ? allocation.assigneeRole === "Project Manager" &&
+          (!allocation.project || projectNames.has(allocation.project))
         : (allocation.assigneeRole ?? "Site Engineer") === "Site Engineer"))
     .map((allocation) => {
       const spentCents = expenses.filter((expense) => expense.allocationId === allocation.id &&
@@ -216,19 +217,19 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/expenses/allocations") {
-      return { allowed: false, status: 403, error: "Only owners can assign expense funds." };
+      body.assignedBy = session.name;
+      return { allowed: true };
     }
     if (method === "POST" && path === "/api/expenses") {
       body.submittedBy = session.name;
       if (body.entryType === "log") {
         const allocation = expenseAllocations.find((item) =>
           item.id === body.allocationId && item.assigneeRole === "Project Manager" &&
-          sameName(item.engineer, session.name) && projectNames.has(item.project ?? "")
+          sameName(item.engineer, session.name)
         );
-        if (!allocation || typeof body.project === "string" && body.project !== allocation.project) {
-          return { allowed: false, status: 403, error: "You can only log expenses against your funds for an assigned site." };
+        if (!allocation) {
+          return { allowed: false, status: 403, error: "You can only log expenses against funds assigned to you." };
         }
-        body.project = allocation.project;
         body.requireAllocation = true;
       } else if (typeof body.project === "string" && body.project.trim() && !projectNames.has(body.project)) {
         return { allowed: false, status: 403, error: "You can only add expenses to your assigned projects." };
@@ -741,11 +742,11 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
     if (update.resource === "expenseAllocations" && update.allocation &&
       update.allocation.assigneeRole === "Project Manager" &&
       sameName(update.allocation.engineer, session.name) &&
-      update.allocation.project && assignedProjectNames(session).has(update.allocation.project) &&
-      (!update.project || update.project === update.allocation.project)) {
+      (!update.allocation.project || assignedProjectNames(session).has(update.allocation.project)) &&
+      (!update.project || !update.allocation.project || update.project === update.allocation.project)) {
       return {
         ...update,
-        project: update.allocation.project,
+        ...(update.allocation.project ? { project: update.allocation.project } : {}),
         ...(update.push ? {
           push: {
             ...update.push,

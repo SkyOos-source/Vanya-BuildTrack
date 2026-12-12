@@ -28,7 +28,7 @@ function request(method: string, path: string, body: Record<string, unknown> = {
   return { method, path, body } as unknown as Request;
 }
 
-test("project managers can log allocated expenses only for the assigned site", async () => {
+test("project managers can assign funds and spend their allocation on any project", async () => {
   const original = snapshotStore();
   try {
     projects.push(
@@ -61,44 +61,51 @@ test("project managers can log allocated expenses only for the assigned site", a
         image: ""
       }
     );
-    people.push({
-      id: "manager-one",
-      name: manager.name,
-      email: manager.email,
-      role: "Project Manager",
-      project: "Manager site"
-    });
+    people.push(
+      {
+        id: "manager-one",
+        name: manager.name,
+        email: manager.email,
+        role: "Project Manager",
+        project: "No assigned sites"
+      },
+      {
+        id: "engineer-one",
+        name: "Engineer One",
+        email: "engineer@example.com",
+        role: "Site Engineer",
+        project: "No assigned sites"
+      }
+    );
 
     const allocationResult = await createExpenseAllocation({
       assignee: manager.name,
       assigneeRole: "Project Manager",
-      project: "Manager site",
       amount: 100,
       assignedBy: owner.name
     });
     assert.equal(allocationResult.status, 201);
     const allocation = allocationResult.body.record;
     assert.equal(allocation.assigneeRole, "Project Manager");
-    assert.equal(allocation.project, "Manager site");
+    assert.equal(allocation.project, undefined);
 
     const validLog = {
       allocationId: allocation.id,
       entryType: "log",
-      project: "Manager site",
+      project: "Other site",
       submittedBy: "Forged"
     };
     assert.equal(authorizeApiRequest(request("POST", "/api/expenses", validLog), manager).allowed, true);
-    assert.equal(validLog.project, "Manager site");
+    assert.equal(validLog.project, "Other site");
     assert.equal(validLog.submittedBy, manager.name);
     assert.equal(validLog.requireAllocation, true);
 
-    const mismatchedLog = {
-      allocationId: allocation.id,
+    const invalidLog = {
+      allocationId: "not-your-allocation",
       entryType: "log",
       project: "Other site"
     };
-    assert.equal(authorizeApiRequest(request("POST", "/api/expenses", mismatchedLog), manager).allowed, false);
-    assert.equal(authorizeApiRequest(request("POST", "/api/expenses/allocations", {}), manager).allowed, false);
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses", invalidLog), manager).allowed, false);
 
     const loggedExpense = await createExpense({
       ...validLog,
@@ -106,7 +113,7 @@ test("project managers can log allocated expenses only for the assigned site", a
       amount: 25
     });
     assert.equal(loggedExpense.status, 201);
-    assert.equal(loggedExpense.body.record.project, "Manager site");
+    assert.equal(loggedExpense.body.record.project, "Other site");
     assert.equal(loggedExpense.body.record.allocationId, allocation.id);
 
     const visibleAllocations = scopeApiResponse("/api/expenses/allocations", expenseAllocations, manager) as typeof expenseAllocations;
@@ -121,14 +128,34 @@ test("project managers can log allocated expenses only for the assigned site", a
     }, manager)?.resource, "expenseAllocations");
     assert.equal(scopeWorkspaceUpdate({
       resource: "expenseAllocations",
-      allocation,
-      project: "Other site"
-    }, manager), undefined);
+      allocation
+    }, manager)?.resource, "expenseAllocations");
+
+    const managerAssignment = {
+      assignee: manager.name,
+      assigneeRole: "Project Manager",
+      amount: 100
+    };
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses/allocations", managerAssignment), manager).allowed, true);
+    assert.equal(managerAssignment.assignedBy, manager.name);
+    const assignedToSelf = await createExpenseAllocation(managerAssignment);
+    assert.equal(assignedToSelf.status, 201);
+    assert.equal(assignedToSelf.body.record.engineer, manager.name);
+    assert.equal(assignedToSelf.body.record.assignedBy, manager.name);
+    const assignedToEngineer = await createExpenseAllocation({
+      assignee: "Engineer One",
+      assigneeRole: "Site Engineer",
+      amount: 100,
+      assignedBy: managerAssignment.assignedBy
+    });
+    assert.equal(assignedToEngineer.status, 201);
+    assert.equal(assignedToEngineer.body.record.engineer, "Engineer One");
+    assert.equal(assignedToEngineer.body.record.assignedBy, manager.name);
 
     const invalidAssignment = await createExpenseAllocation({
       assignee: manager.name,
       assigneeRole: "Project Manager",
-      project: "Other site",
+      project: "Missing site",
       amount: 100
     });
     assert.equal(invalidAssignment.status, 400);

@@ -532,10 +532,10 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
               {allocationAssignees.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>}
             {role === "Owner" && <label className="work-progress-date-filter"><DateInput aria-label="Filter fund allocations by date" value={allocationDateFilter} onChange={(event) => setAllocationDateFilter(event.target.value)} onClear={() => setAllocationDateFilter("")} /></label>}
-            {role === "Owner" && <button className="button button-outline" onClick={() => onCreate("expense-allocation")}>＋ Assign funds</button>}
+            {(role === "Owner" || role === "ProjectManager") && <button className="button button-outline" onClick={() => onCreate("expense-allocation")}>＋ Assign funds</button>}
           </div>
         </div>
-        {(role === "Employee" || role === "ProjectManager") && <p className="feature-subtitle">Review the funds assigned to you. Expenses must be logged against an assigned site allocation.</p>}
+        {(role === "Employee" || role === "ProjectManager") && <p className="feature-subtitle">Review the funds assigned to you. Expenses must be logged against your available allocation.</p>}
         {filteredExpenseAllocations.length ? <div className="project-details-list">{allocationPageRecords.map((allocation) => <article key={allocation.id}>
           <div><strong>{role === "Owner"
             ? `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"}${allocation.project ? ` · ${allocation.project}` : ""}`

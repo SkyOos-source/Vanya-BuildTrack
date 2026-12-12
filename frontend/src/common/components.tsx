@@ -135,7 +135,6 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
   const [personRole, setPersonRole] = useState<"Site Engineer" | "Client" | "Project Manager">(initialPersonRole);
   const [allocationRole, setAllocationRole] = useState<"Site Engineer" | "Project Manager">("Site Engineer");
   const [selectedAllocationAssignee, setSelectedAllocationAssignee] = useState("");
-  const [selectedAllocationProject, setSelectedAllocationProject] = useState("");
   const visitEngineers = people.filter((person) => person.role === "Site Engineer");
   const projectManagers = people.filter((person) => person.role === "Project Manager");
   const allocationAssignees = allocationRole === "Project Manager" ? projectManagers : visitEngineers;
@@ -145,14 +144,6 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
       : (allocation.assigneeRole ?? "Site Engineer") === "Site Engineer"
   );
   const [selectedAllocation, setSelectedAllocation] = useState(selectableAllocations[0]?.id ?? "");
-  const selectedExpenseAllocation = selectableAllocations.find((allocation) => allocation.id === selectedAllocation);
-  const projectsForAllocation = projects.filter((project) => {
-    const manager = projectManagers.find((person) => person.name === selectedAllocationAssignee);
-    return Boolean(manager && (
-      getProjectManagers(project).some((name) => name.toLowerCase() === manager.name.toLowerCase()) ||
-      !project.projectManagers && manager.project.toLowerCase() === project.name.toLowerCase()
-    ));
-  });
   const selectableMaterialAllocations = materialAllocations.filter((allocation) => allocation.remainingQuantity > 0);
   const selectableMaterials = materials.filter((material) => getAvailableMaterialQuantity(material.stock) > 0);
   const defaultVisitEngineer = visitEngineers.find((person) => projects[0] && getProjectEngineers(projects[0]).some((name) => name.toLowerCase() === person.name.toLowerCase()))?.name ?? "";
@@ -188,8 +179,7 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
   const projectSelectionUnavailable = projectSelectorRequired && (projectsLoading || projects.length === 0);
   const engineerSelectionUnavailable = modal === "project" && (peopleLoading || visitEngineers.length === 0) ||
     modal === "project" && selectedProjectEngineers.length === 0 ||
-    modal === "expense-allocation" && (peopleLoading || allocationAssignees.length === 0 ||
-      allocationRole === "Project Manager" && projectsForAllocation.length === 0);
+    modal === "expense-allocation" && (peopleLoading || allocationAssignees.length === 0);
   const allocationSelectionUnavailable = modal === "expense-log" && (role === "Employee" || role === "ProjectManager") && selectableAllocations.length === 0 ||
     modal === "material-log" && selectableMaterialAllocations.length === 0 ||
     modal === "material-allocation" && selectableMaterials.length === 0 ||
@@ -208,7 +198,6 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
     if (modal === "expense-allocation") {
       setAllocationRole("Site Engineer");
       setSelectedAllocationAssignee("");
-      setSelectedAllocationProject("");
     }
   }, [modal]);
   useEffect(() => {
@@ -216,12 +205,6 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
       setSelectedAllocationAssignee(allocationAssignees[0]?.name ?? "");
     }
   }, [allocationAssignees, selectedAllocationAssignee]);
-  useEffect(() => {
-    if (allocationRole !== "Project Manager") return;
-    if (!projectsForAllocation.some((project) => project.name === selectedAllocationProject)) {
-      setSelectedAllocationProject(projectsForAllocation[0]?.name ?? "");
-    }
-  }, [allocationRole, projectsForAllocation, selectedAllocationProject]);
   useEffect(() => {
     if (!projects.some((project) => project.name === visitProject)) setVisitProject(projects[0]?.name ?? "");
   }, [projects, visitProject]);
@@ -345,7 +328,7 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
   return <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!isSubmitting && event.target === event.currentTarget) onClose(); }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-heading"><div><span className="panel-kicker">BUILDTRACK WORKSPACE</span><h2 id="modal-title">{title}</h2></div><button className="icon-button modal-close" aria-label="Close dialog" disabled={isSubmitting} onClick={onClose}>×</button></div><form onSubmit={onSubmit}>
     {modal === "expense-log" && <label>Receipt photos (up to 5)<input name="attachments" type="file" accept="image/*" multiple disabled={isSubmitting} /><small>You can upload up to 5 images.</small></label>}
     {!["material", "material-allocation", "material-log", "material-request", "person", "expense-allocation", "expense", "expense-log", "payment", "payment-request"].includes(modal) && <label>{modal === "project" ? "Project Name" : label}<input name={modal === "quote" ? "title" : modal === "progress" || modal === "visit" ? "description" : "name"} defaultValue={modal === "project" ? initialProject?.name : undefined} required placeholder={modal === "project" ? "e.g. Lakeside Residence" : modal === "quote" ? "e.g. Add-on work — kitchen island" : modal === "progress" ? "Describe work completed at site..." : modal === "visit" ? "e.g. Foundation inspection" : "e.g. M25 concrete"}/></label>}
-    {(modal === "material-allocation" || modal === "material-request" || modal === "quote" || modal === "expense-log" && role !== "ProjectManager" || modal === "payment" || modal === "payment-request" || modal === "progress" || modal === "visit") && <label>{modal === "material-allocation" ? "Site / project" : "Project"}<select name="project" required disabled={projectsLoading || projects.length === 0} value={modal === "visit" ? visitProject : selectedProject || projects[0]?.name || ""} onChange={(event) => {
+    {(modal === "material-allocation" || modal === "material-request" || modal === "quote" || modal === "expense-log" || modal === "payment" || modal === "payment-request" || modal === "progress" || modal === "visit") && <label>{modal === "material-allocation" ? "Site / project" : "Project"}<select name="project" required disabled={projectsLoading || projects.length === 0} value={modal === "visit" ? visitProject : selectedProject || projects[0]?.name || ""} onChange={(event) => {
       if (modal !== "visit") {
         setSelectedProject(event.currentTarget.value);
         return;
@@ -392,13 +375,10 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
         const nextRole = event.currentTarget.value === "Project Manager" ? "Project Manager" : "Site Engineer";
         setAllocationRole(nextRole);
         setSelectedAllocationAssignee("");
-        setSelectedAllocationProject("");
       }}><option value="Site Engineer">Site Engineer</option><option value="Project Manager">Project Manager</option></select></label>
       <label>{allocationRole === "Project Manager" ? "Project manager" : "Site engineer"}<select name="assignee" required disabled={peopleLoading || allocationAssignees.length === 0} value={selectedAllocationAssignee} onChange={(event) => {
         setSelectedAllocationAssignee(event.currentTarget.value);
-        setSelectedAllocationProject("");
       }}><option value="" disabled>{peopleLoading ? "Loading team members…" : peopleLoadError ? "Could not load team members" : "Select a team member"}</option>{allocationAssignees.map((person) => <option key={person.id} value={person.name}>{person.name}</option>)}</select>{peopleLoadError && !peopleLoading && <small role="alert">{peopleLoadError}</small>}</label>
-      {allocationRole === "Project Manager" && <label>Assigned site / project<select name="project" required disabled={projectsForAllocation.length === 0} value={selectedAllocationProject} onChange={(event) => setSelectedAllocationProject(event.currentTarget.value)}><option value="" disabled>{projectsForAllocation.length ? "Select an assigned site" : "No assigned sites for this manager"}</option>{projectsForAllocation.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select></label>}
       <label>Amount (INR)<input name="amount" type="number" min="0.01" step="0.01" required placeholder="0" /></label>
       <label>Fund allocation receipt<input name="receipt" type="file" accept="image/*" required /><small>Upload a photo or screenshot of the cash/payment receipt.</small></label>
     </>}
@@ -412,13 +392,10 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
     {modal === "payment-request" && <><label>Due date (optional)<input name="dueDate" type="date" /></label><label>Message to client<textarea name="note" rows={3} maxLength={500} placeholder="e.g. Second instalment for structure work" /></label></>}
     {modal === "payment" && <><label>Payment method<select name="method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.currentTarget.value === "Online" ? "Online" : "Cash")}><option value="Cash">Cash</option><option value="Online">Online</option></select></label>{paymentMethod === "Online" && <label>Payment proof image<input name="proofImage" type="file" accept="image/*" required /><small>Upload a screenshot or photo of the online payment confirmation.</small></label>}<label>Note (optional)<input name="note" maxLength={500} placeholder="e.g. First instalment" /></label></>}
     {modal === "expense-log" && role === "Employee" && <input type="hidden" name="allocationId" value={selectedAllocation} />}
-    {modal === "expense-log" && role === "ProjectManager" && <>
-      <label>Assigned project funds<select name="allocationId" required value={selectedAllocation} onChange={(event) => setSelectedAllocation(event.currentTarget.value)}>
-        <option value="" disabled>{selectableAllocations.length ? "Select an assigned site fund" : "No funds assigned to your sites"}</option>
-        {selectableAllocations.map((allocation) => <option key={allocation.id} value={allocation.id}>{allocation.project} · {formatCurrency(allocation.remainingAmount)} remaining</option>)}
-      </select></label>
-      <input type="hidden" name="project" value={selectedExpenseAllocation?.project ?? ""} />
-    </>}
+    {modal === "expense-log" && role === "ProjectManager" && <label>Assigned project funds<select name="allocationId" required value={selectedAllocation} onChange={(event) => setSelectedAllocation(event.currentTarget.value)}>
+      <option value="" disabled>{selectableAllocations.length ? "Select an allocation" : "No funds assigned to you"}</option>
+      {selectableAllocations.map((allocation) => <option key={allocation.id} value={allocation.id}>{allocation.project ? `${allocation.project} · ` : ""}{formatCurrency(allocation.remainingAmount)} remaining</option>)}
+    </select></label>}
     {modal === "visit" && <><label>Engineer<select name="engineer" required value={visitEngineer} onChange={(event) => setVisitEngineer(event.currentTarget.value)}>{visitEngineer && !visitEngineers.some((person) => person.name === visitEngineer) && <option value={visitEngineer}>{visitEngineer}</option>}{visitEngineers.map((person) => <option key={person.id} value={person.name}>{person.name}</option>)}</select></label><label>Visit date<DateInput name="date" required /></label></>}
     {modal === "progress" && <div className="progress-photo-options"><div className="progress-camera-option"><span>Take photos with camera</span><button className="button button-outline" type="button" disabled={isSubmitting} onClick={() => void openProgressCamera()}>Open camera</button>{progressCameraOpen && <div className="progress-camera-preview"><video ref={progressCameraVideoRef} muted playsInline /><div className="progress-camera-actions"><button className="button button-primary" type="button" disabled={!progressCameraReady || isSubmitting} onClick={() => void takeProgressPhoto()}>Take photo</button><button className="button button-outline" type="button" disabled={isSubmitting} onClick={closeProgressCamera}>Close camera</button></div>{progressCameraFiles.length > 0 && <small>{progressCameraFiles.length} photo(s) captured</small>}</div>}{progressCameraError && <small role="alert">{progressCameraError}</small>}<input ref={progressCameraInputRef} name="cameraAttachments" type="file" accept="image/*" multiple hidden disabled={isSubmitting} /></div><label>Upload photos (up to 5)<input name="attachments" type="file" accept="image/*" multiple disabled={isSubmitting} /></label></div>}
     {(modal === "expense" || modal === "expense-log") && <label>Expense description<input name="description" required placeholder="e.g. Concrete delivery · 8 m³" /></label>}
