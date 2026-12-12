@@ -767,6 +767,7 @@ export function RegisterRoutes(app: Router) {
         const argsProfilesController_updateMe: Record<string, TsoaRoute.ParameterSchema> = {
                 role: {"in":"query","name":"role","required":true,"dataType":"string"},
                 email: {"in":"query","name":"email","required":true,"dataType":"string"},
+                request: {"in":"request","name":"request","required":true,"dataType":"object"},
                 body: {"in":"body","name":"body","required":true,"dataType":"any"},
         };
         app.patch('/api/profiles/me',

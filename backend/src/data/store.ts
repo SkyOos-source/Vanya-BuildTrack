@@ -649,6 +649,14 @@ export function verifyOwnerCredential(email: string, password: string) {
   return verifyPasswordCredential(account, password);
 }
 
+export function updateOwnerCredential(email: string, password: string) {
+  const account = ownerAccounts.find((item) => item.email === email.trim().toLowerCase());
+  if (!account) return false;
+  account.salt = "";
+  account.passwordHash = bcrypt.hashSync(password, 12);
+  return true;
+}
+
 export function findOwnerAccount(email: string) {
   return ownerAccounts.find((item) => item.email === email.trim().toLowerCase());
 }
@@ -676,6 +684,14 @@ export function verifyEmployeeCredential(email: string, password: string) {
   return verifyPasswordCredential(credential, password);
 }
 
+export function updateEmployeeCredential(email: string, password: string) {
+  const credential = employeeCredentials.find((item) => item.email === email.trim().toLowerCase());
+  if (!credential) return false;
+  credential.salt = "";
+  credential.passwordHash = bcrypt.hashSync(password, 12);
+  return true;
+}
+
 export function deleteEmployeeCredential(email: string) {
   const index = employeeCredentials.findIndex((item) => item.email === email);
   if (index >= 0) employeeCredentials.splice(index, 1);
@@ -695,6 +711,14 @@ export function verifyClientCredential(email: string, password: string) {
   const credential = clientCredentials.find((item) => item.email === email);
   if (!credential) return false;
   return verifyPasswordCredential(credential, password);
+}
+
+export function updateClientCredential(email: string, password: string) {
+  const credential = clientCredentials.find((item) => item.email === email.trim().toLowerCase());
+  if (!credential) return false;
+  credential.salt = "";
+  credential.passwordHash = bcrypt.hashSync(password, 12);
+  return true;
 }
 
 export function deleteClientCredential(email: string) {

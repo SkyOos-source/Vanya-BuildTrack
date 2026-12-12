@@ -1,15 +1,34 @@
 import * as yup from "yup";
 import QRCode from "qrcode";
-import { findOwnerAccount, ownerProfiles, ownerAccounts, people, readCompressedImage, readText } from "../../data/store";
+import {
+  clearLoginAttemptLockout,
+  findOwnerAccount,
+  ownerProfiles,
+  ownerAccounts,
+  people,
+  readCompressedImage,
+  readText,
+  saveStore,
+  updateClientCredential,
+  updateEmployeeCredential,
+  updateOwnerCredential,
+  verifyClientCredential,
+  verifyEmployeeCredential,
+  verifyOwnerCredential
+} from "../../data/store";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 import { optionalPayloadInput, validateWithYup } from "../../security/validation";
+import type { AuthenticatedSession } from "../auth/session";
 
 const profileBodySchema = yup.object({
   phone: yup.mixed().test("profile-phone", "Phone number must be text or empty.", (value) =>
     value === undefined || value === null || typeof value === "string"
   ),
-  image: optionalPayloadInput
+  image: optionalPayloadInput,
+  currentPassword: yup.string().optional().max(256),
+  newPassword: yup.string().optional().min(8).max(256),
+  confirmPassword: yup.string().optional().max(256)
 }).required();
 
 type PublicProfile = {
@@ -50,15 +69,70 @@ function findProfile(role: string, email: string): PublicProfile | undefined {
   };
 }
 
-export async function updateMyProfile(role: string, email: string, body: unknown) {
-  const validation = validateWithYup<{ phone?: unknown; image?: unknown }>(profileBodySchema, body);
+export async function updateMyProfile(role: string, email: string, body: unknown, session?: AuthenticatedSession) {
+  const validation = validateWithYup<{
+    phone?: unknown;
+    image?: unknown;
+    currentPassword?: string;
+    newPassword?: string;
+    confirmPassword?: string;
+  }>(profileBodySchema, body);
   if (validation.error) return failure(400, validation.error);
   const profile = findProfile(role, email);
   if (!profile) return failure(404, "Profile not found.");
-  if (profile.role !== "Owner" && profile.role !== "Site Engineer") {
-    return failure(403, "Only owner and site engineer profiles can be updated.");
-  }
   const input = validation.value!;
+
+  const passwordUpdateRequested = Object.hasOwn(input, "currentPassword") ||
+    Object.hasOwn(input, "newPassword") ||
+    Object.hasOwn(input, "confirmPassword");
+  if (passwordUpdateRequested) {
+    if (!session) return failure(401, "Sign in again before changing your password.");
+    if (session.email.toLowerCase() !== profile.email.toLowerCase()) {
+      return failure(403, "You can only change your own password.");
+    }
+    const sessionRoleMatchesProfile =
+      (session.role === "owner" && profile.role === "Owner") ||
+      (session.role === "employee" && profile.role === "Site Engineer") ||
+      (session.role === "project_manager" && profile.role === "Project Manager") ||
+      (session.role === "client" && profile.role === "Client");
+    if (!sessionRoleMatchesProfile) return failure(403, "The signed-in account role does not match this profile.");
+    if (!input.currentPassword || !input.newPassword || !input.confirmPassword) {
+      return failure(400, "Enter your current password, new password, and confirmation.");
+    }
+    if (input.newPassword.length < 8 || input.newPassword.length > 256 || !input.newPassword.trim()) {
+      return failure(400, "New password must be at least 8 characters.");
+    }
+    if (input.newPassword !== input.confirmPassword) {
+      return failure(400, "New password and confirmation do not match.");
+    }
+
+    const normalizedEmail = session.email.trim().toLowerCase();
+    let currentPasswordValid = false;
+    let updated = false;
+    if (session.role === "owner") {
+      currentPasswordValid = verifyOwnerCredential(normalizedEmail, input.currentPassword);
+      if (currentPasswordValid) updated = updateOwnerCredential(normalizedEmail, input.newPassword);
+    } else if (session.role === "employee" || session.role === "project_manager") {
+      currentPasswordValid = verifyEmployeeCredential(normalizedEmail, input.currentPassword);
+      if (currentPasswordValid) updated = updateEmployeeCredential(normalizedEmail, input.newPassword);
+    } else {
+      currentPasswordValid = verifyClientCredential(normalizedEmail, input.currentPassword);
+      if (currentPasswordValid) updated = updateClientCredential(normalizedEmail, input.newPassword);
+    }
+    if (!currentPasswordValid) return failure(401, "Current password is incorrect.");
+    if (!updated) return failure(404, "Account credentials not found.");
+    await clearLoginAttemptLockout(normalizedEmail);
+    await saveStore();
+  }
+
+  const profileFieldUpdateRequested = Object.hasOwn(input, "phone") || Object.hasOwn(input, "image");
+  if (passwordUpdateRequested && !profileFieldUpdateRequested) {
+    return result({ status: "ok", profile });
+  }
+
+  if (profile.role !== "Owner" && profile.role !== "Site Engineer") {
+    if (!passwordUpdateRequested) return failure(403, "Only owner and site engineer profiles can be updated.");
+  }
   let phone = profile.phone;
   if (Object.hasOwn(input, "phone")) {
     const inputPhone = input.phone === "" || input.phone === null ? "" : readText(input.phone);

@@ -53,12 +53,22 @@ function ProfileDetails({ profile, qrCode, editable, onProfileImageChange }: Pro
   const [phone, setPhone] = useState(profile.phone);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [savedImage, setSavedImage] = useState(profile.image);
   const photoInput = useRef<HTMLInputElement>(null);
   const phoneUpdateInFlight = useRef(false);
   const photoUpdateInFlight = useRef(false);
+  const passwordUpdateInFlight = useRef(false);
 
   useEffect(() => {
     setPhone(profile.phone);
@@ -113,6 +123,37 @@ function ProfileDetails({ profile, qrCode, editable, onProfileImageChange }: Pro
     }
   };
 
+  const updatePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editable || passwordUpdateInFlight.current) return;
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New password and confirmation do not match.");
+      return;
+    }
+    passwordUpdateInFlight.current = true;
+    setChangingPassword(true);
+    setPasswordError("");
+    setPasswordSuccess("");
+    try {
+      const response = await apiFetch(`/api/profiles/me?role=${encodeURIComponent(roleId(editable.role))}&email=${encodeURIComponent(editable.email)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword, confirmPassword })
+      });
+      const result = await response.json() as { status?: string; error?: string };
+      if (!response.ok) throw new Error(result.error || `Password update failed (${response.status})`);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordSuccess("Password changed successfully.");
+    } catch (error) {
+      setPasswordError(withRetryGuidance(error instanceof Error ? error.message : "Password update failed."));
+    } finally {
+      passwordUpdateInFlight.current = false;
+      setChangingPassword(false);
+    }
+  };
+
   const displayedImage = savedImage;
   return <section className="panel account-profile-card">
     <div className="account-profile-identity">
@@ -132,6 +173,17 @@ function ProfileDetails({ profile, qrCode, editable, onProfileImageChange }: Pro
       <label htmlFor="profile-phone">Phone number</label>
       <div><input id="profile-phone" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+1 555 123 4567" pattern="\+?[\d\s().-]{7,20}" title="Enter a phone number with 7 to 15 digits." /><button className="button button-outline" type="submit" disabled={saving}>{saving ? "Saving…" : "Save number"}</button></div>
       {saveError && <p className="profile-load-error" role="alert">{saveError}</p>}
+    </form>}
+    {editable && <form className="account-profile-password-form" onSubmit={(event) => void updatePassword(event)}>
+      <span className="panel-kicker">CHANGE PASSWORD</span>
+      <div className="account-profile-password-fields">
+        <label htmlFor="profile-current-password">Current password<div className="account-profile-password-input"><input id="profile-current-password" type={showCurrentPassword ? "text" : "password"} autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /><button type="button" className="account-profile-password-toggle" aria-label={showCurrentPassword ? "Hide current password" : "Show current password"} title={showCurrentPassword ? "Hide password" : "Show password"} onClick={() => setShowCurrentPassword((visible) => !visible)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C7 5 3.3 8.2 1.7 12c1.6 3.8 5.3 7 10.3 7s8.7-3.2 10.3-7C20.7 8.2 17 5 12 5Zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9Zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" /></svg></button></div></label>
+        <label htmlFor="profile-new-password">New password<div className="account-profile-password-input"><input id="profile-new-password" type={showNewPassword ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={256} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /><button type="button" className="account-profile-password-toggle" aria-label={showNewPassword ? "Hide new password" : "Show new password"} title={showNewPassword ? "Hide password" : "Show password"} onClick={() => setShowNewPassword((visible) => !visible)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C7 5 3.3 8.2 1.7 12c1.6 3.8 5.3 7 10.3 7s8.7-3.2 10.3-7C20.7 8.2 17 5 12 5Zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9Zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" /></svg></button></div></label>
+        <label htmlFor="profile-confirm-password">Confirm new password<div className="account-profile-password-input"><input id="profile-confirm-password" type={showConfirmPassword ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={256} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /><button type="button" className="account-profile-password-toggle" aria-label={showConfirmPassword ? "Hide confirmed password" : "Show confirmed password"} title={showConfirmPassword ? "Hide password" : "Show password"} onClick={() => setShowConfirmPassword((visible) => !visible)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C7 5 3.3 8.2 1.7 12c1.6 3.8 5.3 7 10.3 7s8.7-3.2 10.3-7C20.7 8.2 17 5 12 5Zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9Zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" /></svg></button></div></label>
+      </div>
+      <button className="button button-primary" type="submit" disabled={changingPassword}>{changingPassword ? "Changing…" : "Change password"}</button>
+      {passwordError && <p className="profile-load-error" role="alert">{passwordError}</p>}
+      {passwordSuccess && <p className="account-profile-password-success" role="status">{passwordSuccess}</p>}
     </form>}
     {qrCode && <aside className="account-profile-qr">
       <div><span className="panel-kicker">SHARE YOUR PROFILE</span><h3>Scan to view your details</h3><p>This QR code opens your public BuildTrack profile.</p></div>

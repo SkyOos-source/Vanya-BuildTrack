@@ -2,6 +2,7 @@ import { Body, Get, Patch, Path, Query, Request, Route } from "tsoa";
 import type { Request as ExpressRequest } from "express";
 import { ApiController, failure } from "../shared";
 import { getMyProfile, getPublicProfile, getWorkspaceOwnerContacts, updateMyProfile } from "./service";
+import { authenticateBearerHeader } from "../auth/session";
 
 @Route("api/profiles")
 export class ProfilesController extends ApiController {
@@ -29,8 +30,9 @@ export class ProfilesController extends ApiController {
   }
 
   @Patch("me")
-  public async updateMe(@Query() role: string, @Query() email: string, @Body() body: unknown): Promise<any> {
-    return this.respond(await updateMyProfile(role, email, body));
+  public async updateMe(@Query() role: string, @Query() email: string, @Request() request: ExpressRequest, @Body() body: unknown): Promise<any> {
+    const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
+    return this.respond(await updateMyProfile(role, email, body, session));
   }
 
   @Get("owners")
