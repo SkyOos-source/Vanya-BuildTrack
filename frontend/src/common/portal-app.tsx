@@ -122,7 +122,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   const [financialMonth, setFinancialMonth] = useState(currentMonthKey());
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsLoadError, setProjectsLoadError] = useState("");
-  const [peopleLoading, setPeopleLoading] = useState(role === "Owner");
+  const [peopleLoading, setPeopleLoading] = useState(role === "Owner" || role === "ProjectManager");
   const [peopleLoadError, setPeopleLoadError] = useState("");
   const page = pageFromPath(location.pathname, role);
   const [search, setSearch] = useState("");
@@ -212,12 +212,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   }, [page, pageDataRetry, role]);
 
   useEffect(() => {
-    if (role === "ProjectManager") {
-      setPeopleLoading(false);
-      setPeopleLoadError("");
-      setData((current) => ({ ...current, people: [] }));
-      return;
-    }
     let active = true;
     const loadPeople = async () => {
       try {
@@ -1764,7 +1758,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           <section className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-dot" /> BUILDTRACK / {roleDisplayName.toUpperCase()}</div><h1>{pageTitle}</h1><p>{pageDescription[page] || "Your construction workspace at a glance."}</p></div>
             <div className="heading-actions">
-              {role === "Owner" && page === "Dashboard" && <button className="button button-primary" onClick={() => setModal("project")}><span>＋</span> New project</button>}
+              {(role === "Owner" || role === "ProjectManager") && page === "Dashboard" && <button className="button button-primary" onClick={() => setModal("project")}><span>＋</span> New project</button>}
               {(role === "Employee" || role === "ProjectManager") && page === "Dashboard" && <button className="button button-primary" onClick={() => setModal("progress")}><span>＋</span> Add update</button>}
               {role === "Client" && page === "Dashboard" && <button className="button button-secondary" onClick={() => navigateToPage("Quotations")}>View quotations <span>↗</span></button>}
             </div>

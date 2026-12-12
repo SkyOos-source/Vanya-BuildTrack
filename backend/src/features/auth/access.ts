@@ -52,7 +52,7 @@ const employeeReadRoutes = new Set([
 ]);
 
 const projectManagerReadRoutes = new Set([
-  "/api/dashboard", "/api/projects", "/api/materials",
+  "/api/dashboard", "/api/projects", "/api/people", "/api/materials",
   "/api/material-categories",
   "/api/material-allocations", "/api/material-usage", "/api/material-requests",
   "/api/expenses", "/api/expenses/allocations", "/api/quotations", "/api/progress",
@@ -298,10 +298,24 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       }
       return { allowed: true };
     }
-    if (method === "POST" && ["/api/projects", "/api/people"].includes(path)) {
-      return { allowed: false, status: 403, error: "Project managers cannot create projects or people." };
+    if (method === "POST" && path === "/api/projects") {
+      if (!Array.isArray(body.projectManagers) || body.projectManagers.length === 0) {
+        body.projectManagers = [session.name];
+        body.projectManager = session.name;
+      } else if (!body.projectManagers.some((name: unknown) =>
+        typeof name === "string" && name.toLowerCase() === session.name.toLowerCase())) {
+        body.projectManagers = [session.name, ...body.projectManagers];
+        body.projectManager = session.name;
+      }
+      return { allowed: true };
     }
-    if (method === "DELETE" && (/^\/api\/projects\/[^/]+$/.test(path) || /^\/api\/people\/[^/]+$/.test(path))) {
+    if (method === "POST" && path === "/api/people") {
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/people\/[^/]+$/.test(path)) {
+      return { allowed: true };
+    }
+    if (method === "DELETE" && /^\/api\/projects\/[^/]+$/.test(path)) {
       return { allowed: false, status: 403, error: "Project managers cannot delete projects or people." };
     }
     if (method === "PATCH" && /^\/api\/profiles\/me$/.test(path)) return authorizeOwnProfile(request, session);
@@ -602,7 +616,7 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
     const ownPeople = people.filter((person) => typeof person.email === "string" &&
       person.email.toLowerCase() === session.email.toLowerCase());
     if (session.role === "project_manager") {
-      return [];
+      return people;
     }
     if (session.role === "employee") {
       const assignedClientNames = new Set(projects
