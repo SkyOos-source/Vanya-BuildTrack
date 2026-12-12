@@ -52,7 +52,7 @@ const employeeReadRoutes = new Set([
 ]);
 
 const projectManagerReadRoutes = new Set([
-  "/api/dashboard", "/api/projects", "/api/people", "/api/materials",
+  "/api/dashboard", "/api/projects", "/api/materials",
   "/api/material-categories",
   "/api/material-allocations", "/api/material-usage", "/api/material-requests",
   "/api/expenses", "/api/expenses/allocations", "/api/quotations", "/api/progress",
@@ -574,7 +574,7 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
     attendanceLeaveRequests: isEmployee ? attendanceLeaveRequests.filter((item) => sameName(item.engineer, ownName)) : [],
     attendanceRegularizationRequests: isEmployee ? attendanceRegularizationRequests.filter((item) => sameName(item.engineer, ownName)) : [],
     feedback: feedback.filter((item) => projectNames.has(item.project)),
-    people: ownPeople
+    people: isProjectManager ? [] : ownPeople
   };
 }
 
@@ -602,13 +602,7 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
     const ownPeople = people.filter((person) => typeof person.email === "string" &&
       person.email.toLowerCase() === session.email.toLowerCase());
     if (session.role === "project_manager") {
-      const assignedEngineerNames = new Set(projects
-        .filter((project) => projectNames.has(project.name))
-        .flatMap(getProjectEngineers)
-        .map((name) => name.toLowerCase()));
-      return people.filter((person) => ownPeople.includes(person) ||
-        person.role === "Site Engineer" && assignedEngineerNames.has(person.name.toLowerCase()) ||
-        typeof person.project === "string" && projectNames.has(person.project));
+      return [];
     }
     if (session.role === "employee") {
       const assignedClientNames = new Set(projects

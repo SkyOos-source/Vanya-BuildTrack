@@ -212,6 +212,12 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   }, [page, pageDataRetry, role]);
 
   useEffect(() => {
+    if (role === "ProjectManager") {
+      setPeopleLoading(false);
+      setPeopleLoadError("");
+      setData((current) => ({ ...current, people: [] }));
+      return;
+    }
     let active = true;
     const loadPeople = async () => {
       try {

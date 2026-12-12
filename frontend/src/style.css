@@ -289,7 +289,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .bar-group { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: end; }
 .bars { z-index: 1; display: flex; width: min(62%, 52px); height: calc(100% - 21px); align-items: end; gap: 4px; }
 .bar { position: relative; width: 50%; min-width: 7px; border-radius: 5px 5px 0 0; }
-.bar::after { position: absolute; z-index: 5; bottom: calc(100% + 9px); left: 50%; padding: 7px 10px; transform: translate(var(--tooltip-offset, -50%), 3px); border: 1px solid rgba(255,255,255,.12); border-radius: 6px; background: #302b27; box-shadow: 0 5px 16px rgba(30,26,22,.22); color: #fff; content: attr(data-tooltip); font-size: 10px; font-weight: 600; line-height: 1.2; opacity: 0; pointer-events: none; transition: opacity .14s ease, transform .14s ease; white-space: nowrap; }
+.bar::after { position: absolute; z-index: 5; bottom: calc(100% + 9px); left: 50%; padding: 7px 10px; transform: translate(var(--tooltip-offset, -50%), 3px); border: 1px solid rgba(255,255,255,.12); border-radius: 6px; background: rgba(48,43,39,.76); box-shadow: 0 5px 16px rgba(30,26,22,.22); color: #fff; content: attr(data-tooltip); font-size: 10px; font-weight: 600; line-height: 1.2; opacity: 0; pointer-events: none; transition: opacity .14s ease, transform .14s ease; white-space: nowrap; }
 .bar-group:first-child .bar { --tooltip-offset: 0; }
 .bar-group:last-child .bar { --tooltip-offset: -100%; }
 .bar:hover::after, .bar:focus-visible::after { transform: translate(var(--tooltip-offset, -50%), 0); opacity: 1; }

@@ -22,7 +22,7 @@ export const navigation: Record<Role, { label: string; icon: string }[]> = {
     { label: "Dashboard", icon: "dashboard" }, { label: "Projects & Sites", icon: "projects" },
     { label: "Work Progress", icon: "progress" }, { label: "Materials", icon: "materials" },
     { label: "Expenses", icon: "expenses" }, { label: "Payments", icon: "payments" },
-    { label: "Quotations", icon: "quotations" }, { label: "People", icon: "people" },
+    { label: "Quotations", icon: "quotations" },
     { label: "Attendance", icon: "attendance" }, { label: "Reports", icon: "reports" },
     { label: "Site Visits", icon: "site-visits" }, { label: "Feedback", icon: "feedback" },
     { label: "Work Requests", icon: "work-requests" }
