@@ -113,6 +113,11 @@ test("project managers can see all site visits and check in or out as themselves
       (scopeApiResponse("/api/site-visits", siteVisits, projectManager) as typeof siteVisits).map((visit) => visit.id),
       ["visit-manager", "visit-engineer"]
     );
+    assert.deepEqual(
+      (scopeApiResponse("/api/site-visits", siteVisits, projectManager, { engineer: employee.name }) as typeof siteVisits)
+        .map((visit) => visit.id),
+      ["visit-engineer"]
+    );
 
     const checkInBody = { action: "check-in", engineer: employee.name, project: "Alpha" };
     assert.equal(authorizeApiRequest(request("POST", "/api/site-visits", checkInBody), projectManager).allowed, true);

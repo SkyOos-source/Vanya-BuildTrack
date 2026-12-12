@@ -54,7 +54,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   const [cameraLoading, setCameraLoading] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [engineerFilter, setEngineerFilter] = useState("All");
+  const [teamMemberFilter, setTeamMemberFilter] = useState("All");
   const [projectFilter, setProjectFilter] = useState("All");
   const [visitDateFilter, setVisitDateFilter] = useState("");
   const [photoPreview, setPhotoPreview] = useState<{ proof: SiteVisitProof; label: string; fallbackLocation: string } | null>(null);
@@ -86,7 +86,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
       const params = new URLSearchParams({
         offset: String(offset),
         limit: String(SITE_VISITS_PAGE_SIZE),
-        engineer: role === "Owner" ? engineerFilter : "All",
+        engineer: role === "Owner" || role === "ProjectManager" ? teamMemberFilter : "All",
         project: projectFilter
       });
       if (visitDateFilter) params.set("date", visitDateFilter);
@@ -110,7 +110,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
         setLoadingVisits(false);
       }
     }
-  }, [engineerFilter, projectFilter, role, visitDateFilter]);
+  }, [teamMemberFilter, projectFilter, role, visitDateFilter]);
 
   useEffect(() => {
     activeRequestRef.current?.abort();
@@ -188,7 +188,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     .sort((left, right) => left.localeCompare(right));
   const visibleVisits = pageVisits
     .filter((visit) => role !== "Employee" || visit.engineer === currentUser)
-    .filter((visit) => role !== "Owner" || engineerFilter === "All" || visit.engineer === engineerFilter)
+    .filter((visit) => (role !== "Owner" && role !== "ProjectManager") || teamMemberFilter === "All" || visit.engineer === teamMemberFilter)
     .filter((visit) => role !== "Owner" || projectFilter === "All" || visit.project === projectFilter || visit.site === projectFilter)
     .filter((visit) => (role !== "Employee" && role !== "ProjectManager") || projectFilter === "All" || visit.project === projectFilter)
     .filter((visit) => !visitDateFilter || visitDateKey(visit.date) === visitDateFilter)
@@ -246,16 +246,14 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
       <div className="list-toolbar">
         <div><span className="panel-kicker">{role === "Owner" ? "FIELD ACTIVITY" : role === "ProjectManager" ? "TEAM FIELD ACTIVITY" : "MY FIELD WORK"}</span><h2 className="list-title">{role === "Employee" ? "My site visits" : role === "ProjectManager" ? "Site visits" : "Engineer site visits"}</h2></div>
         {(role === "Owner" || role === "Employee" || role === "ProjectManager") && <div className="toolbar-actions">
-          {role === "Owner" && <>
-            <select className="select-button" aria-label="Filter site visits by engineer" value={engineerFilter} onChange={(event) => setEngineerFilter(event.target.value)}>
-              <option value="All">All engineers</option>
+          {(role === "Owner" || role === "ProjectManager") && <select className="select-button" aria-label="Filter site visits by team member" value={teamMemberFilter} onChange={(event) => setTeamMemberFilter(event.target.value)}>
+              <option value="All">All team members</option>
               {availableEngineers.map((engineer) => <option key={engineer} value={engineer}>{engineer}</option>)}
-            </select>
-            <select className="select-button" aria-label="Filter site visits by project or site" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
+            </select>}
+          {role === "Owner" && <select className="select-button" aria-label="Filter site visits by project or site" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
               <option value="All">All projects and sites</option>
               {availableProjects.map((project) => <option key={project} value={project}>{project}</option>)}
-            </select>
-          </>}
+            </select>}
           {(role === "Employee" || role === "ProjectManager") && <select className="select-button" aria-label="Filter site visits by project" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
               <option value="All">All projects</option>
               {availableProjects.map((project) => <option key={project} value={project}>{project}</option>)}
@@ -299,7 +297,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
         : loadingVisits ? <div className="inline-empty">Loading site visits…</div>
           : <div className="inline-empty">{role === "Employee"
           ? projectFilter !== "All" || visitDateFilter ? "No site visits match these filters." : "No site visits are in progress or completed yet."
-          : engineerFilter !== "All" || projectFilter !== "All" || visitDateFilter
+          : teamMemberFilter !== "All" || projectFilter !== "All" || visitDateFilter
             ? "No engineer site visits match these filters."
             : "No engineer site visits have been recorded yet."}</div>}
       {visitLoadError ? <div className="projects-load-error" role="alert">{visitLoadError} <button className="text-link" type="button" onClick={() => void loadSiteVisitPage(pageVisits.length, pageVisits.length === 0)}>Retry</button></div>
