@@ -45,12 +45,13 @@ test("project manager-created projects are attributed to the creator without man
       name: "Creator project",
       site: "North location",
       engineers: [engineers[0].name],
+      image: "data:image/jpeg;base64,/9j/4AAQ",
       projectManagers: ["Forged manager"],
       projectManager: "Forged manager"
     };
 
     assert.equal(authorizeApiRequest(request("POST", "/api/projects", body), managers[0]).allowed, true);
-    const created = await createProject(body);
+    const created = await createProject(body, async () => "https://images.example.test/creator-cover.jpg");
     assert.equal(created.status, 201);
     const project = created.body.record as Project;
     assert.deepEqual(project.engineers, [engineers[0].name]);
@@ -86,8 +87,9 @@ test("owners can assign multiple engineers and project managers to a site", asyn
       name: "Shared site",
       site: "North location",
       engineers: [engineers[0].name],
+      image: "data:image/jpeg;base64,/9j/4AAQ",
       projectManagers: [managers[0].name]
-    });
+    }, async () => "https://images.example.test/shared-cover.jpg");
     assert.equal(created.status, 201);
     const site = created.body.record as Project;
     assert.deepEqual(site.engineers, [engineers[0].name]);

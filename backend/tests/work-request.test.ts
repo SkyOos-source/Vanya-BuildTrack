@@ -78,6 +78,7 @@ test("work requests reject empty descriptions and invalid or excessive photos", 
       description: "Repair the entry step"
     };
     assert.equal((await createWorkRequest({ ...base, description: " " })).status, 400);
+    assert.equal((await createWorkRequest(base)).status, 400);
     assert.equal((await createWorkRequest({ ...base, photos: ["data:image/png;base64,invalid"] })).status, 400);
     assert.equal((await createWorkRequest({ ...base, photos: Array(6).fill(photo) })).status, 400);
   } finally {

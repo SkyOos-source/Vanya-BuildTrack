@@ -16,6 +16,18 @@ test("project cover images are uploaded to R2 before saving project data", async
       project: "No assigned sites"
     });
 
+    const projectWithoutCover = await createProject({
+      name: "Missing cover project",
+      site: "Cover site",
+      engineer: "Cover Engineer"
+    });
+    assert.equal(projectWithoutCover.status, 201);
+    assert.equal(projectWithoutCover.body.record.image, "");
+    assert.equal(projects.length, 1);
+    const updatedWithoutCover = await updateProject(projectWithoutCover.body.record.id, { site: "Updated site" });
+    assert.equal(updatedWithoutCover.status, 200);
+    assert.equal(updatedWithoutCover.body.record.image, "");
+
     const cover = "data:image/jpeg;base64,/9j/4AAQ";
     const created = await createProject({
       name: "Cover project",

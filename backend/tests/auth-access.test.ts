@@ -210,7 +210,9 @@ test("clients can reload assigned payment requests and receive their realtime up
         assert.equal(usageBody.engineer, employee.name);
         assert.equal(usageBody.loggedBy, projectManager.name);
         assert.equal(authorizeApiRequest(request("POST", "/api/material-usage", { allocationId: "m2" }), projectManager).allowed, true);
-        assert.equal(authorizeApiRequest(request("POST", "/api/materials", { project: "Alpha" }), projectManager).allowed, false);
+        const materialBody = { category: "Cement", received: "5 bags", submittedBy: "Forged" };
+        assert.equal(authorizeApiRequest(request("POST", "/api/materials", materialBody), projectManager).allowed, true);
+        assert.equal(materialBody.submittedBy, projectManager.name);
 
         const scopedDashboard = scopeApiResponse("/api/dashboard", { materialRequests }, projectManager) as { materialRequests: typeof materialRequests };
         assert.deepEqual(scopedDashboard.materialRequests.map((item) => item.id), ["r1", "r2"]);
@@ -499,8 +501,9 @@ test("duplicate project and person names are rejected at creation", async () => 
       name: "Beta",
       site: "Beta site",
       engineer: employee.name,
+      image: "data:image/jpeg;base64,/9j/4AAQ",
       quotationAmount: 250000
-    });
+    }, async () => "https://images.example.test/beta-cover.jpg");
     assert.equal(projectWithoutQuotationAmount.status, 201);
     assert.equal(projectWithoutQuotationAmount.body.record?.quotationAmount, 0);
     assert.equal(createPerson({

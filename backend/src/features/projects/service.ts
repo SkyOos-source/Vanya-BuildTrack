@@ -1,5 +1,5 @@
 import * as yup from "yup";
-import { nextId, people, readProject, readText } from "../../data/store";
+import { nextId, people, readCompressedImage, readProject, readText } from "../../data/store";
 import { projects } from "./data";
 import { failure, result } from "../shared";
 import { commonRecordFields, optionalNumberInput, optionalPayloadInput, optionalTextInput, optionalTextListInput, validateWithYup } from "../../security/validation";
@@ -66,9 +66,11 @@ export async function createProject(body: any, uploadImage: typeof uploadBase64I
   if (!validAssignees(engineers, "Site Engineer") || !projectManagers || !validAssignees(projectManagers, "Project Manager")) {
     return failure(400, "Select existing engineers and project managers for this site.");
   }
-  if (typeof body.image === "string" && body.image.startsWith("data:image/")) {
+  if (body.image !== undefined) {
+    const coverImage = readCompressedImage(body.image);
+    if (!coverImage) return failure(400, "Upload a valid project cover image.");
     try {
-      body.image = await uploadImage(body.image, "projects");
+      body.image = await uploadImage(coverImage, "projects");
     } catch (error) {
       return failure(error instanceof R2StorageError ? 503 : 500,
         error instanceof R2StorageError ? error.message : "Project cover image could not be uploaded.");
@@ -114,9 +116,11 @@ export async function updateProject(id: string, body: any, uploadImage: typeof u
     !validAssignees(projectManagers, "Project Manager")) {
     return failure(400, "Selected engineers and project managers must be active workspace team members.");
   }
-  if (typeof body.image === "string" && body.image.startsWith("data:image/")) {
+  if (body.image !== undefined) {
+    const coverImage = readCompressedImage(body.image);
+    if (!coverImage) return failure(400, "Upload a valid project cover image.");
     try {
-      input.image = await uploadImage(body.image, "projects");
+      input.image = await uploadImage(coverImage, "projects");
     } catch (error) {
       return failure(error instanceof R2StorageError ? 503 : 500,
         error instanceof R2StorageError ? error.message : "Project cover image could not be uploaded.");

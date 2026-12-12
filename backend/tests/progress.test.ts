@@ -4,6 +4,7 @@ import { activities, projects, type Project } from "../src/data/store";
 import { createProgress } from "../src/features/progress/service";
 
 test("100% progress updates require and retain a completion summary", async () => {
+  const photo = "data:image/jpeg;base64,/9j/4AAQ";
   const project: Project = {
     id: "PRJ-COMPLETE-TEST",
     name: "Completion summary test",
@@ -22,12 +23,15 @@ test("100% progress updates require and retain a completion summary", async () =
 
   try {
     projects.push(project);
-    const body = { description: "Final work complete", project: project.name, progress: "100" };
-    const missingSummary = await createProgress(body);
+    const body = { description: "Final work complete", project: project.name, progress: "100", attachment: photo };
+    const missingPhoto = await createProgress({ description: "Final work complete", project: project.name, progress: "100" });
+    assert.equal(missingPhoto.status, 400);
+    const missingSummary = await createProgress(body, async () => "https://images.example.test/progress-photo.jpg");
     assert.equal(missingSummary.status, 400);
     assert.equal(project.progress, 10);
 
-    const saved = await createProgress({ ...body, completionSummary: "All work is complete and inspected." });
+    const saved = await createProgress({ ...body, completionSummary: "All work is complete and inspected." },
+      async () => "https://images.example.test/progress-photo.jpg");
     assert.equal(saved.status, 201);
     assert.equal((saved.body as { record: { completionSummary?: string } }).record.completionSummary, "All work is complete and inspected.");
     assert.equal(project.progress, 100);
@@ -39,6 +43,7 @@ test("100% progress updates require and retain a completion summary", async () =
 });
 
 test("the first progress update moves a planning project to in progress", async () => {
+  const photo = "data:image/jpeg;base64,/9j/4AAQ";
   const project: Project = {
     id: "PRJ-PLANNING-TEST",
     name: "Planning transition test",
@@ -61,8 +66,9 @@ test("the first progress update moves a planning project to in progress", async 
       description: "Construction has started",
       project: project.name,
       stage: "Start",
-      progress: "5"
-    });
+      progress: "5",
+      attachment: photo
+    }, async () => "https://images.example.test/progress-photo.jpg");
 
     assert.equal(saved.status, 201);
     assert.equal(project.status, "In progress");

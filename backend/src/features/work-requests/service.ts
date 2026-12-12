@@ -39,8 +39,8 @@ export async function createWorkRequest(body: any, uploadImage: typeof uploadBas
     !requesterEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requesterEmail)) {
     return failure(400, "Choose a project and provide a work description of up to 2,000 characters.");
   }
-  if (!Array.isArray(photos) || photos.length > 5 || photos.some((photo) => !readCompressedImage(photo))) {
-    return failure(400, "Attach up to five valid compressed photos.");
+  if (!Array.isArray(photos) || photos.length === 0 || photos.length > 5 || photos.some((photo) => !readCompressedImage(photo))) {
+    return failure(400, "Attach between one and five valid compressed photos.");
   }
   let uploadedPhotos: string[] = [];
   try {

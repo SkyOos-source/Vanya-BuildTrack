@@ -598,6 +598,14 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           {data.materialCategories.map((category) => <tr key={category.id}><td>{category.name}</td><td>{category.createdBy || "—"}</td><td>{category.createdAt}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No material categories have been created yet.</p>}
       </section>}
+      {role === "ProjectManager" && <section className="panel feature-panel">
+        <div className="list-toolbar"><div><span className="panel-kicker">COMPANY MATERIALS</span><h2 className="list-title">Materials available to the company</h2></div><div className="toolbar-actions">
+          <button className="button button-outline" onClick={() => onCreate("material")}>＋ Record materials</button>
+        </div></div>
+        {data.materials.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Category</th><th>Received</th><th>Used</th><th>In stock</th><th>Last updated</th></tr></thead><tbody>
+          {data.materials.map((material) => <tr key={material.id}><td>{material.material}</td><td>{material.category || "—"}</td><td>{material.received}</td><td>{material.used}</td><td>{material.stock}</td><td>{material.lastUpdated}</td></tr>)}
+        </tbody></table></div> : <p className="people-empty">No company materials have been recorded yet.</p>}
+      </section>}
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">ASSIGNED & REQUESTED MATERIALS</span><h2 className="list-title">Assigned and requested materials</h2></div><div className="toolbar-actions">
           <select className="select-button" aria-label="Filter assigned materials and requests by project" value={materialProjectFilter} onChange={(event) => setMaterialProjectFilter(event.target.value)}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select>

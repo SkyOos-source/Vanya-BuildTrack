@@ -971,6 +971,9 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       const progressFiles = modal === "progress"
         ? [...form.getAll("attachments"), ...form.getAll("cameraAttachments")].filter((file): file is File => file instanceof File && file.size > 0)
         : [];
+      if (modal === "progress" && progressFiles.length === 0) {
+        throw new Error("Capture or upload at least one progress image.");
+      }
       const progressAttachments = modal === "progress" ? await readFileDataUrls(progressFiles) : undefined;
       const expenseFiles = modal === "expense-log"
         ? form.getAll("attachments").filter((file): file is File => file instanceof File && file.size > 0)

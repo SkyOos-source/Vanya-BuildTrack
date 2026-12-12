@@ -76,6 +76,10 @@ export function WorkRequestsPage({ role, currentUser, projects, refreshKey, onTo
   const submitRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submissionInFlight.current) return;
+    if (photos.length === 0) {
+      setFormError("Attach at least one photo to your work request.");
+      return;
+    }
     submissionInFlight.current = true;
     setBusy(true);
     setFormError("");
@@ -137,8 +141,8 @@ export function WorkRequestsPage({ role, currentUser, projects, refreshKey, onTo
           <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={4} placeholder="Describe the work you would like the project team to consider..." required />
           <small>{description.length}/2,000 characters</small>
         </label>
-        <div className="work-request-upload">
-          <span className="work-request-upload-title">Photos <small>(up to 5)</small></span>
+        <div className="work-request-upload" role="group" aria-label="Work request photos, at least one required">
+          <span className="work-request-upload-title">Photos <small>(1–5 required)</small></span>
           <div className="work-request-upload-actions">
             <label className="button button-outline">Take a photo<input type="file" accept="image/*" capture="environment" disabled={photos.length >= 5 || busy} onChange={(event) => {
               const file = event.currentTarget.files?.[0];

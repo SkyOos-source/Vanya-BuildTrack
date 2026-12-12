@@ -42,7 +42,7 @@ export function listProgress(options: { offset?: number; limit?: number; project
     : matchingUpdates.slice(offset, offset + options.limit);
 }
 
-export async function createProgress(body: any) {
+export async function createProgress(body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {
   const validation = validateWithYup(progressBodySchema, body);
   if (validation.error) return failure(400, validation.error);
   body = validation.value;
@@ -69,9 +69,10 @@ export async function createProgress(body: any) {
     return failure(400, "Progress description, project, valid photo stage, completion percentage from 0 to 100, a completion summary at 100%, and up to 5 valid images are required.");
   }
   const imageAttachments = validAttachments.filter((item) => item.startsWith("data:image/"));
+  if (!imageAttachments.length) return failure(400, "Attach at least one progress image.");
   let uploadedAttachments: string[] = [];
   try {
-    uploadedAttachments = await Promise.all(imageAttachments.map((item) => uploadBase64Image(item, `progress/${project}`)));
+    uploadedAttachments = await Promise.all(imageAttachments.map((item) => uploadImage(item, `progress/${project}`)));
   } catch (error) {
     return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Progress photos could not be uploaded.");
   }

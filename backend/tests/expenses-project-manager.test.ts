@@ -110,8 +110,9 @@ test("project managers can assign funds and spend their allocation on any projec
     const loggedExpense = await createExpense({
       ...validLog,
       description: "Site transport",
-      amount: 25
-    });
+      amount: 25,
+      attachment: "data:image/jpeg;base64,/9j/4AAQ"
+    }, async () => "https://images.example.test/manager-expense.jpg");
     assert.equal(loggedExpense.status, 201);
     assert.equal(loggedExpense.body.record.project, "Other site");
     assert.equal(loggedExpense.body.record.allocationId, allocation.id);

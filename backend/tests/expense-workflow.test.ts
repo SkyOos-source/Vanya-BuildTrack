@@ -45,6 +45,17 @@ test("allocated funds are reduced only by logged project expenses", async () => 
     });
     assert.equal(requestResult.status, 201);
     assert.equal(listExpenseAllocations("Expense Test Engineer")[0].remainingAmount, 1000);
+    const sampleImage = "data:image/jpeg;base64,/9j/4AAQ";
+    const missingReceipt = await createExpense({
+      project: "Expense Test Project",
+      description: "Expense without receipt",
+      amount: 10,
+      submittedBy: "Expense Test Engineer",
+      entryType: "log",
+      allocationId: allocation.id
+    });
+    assert.equal(missingReceipt.status, 400);
+    assert.equal((missingReceipt.body as { error: string }).error, "Attach at least one receipt image before logging an expense.");
     for (const invalidAmount of [0, -1, 0.001]) {
       assert.equal((await createExpense({
         project: "Expense Test Project",
@@ -52,7 +63,8 @@ test("allocated funds are reduced only by logged project expenses", async () => 
         amount: invalidAmount,
         submittedBy: "Expense Test Engineer",
         entryType: "log",
-        allocationId: allocation.id
+        allocationId: allocation.id,
+        attachment: sampleImage
       })).status, 400);
     }
     assert.equal((await createExpense({
@@ -64,7 +76,6 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       allocationId: allocation.id,
       attachment: "not-an-image-or-pdf"
     })).status, 400);
-    const sampleImage = "data:image/jpeg;base64,/9j/4A==";
     assert.equal((await createExpense({
       project: "Expense Test Project",
       description: "Too many attachments",
@@ -97,7 +108,8 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       amount: 10,
       submittedBy: "Expense Test Engineer",
       entryType: "log",
-      allocationId: allocation.id
+      allocationId: allocation.id,
+      attachment: sampleImage
     })).status, 400);
     assert.equal((await createExpense({
       project: "Expense Test Project",
@@ -105,7 +117,8 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       amount: 10,
       submittedBy: "Another Engineer",
       entryType: "log",
-      allocationId: allocation.id
+      allocationId: allocation.id,
+      attachment: sampleImage
     })).status, 400);
 
     const logResult = await createExpense({
@@ -114,8 +127,9 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       amount: 400,
       submittedBy: "Expense Test Engineer",
       entryType: "log",
-      allocationId: allocation.id
-    });
+      allocationId: allocation.id,
+      attachment: sampleImage
+    }, async () => "https://images.example.test/expense.jpg");
     assert.equal(logResult.status, 201);
     assert.equal(listExpenseAllocations("Expense Test Engineer")[0].remainingAmount, 600);
     const loggedRecord = logResult.body.record as { id: string };
@@ -130,8 +144,9 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       amount: 700,
       submittedBy: "Expense Test Engineer",
       entryType: "log",
-      allocationId: allocation.id
-    });
+      allocationId: allocation.id,
+      attachment: sampleImage
+    }, async () => "https://images.example.test/expense.jpg");
     assert.equal(overspendResult.status, 201);
     assert.equal(listExpenseAllocations("Expense Test Engineer").find((item) => item.id === allocation.id)?.remainingAmount, -100);
     assert.equal(expenses.filter((expense) => expense.description === "Overspend").length, 1);
@@ -154,8 +169,9 @@ test("allocated funds are reduced only by logged project expenses", async () => 
         amount,
         submittedBy: "Expense Test Engineer",
         entryType: "log",
-        allocationId: decimalAllocation.id
-      })).status, 201);
+        allocationId: decimalAllocation.id,
+        attachment: sampleImage
+      }, async () => "https://images.example.test/expense.jpg")).status, 201);
     }
     assert.equal(listExpenseAllocations("Expense Test Engineer").find((item) => item.id === decimalAllocation.id)?.remainingAmount, 0);
     assert.equal((await createExpense({
@@ -164,8 +180,9 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       amount: 0.01,
       submittedBy: "Expense Test Engineer",
       entryType: "log",
-      allocationId: decimalAllocation.id
-    })).status, 201);
+      allocationId: decimalAllocation.id,
+      attachment: sampleImage
+    }, async () => "https://images.example.test/expense.jpg")).status, 201);
     assert.equal(listExpenseAllocations("Expense Test Engineer").find((item) => item.id === decimalAllocation.id)?.remainingAmount, -0.01);
     assert.equal(expenseAllocations.length, 3);
   } finally {

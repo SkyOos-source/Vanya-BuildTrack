@@ -292,7 +292,8 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/materials") {
-      return { allowed: false, status: 403, error: "Project managers can assign existing company inventory but cannot record stock." };
+      body.submittedBy = session.name;
+      return { allowed: true };
     }
     if (method === "POST" && path === "/api/work-requests") {
       return { allowed: false, status: 403, error: "Only clients can submit work requests." };

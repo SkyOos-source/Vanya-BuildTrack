@@ -108,7 +108,7 @@ export async function createExpenseAllocation(body: any) {
   return result({ record: allocationTotals(allocation) }, 201);
 }
 
-export async function createExpense(body: any) {
+export async function createExpense(body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {
   const validation = validateWithYup(expenseBodySchema, body);
   if (validation.error) return failure(400, validation.error);
   body = validation.value;
@@ -122,6 +122,9 @@ export async function createExpense(body: any) {
   if ((project && !projects.some((item) => item.name === project)) || (isLog && !project)) {
     return failure(400, "Select an existing project for this expense.");
   }
+  if (isLog && Array.isArray(attachmentValues) && attachmentValues.length === 0) {
+    return failure(400, "Attach at least one receipt image before logging an expense.");
+  }
   if (!description || amount === null || !Array.isArray(attachmentValues) || attachmentValues.length > 5) {
     return failure(400, "Expense description and a positive amount with no more than two decimal places are required; up to 5 image attachments are allowed.");
   }
@@ -133,7 +136,7 @@ export async function createExpense(body: any) {
   for (const attachment of attachments) {
     if (!attachment) continue;
     try {
-      uploadedAttachments.push(await uploadBase64Image(attachment, "expenses"));
+      uploadedAttachments.push(await uploadImage(attachment, "expenses"));
     } catch (error) {
       return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Expense attachment could not be uploaded.");
     }
