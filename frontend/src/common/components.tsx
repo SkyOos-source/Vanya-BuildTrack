@@ -372,7 +372,7 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
         {visitEngineers.length === 0 && <small>{peopleLoading ? "Loading engineers…" : peopleLoadError || "Add a site engineer before creating a project."}</small>}
         <small>Select at least one engineer. {peopleLoadError && !peopleLoading ? peopleLoadError : ""}</small>
       </fieldset>
-      <fieldset className="assignment-checkbox-group">
+      {role !== "ProjectManager" && <fieldset className="assignment-checkbox-group">
         <legend>Assign project managers (optional)</legend>
         {projectManagers.map((person) => <label className="assignment-checkbox-option" key={person.id}>
           <input name="projectManagers" type="checkbox" value={person.name} checked={selectedProjectManagers.includes(person.name)} onChange={(event) => {
@@ -384,7 +384,7 @@ export function RecordModal({ modal, role, isSubmitting, initialPersonRole = "Si
           <span>{person.name}</span>
         </label>)}
         {projectManagers.length === 0 && <small>No project managers are available.</small>}
-      </fieldset>
+      </fieldset>}
       <label>Cover image (optional)<input name="coverImage" type="file" accept="image/*" /></label>
     </>}
     {modal === "expense-allocation" && <>

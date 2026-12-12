@@ -112,6 +112,9 @@ function sameName(value: unknown, name: string) {
 }
 
 function assignedProjectNames(session: AuthenticatedSession) {
+  if (session.role === "project_manager") {
+    return new Set(projects.map((project) => project.name));
+  }
   const person = personForSession(session);
   if (!person || typeof person.name !== "string") return new Set<string>();
   const assignedProjects = projects.filter((project) => session.role === "employee"
@@ -299,14 +302,8 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/projects") {
-      if (!Array.isArray(body.projectManagers) || body.projectManagers.length === 0) {
-        body.projectManagers = [session.name];
-        body.projectManager = session.name;
-      } else if (!body.projectManagers.some((name: unknown) =>
-        typeof name === "string" && name.toLowerCase() === session.name.toLowerCase())) {
-        body.projectManagers = [session.name, ...body.projectManagers];
-        body.projectManager = session.name;
-      }
+      body.projectManagers = [session.name];
+      body.projectManager = session.name;
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/people") {
@@ -588,7 +585,7 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
     attendanceLeaveRequests: isEmployee ? attendanceLeaveRequests.filter((item) => sameName(item.engineer, ownName)) : [],
     attendanceRegularizationRequests: isEmployee ? attendanceRegularizationRequests.filter((item) => sameName(item.engineer, ownName)) : [],
     feedback: feedback.filter((item) => projectNames.has(item.project)),
-    people: isProjectManager ? [] : ownPeople
+    people: isProjectManager ? people : ownPeople
   };
 }
 

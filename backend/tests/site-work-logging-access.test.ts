@@ -37,7 +37,7 @@ function request(method: string, path: string, body: Record<string, unknown> = {
   return { method, path, body } as unknown as Request;
 }
 
-test("project managers can submit progress only for assigned projects", () => {
+test("project managers can submit progress for every project", () => {
   const original = snapshotStore();
   try {
     projects.splice(0, projects.length,
@@ -56,10 +56,9 @@ test("project managers can submit progress only for assigned projects", () => {
     assert.equal(authorizeApiRequest(request("POST", "/api/progress", body), manager).allowed, true);
     assert.equal(body.actor, manager.name);
     assert.equal(body.submittedBy, manager.name);
-    assert.equal(authorizeApiRequest(request("POST", "/api/progress", { project: "Other site" }), manager).allowed, false);
+    assert.equal(authorizeApiRequest(request("POST", "/api/progress", { project: "Other site" }), manager).allowed, true);
     assert.equal(authorizeApiRequest(request("POST", "/api/progress"), manager).allowed, false);
     assert.equal(scopeWorkspaceUpdate({ resource: "progress", project: "Manager site" }, manager)?.resource, "progress");
-    assert.equal(scopeWorkspaceUpdate({ resource: "progress", project: "Other site" }, manager), undefined);
   } finally {
     restoreStoreSnapshot(original);
   }

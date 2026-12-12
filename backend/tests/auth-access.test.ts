@@ -192,9 +192,9 @@ test("clients can reload assigned payment requests and receive their realtime up
         );
 
         assert.equal(authorizeApiRequest(request("GET", "/api/material-requests"), projectManager).allowed, true);
-        assert.deepEqual((scopeApiResponse("/api/material-requests", materialRequests, projectManager) as typeof materialRequests).map((item) => item.id), ["r1"]);
-        assert.deepEqual((scopeApiResponse("/api/material-allocations", materialAllocations, projectManager) as typeof materialAllocations).map((item) => item.id), ["m1"]);
-        assert.deepEqual((scopeApiResponse("/api/material-usage", materialUsageLogs, projectManager) as typeof materialUsageLogs).map((item) => item.id), ["u1"]);
+        assert.deepEqual((scopeApiResponse("/api/material-requests", materialRequests, projectManager) as typeof materialRequests).map((item) => item.id), ["r1", "r2"]);
+        assert.deepEqual((scopeApiResponse("/api/material-allocations", materialAllocations, projectManager) as typeof materialAllocations).map((item) => item.id), ["m1", "m2"]);
+        assert.deepEqual((scopeApiResponse("/api/material-usage", materialUsageLogs, projectManager) as typeof materialUsageLogs).map((item) => item.id), ["u1", "u2"]);
 
         const categoryBody = { name: "Roofing", createdBy: "Forged" };
         assert.equal(authorizeApiRequest(request("POST", "/api/material-categories", categoryBody), projectManager).allowed, true);
@@ -203,17 +203,17 @@ test("clients can reload assigned payment requests and receive their realtime up
         const allocationBody = { project: "Alpha", assignedBy: "Forged" };
         assert.equal(authorizeApiRequest(request("POST", "/api/material-allocations", allocationBody), projectManager).allowed, true);
         assert.equal(allocationBody.assignedBy, projectManager.name);
-        assert.equal(authorizeApiRequest(request("POST", "/api/material-allocations", { project: "Beta" }), projectManager).allowed, false);
+        assert.equal(authorizeApiRequest(request("POST", "/api/material-allocations", { project: "Beta" }), projectManager).allowed, true);
 
         const usageBody = { allocationId: "m1", project: "Alpha", engineer: "Forged", loggedBy: "Forged" };
         assert.equal(authorizeApiRequest(request("POST", "/api/material-usage", usageBody), projectManager).allowed, true);
         assert.equal(usageBody.engineer, employee.name);
         assert.equal(usageBody.loggedBy, projectManager.name);
-        assert.equal(authorizeApiRequest(request("POST", "/api/material-usage", { allocationId: "m2" }), projectManager).allowed, false);
+        assert.equal(authorizeApiRequest(request("POST", "/api/material-usage", { allocationId: "m2" }), projectManager).allowed, true);
         assert.equal(authorizeApiRequest(request("POST", "/api/materials", { project: "Alpha" }), projectManager).allowed, false);
 
         const scopedDashboard = scopeApiResponse("/api/dashboard", { materialRequests }, projectManager) as { materialRequests: typeof materialRequests };
-        assert.deepEqual(scopedDashboard.materialRequests.map((item) => item.id), ["r1"]);
+        assert.deepEqual(scopedDashboard.materialRequests.map((item) => item.id), ["r1", "r2"]);
       } finally {
         projects.splice(0, projects.length, ...projectsBefore);
         people.splice(0, people.length, ...peopleBefore);

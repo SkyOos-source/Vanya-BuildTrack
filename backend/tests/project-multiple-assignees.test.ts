@@ -21,6 +21,46 @@ function request(method: string, path: string, body: Record<string, unknown> = {
   return { method, path, body } as unknown as Request;
 }
 
+test("project manager-created projects are attributed to the creator without manual assignment", async () => {
+  const original = snapshotStore();
+  try {
+    projects.splice(0, projects.length);
+    people.splice(0, people.length,
+      {
+        id: "engineer-1",
+        name: engineers[0].name,
+        email: engineers[0].email,
+        role: "Site Engineer",
+        project: "No assigned sites"
+      },
+      {
+        id: "manager-1",
+        name: managers[0].name,
+        email: managers[0].email,
+        role: "Project Manager",
+        project: "No assigned sites"
+      }
+    );
+    const body: Record<string, unknown> = {
+      name: "Creator project",
+      site: "North location",
+      engineers: [engineers[0].name],
+      projectManagers: ["Forged manager"],
+      projectManager: "Forged manager"
+    };
+
+    assert.equal(authorizeApiRequest(request("POST", "/api/projects", body), managers[0]).allowed, true);
+    const created = await createProject(body);
+    assert.equal(created.status, 201);
+    const project = created.body.record as Project;
+    assert.deepEqual(project.engineers, [engineers[0].name]);
+    assert.deepEqual(project.projectManagers, [managers[0].name]);
+    assert.equal(project.projectManager, managers[0].name);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
 test("owners can assign multiple engineers and project managers to a site", async () => {
   const original = snapshotStore();
   try {
@@ -108,7 +148,7 @@ test("owners can assign multiple engineers and project managers to a site", asyn
     assert.deepEqual(site.engineers, [engineers[1].name]);
     assert.deepEqual(site.projectManagers, []);
     assert.equal(scopeApiResponse("/api/projects", projects, engineers[0]).length, 0);
-    assert.equal(scopeApiResponse("/api/projects", projects, managers[0]).length, 0);
+    assert.equal(scopeApiResponse("/api/projects", projects, managers[0]).length, 1);
   } finally {
     restoreStoreSnapshot(original);
   }

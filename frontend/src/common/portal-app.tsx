@@ -1012,8 +1012,8 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
             ? selectedEngineers[0] ?? "Unassigned"
             : form.get("engineer") || currentUser,
         engineers: modal === "project" ? selectedEngineers : undefined,
-        projectManager: modal === "project" ? selectedProjectManagers[0] ?? "Unassigned" : undefined,
-        projectManagers: modal === "project" ? selectedProjectManagers : undefined,
+        projectManager: modal === "project" ? role === "ProjectManager" ? "Unassigned" : selectedProjectManagers[0] ?? "Unassigned" : undefined,
+        projectManagers: modal === "project" ? role === "ProjectManager" ? [] : selectedProjectManagers : undefined,
         assignee: form.get("assignee"),
         assigneeRole: form.get("assigneeRole"),
         date: form.get("date"),

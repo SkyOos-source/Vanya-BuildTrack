@@ -4,7 +4,7 @@ import { apiFetch } from "./api";
 import { formatCurrency, googleReviewUrl, isLoggedExpense, resolveProjectImageUrl, withRetryGuidance } from "./utils";
 import { ExpenseRows, ImageAttachments, StatusBadge } from "./components";
 import { QuotationPdfPreview } from "./quotation-pdf-preview";
-import { getProjectEngineers, getProjectManagers, sameAssignmentName } from "./project-assignments";
+import { getProjectEngineers, sameAssignmentName } from "./project-assignments";
 
 export function ProjectDetails({ project, data, role, currentUser, onBack, onEdit, onCreate, onToast }: { project: Project; data: DashboardData; role: Role; currentUser: string; onBack: () => void; onEdit?: (project: Project) => void; onCreate?: (modal: "payment" | "expense-log", project: Project) => void; onToast: (message: string) => void }) {
   const [showCompletionReport, setShowCompletionReport] = useState(false);
@@ -32,10 +32,6 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
     data.people.find((person) => person.role === "Site Engineer" && sameAssignmentName(person.name, name))
   ).filter((person): person is NonNullable<typeof person> => Boolean(person));
   const assignedEngineer = assignedEngineers[0];
-  const projectManagers = getProjectManagers(project);
-  const assignedProjectManagers = projectManagers.map((name) =>
-    data.people.find((person) => person.role === "Project Manager" && sameAssignmentName(person.name, name))
-  ).filter((person): person is NonNullable<typeof person> => Boolean(person));
   const assignedClient = data.people.find((person) =>
     person.role === "Client"
     && (sameAssignmentName(person.project, project.name) || sameAssignmentName(person.name, project.client))
@@ -153,7 +149,6 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
         <div><span>Client</span><strong>{project.client}</strong></div>
         <div><span>Report prepared for</span><strong>{currentUser}</strong></div>
         <div><span>Site engineers</span><strong>{projectEngineers.join(", ") || "Not assigned"}</strong></div>
-        <div><span>Project managers</span><strong>{getProjectManagers(project).join(", ") || "Not assigned"}</strong></div>
         <div><span>Completion status</span><strong>Completed · {project.progress}%</strong></div>
         <div><span>Started</span><strong>{startingUpdate ? formatPhotoDate(startingUpdate.createdAt) : "Date not recorded"}</strong></div>
         <div><span>Completed</span><strong>{completionUpdate ? formatPhotoDate(completionUpdate.createdAt) : "Date not recorded"}</strong></div>
@@ -208,26 +203,15 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
     <div className="project-details-overview">
       <div><span>Project location</span><strong>{project.site}</strong></div>
       {role !== "Client" && <div><span>Client</span><strong>{assignedClientName}</strong>{assignedClient?.phone && <a href={`tel:${assignedClient.phone}`}>{assignedClient.phone}</a>}</div>}
-      {(role === "Owner" || role === "ProjectManager") && <div>
+      {role === "Owner" && <div>
         <span>Assigned engineers</span>
         <strong>{projectEngineers.join(", ") || "No engineer assigned"}</strong>
         {assignedEngineer?.phone && <a href={`tel:${assignedEngineer.phone}`}>{assignedEngineer.phone}</a>}
-      </div>}
-      {(role === "Owner" || role === "ProjectManager") && <div>
-        <span>Assigned project managers</span>
-        <strong>{getProjectManagers(project).join(", ") || "No project manager assigned"}</strong>
       </div>}
       {role === "Client" && <div>
         <span>Engineer contacts</span>
         <strong>{projectEngineers.join(", ") || "No engineer assigned"}</strong>
         {assignedEngineers.filter((person) => person.phone).map((person) =>
-          <a href={`tel:${person.phone}`} key={person.id}>{person.phone}</a>
-        )}
-      </div>}
-      {role === "Client" && <div>
-        <span>Project manager contacts</span>
-        <strong>{projectManagers.join(", ") || "No project manager assigned"}</strong>
-        {assignedProjectManagers.filter((person) => person.phone).map((person) =>
           <a href={`tel:${person.phone}`} key={person.id}>{person.phone}</a>
         )}
       </div>}
