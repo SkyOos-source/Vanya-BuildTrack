@@ -330,10 +330,23 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/site-visits") {
-      body.engineer = body.engineer || session.name;
+      if (body.action === "check-in") {
+        body.engineer = session.name;
+      } else if (body.action !== undefined) {
+        return { allowed: false, status: 403, error: "Project managers can only check in when starting a site visit." };
+      }
       if (!belongsToAssignedProject(session, body.project)) {
         return { allowed: false, status: 403, error: "You can only manage site visits for your assigned projects." };
       }
+      if (body.action !== "check-in") body.engineer = body.engineer || session.name;
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/site-visits\/[^/]+$/.test(path)) {
+      const visit = siteVisits.find((item) => item.id === path.slice("/api/site-visits/".length));
+      if (!visit || !sameName(visit.engineer, session.name) || !projectNames.has(visit.project)) {
+        return { allowed: false, status: 403, error: "You can only update site visits assigned to you." };
+      }
+      body.engineer = session.name;
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/attendance") {
@@ -810,9 +823,9 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
         } : {})
       };
     }
-    const project = update.project ?? update.materialAllocation?.project;
+    const project = update.project ?? update.visit?.project ?? update.materialAllocation?.project;
     if (project && assignedProjectNames(session).has(project) &&
-      ["materialAllocations", "materialRequests", "materialUsage", "progress", "payments", "paymentRequests"].includes(update.resource)) {
+      ["materialAllocations", "materialRequests", "materialUsage", "progress", "payments", "paymentRequests", "siteVisits"].includes(update.resource)) {
       return { ...update, project, push: undefined };
     }
     return undefined;

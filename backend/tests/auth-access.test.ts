@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Request } from "express";
-import { expenseAllocations, materialAllocations, materialRequests, materialUsageLogs, ownerAccounts, ownerProfiles, paymentRequests, people, projects, quotations, type Project, type Quote } from "../src/data/store";
+import { expenseAllocations, materialAllocations, materialRequests, materialUsageLogs, ownerAccounts, ownerProfiles, paymentRequests, people, projects, quotations, siteVisits, type Project, type Quote } from "../src/data/store";
 import { authorizeApiRequest, scopeApiResponse, scopeWorkspaceUpdate } from "../src/features/auth/access";
 import type { AuthenticatedSession } from "../src/features/auth/session";
 import { createProject } from "../src/features/projects/service";
@@ -87,6 +87,50 @@ test("project managers can access the same monthly reports as owners", () => {
     assert.equal(authorizeApiRequest(request("GET", "/api/reports/project-financials"), projectManager).allowed, false);
   } finally {
     people.splice(0, people.length, ...peopleBefore);
+  }
+});
+
+test("project managers can see all site visits and check in or out as themselves", () => {
+  const projectsBefore = [...projects];
+  const peopleBefore = [...people];
+  const visitsBefore = [...siteVisits];
+  try {
+    projects.splice(0, projects.length,
+      project("p1", "Alpha", employee.name, client.name),
+      project("p2", "Beta", "Another Engineer", "Another Client")
+    );
+    people.splice(0, people.length,
+      { id: "manager-visit", name: projectManager.name, email: projectManager.email, role: "Project Manager", project: "No assigned sites" },
+      { id: "engineer-visit", name: employee.name, email: employee.email, role: "Site Engineer", project: "Alpha" }
+    );
+    siteVisits.splice(0, siteVisits.length,
+      { id: "visit-manager", project: "Alpha", site: "Alpha site", engineer: projectManager.name, date: "2026-12-12", status: "Scheduled" },
+      { id: "visit-engineer", project: "Beta", site: "Beta site", engineer: employee.name, date: "2026-12-12", status: "Scheduled" }
+    );
+
+    assert.equal(authorizeApiRequest(request("GET", "/api/site-visits"), projectManager).allowed, true);
+    assert.deepEqual(
+      (scopeApiResponse("/api/site-visits", siteVisits, projectManager) as typeof siteVisits).map((visit) => visit.id),
+      ["visit-manager", "visit-engineer"]
+    );
+
+    const checkInBody = { action: "check-in", engineer: employee.name, project: "Alpha" };
+    assert.equal(authorizeApiRequest(request("POST", "/api/site-visits", checkInBody), projectManager).allowed, true);
+    assert.equal(checkInBody.engineer, projectManager.name);
+
+    const checkOutBody = { action: "check-out", engineer: employee.name };
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/site-visits/visit-manager", checkOutBody), projectManager).allowed, true);
+    assert.equal(checkOutBody.engineer, projectManager.name);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/site-visits/visit-engineer", { action: "check-in" }), projectManager).allowed, false);
+
+    assert.equal(scopeWorkspaceUpdate({
+      resource: "siteVisits",
+      visit: { id: "visit-engineer", project: "Beta", site: "Beta site", engineer: employee.name, date: "2026-12-12", status: "Checked in" }
+    }, projectManager)?.resource, "siteVisits");
+  } finally {
+    projects.splice(0, projects.length, ...projectsBefore);
+    people.splice(0, people.length, ...peopleBefore);
+    siteVisits.splice(0, siteVisits.length, ...visitsBefore);
   }
 });
 

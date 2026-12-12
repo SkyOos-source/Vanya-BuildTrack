@@ -183,11 +183,11 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   };
   const availableEngineers = [...new Set(visits.map((visit) => visit.engineer))].sort((left, right) => left.localeCompare(right));
   const availableProjects = [...new Set(visits
-    .filter((visit) => (role !== "Employee" && role !== "ProjectManager") || visit.engineer === currentUser)
+    .filter((visit) => role !== "Employee" || visit.engineer === currentUser)
     .flatMap((visit) => role === "Owner" ? [visit.project, visit.site] : [visit.project]))]
     .sort((left, right) => left.localeCompare(right));
   const visibleVisits = pageVisits
-    .filter((visit) => (role !== "Employee" && role !== "ProjectManager") || visit.engineer === currentUser)
+    .filter((visit) => role !== "Employee" || visit.engineer === currentUser)
     .filter((visit) => role !== "Owner" || engineerFilter === "All" || visit.engineer === engineerFilter)
     .filter((visit) => role !== "Owner" || projectFilter === "All" || visit.project === projectFilter || visit.site === projectFilter)
     .filter((visit) => (role !== "Employee" && role !== "ProjectManager") || projectFilter === "All" || visit.project === projectFilter)
@@ -244,7 +244,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   return <>
     <section className="panel feature-panel">
       <div className="list-toolbar">
-        <div><span className="panel-kicker">{role === "Owner" ? "FIELD ACTIVITY" : "MY FIELD WORK"}</span><h2 className="list-title">{role === "Employee" ? "My site visits" : "Engineer site visits"}</h2></div>
+        <div><span className="panel-kicker">{role === "Owner" ? "FIELD ACTIVITY" : role === "ProjectManager" ? "TEAM FIELD ACTIVITY" : "MY FIELD WORK"}</span><h2 className="list-title">{role === "Employee" ? "My site visits" : role === "ProjectManager" ? "Site visits" : "Engineer site visits"}</h2></div>
         {(role === "Owner" || role === "Employee" || role === "ProjectManager") && <div className="toolbar-actions">
           {role === "Owner" && <>
             <select className="select-button" aria-label="Filter site visits by engineer" value={engineerFilter} onChange={(event) => setEngineerFilter(event.target.value)}>
@@ -285,12 +285,12 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
           <div className="visit-card-date"><span>{date.month}</span><strong>{date.day}</strong><small>{date.label}</small></div>
           <div className="visit-card-content">
             <h3>{visit.project}</h3>
-            <p>⌖ {visit.site} · {role === "Owner" ? `Assigned engineer: ${visit.engineer}` : "Assigned to you"}</p>
+            <p>⌖ {visit.site} · {role === "Owner" || role === "ProjectManager" ? `Assigned engineer: ${visit.engineer}` : "Assigned to you"}</p>
             {visit.purpose && <div className="visit-purpose">{visit.purpose}</div>}
             {visitDuration && <p className="visit-duration">Visit duration: <strong>{visitDuration}</strong></p>}
             {(visit.checkIn || visit.checkOut) && <div className="visit-proofs"><VisitProof proof={visit.checkIn} label="Check-in photo" fallbackLocation={visit.site} onPreview={(proof, label, fallbackLocation) => setPhotoPreview({ proof, label, fallbackLocation })} /><VisitProof proof={visit.checkOut} label="Check-out photo" fallbackLocation={visit.site} onPreview={(proof, label, fallbackLocation) => setPhotoPreview({ proof, label, fallbackLocation })} /></div>}
           </div>
-          {(role === "Employee" || role === "ProjectManager") && (visit.status === "Scheduled" || visit.status === "Checked in") && <div className="visit-card-end">
+          {(role === "Employee" || role === "ProjectManager" && visit.engineer === currentUser) && (visit.status === "Scheduled" || visit.status === "Checked in") && <div className="visit-card-end">
             {visit.status === "Scheduled" && <button className="button button-primary" onClick={() => { setError(""); setCameraOpen(false); setCameraStream(null); setCapture({ visit, action: "check-in" }); void openCamera("user"); }}>Check in with photo</button>}
             {visit.status === "Checked in" && <button className="button button-primary" onClick={() => { setError(""); setCameraOpen(false); setCameraStream(null); setCapture({ visit, action: "check-out" }); void openCamera("user"); }}>Check out with photo</button>}
           </div>}
