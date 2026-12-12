@@ -388,7 +388,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   }, [page, dashboardDataRetry]);
 
   useEffect(() => {
-    if (role !== "Employee") {
+    if (role !== "Employee" && role !== "ProjectManager") {
       setAttendanceReviewNotifications([]);
       return;
     }
@@ -429,7 +429,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           [...reviewedLeaves, ...reviewedRegularizations].sort((left, right) => Date.parse(right.time) - Date.parse(left.time)).slice(0, 8)
         );
       } catch (error) {
-        console.error("Unable to load engineer attendance review notifications:", error);
+        console.error("Unable to load attendance review notifications:", error);
       }
     };
     void loadAttendanceReviewNotifications();
@@ -566,6 +566,13 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       }
       if (role === "ProjectManager" && update.resource === "expenseAllocations" &&
         update.push?.targets.some((target) => target.role === "project_manager" && target.userName === userName)) {
+        showToast(update.push.body);
+      }
+      if (role === "ProjectManager" && update.resource === "attendance" &&
+        update.push?.targets.some((target) =>
+          target.role === "project_manager" &&
+          (target.userEmail?.toLowerCase() === userEmail.toLowerCase() || target.userName === userName)
+        )) {
         showToast(update.push.body);
       }
       const resource = update.resource;

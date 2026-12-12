@@ -20,6 +20,20 @@ const app = express();
 const port = Number(process.env.PORT ?? 3001);
 let workspaceRequestQueue: Promise<void> = Promise.resolve();
 
+function attendanceReviewTargets(requester: string) {
+  return [
+    { role: "owner" as const, url: "/admin/attendance" },
+    ...people
+      .filter((person) => person.role === "Project Manager" && person.name.toLowerCase() !== requester.toLowerCase())
+      .map((person) => ({
+        role: "project_manager" as const,
+        userName: person.name,
+        userEmail: person.email,
+        url: "/project_manager/attendance"
+      }))
+  ];
+}
+
 const configuredCorsOrigins = (process.env.CORS_ORIGINS ?? "")
   .split(",")
   .map((origin) => origin.trim())
@@ -222,30 +236,48 @@ app.use((request, response, next) => {
             targets: [{ role: "owner", url: "/admin/materials" }]
           }
         });
-      } else if (request.method === "POST" && request.path === "/api/attendance/regularization-requests") {
+      } else if (request.method === "POST" && request.path === "/api/attendance") {
+        const attendanceRecord = (body as { record?: { engineer?: unknown } } | null)?.record;
         publishWorkspaceUpdate({
           resource: "attendance",
+          ...(typeof attendanceRecord?.engineer === "string" ? { engineer: attendanceRecord.engineer } : {})
+        });
+      } else if (request.method === "POST" && request.path === "/api/attendance/regularization-requests") {
+        const requestRecord = (body as { request?: { engineer?: unknown } } | null)?.request;
+        const requester = typeof requestRecord?.engineer === "string" ? requestRecord.engineer : "A team member";
+        publishWorkspaceUpdate({
+          resource: "attendance",
+          engineer: requester,
           push: {
             title: "Attendance regularization requested",
-            body: `${request.body?.engineer ?? "An engineer"} requested a missed check-out correction.`,
-            targets: [{ role: "owner", url: "/admin/attendance" }]
+            body: `${requester} requested a missed check-out correction.`,
+            targets: attendanceReviewTargets(requester)
           }
         });
       } else if (request.method === "POST" && request.path === "/api/attendance/leave-requests") {
+        const requestRecord = (body as { request?: { engineer?: unknown; date?: unknown } } | null)?.request;
+        const requester = typeof requestRecord?.engineer === "string" ? requestRecord.engineer : "A team member";
+        const date = typeof requestRecord?.date === "string" ? requestRecord.date : "a scheduled date";
         publishWorkspaceUpdate({
           resource: "attendance",
+          engineer: requester,
           push: {
-            title: "Engineer leave requested",
-            body: `${request.body?.engineer ?? "An engineer"} requested leave for ${request.body?.date ?? "a scheduled date"}.`,
-            targets: [{ role: "owner", url: "/admin/attendance" }]
+            title: "Team member leave requested",
+            body: `${requester} requested leave for ${date}.`,
+            targets: attendanceReviewTargets(requester)
           }
         });
       } else if (request.method === "PATCH" && /^\/api\/attendance\/(leave|regularization)-requests\/[^/]+$/.test(request.path)) {
         const requestRecord = (body as { request?: { engineer?: string; status?: string; date?: string } } | null)?.request;
         const isLeaveRequest = request.path.includes("/leave-requests/");
-        const engineer = people.find((person) => person.role === "Site Engineer" && person.name === requestRecord?.engineer);
+        const engineer = people.find((person) =>
+          (person.role === "Site Engineer" || person.role === "Project Manager") &&
+          person.name.toLowerCase() === requestRecord?.engineer?.toLowerCase()
+        );
+        const isProjectManager = engineer?.role === "Project Manager";
         publishWorkspaceUpdate({
           resource: "attendance",
+          ...(requestRecord?.engineer ? { engineer: requestRecord.engineer } : {}),
           ...(requestRecord?.engineer && requestRecord.status ? {
             push: {
               title: `${isLeaveRequest ? "Leave" : "Attendance"} ${requestRecord.status.toLowerCase()}`,
@@ -253,13 +285,19 @@ app.use((request, response, next) => {
                 ? `Your leave request for ${requestRecord.date ?? "the requested date"} was ${requestRecord.status.toLowerCase()}.`
                 : `Your attendance regularization request was ${requestRecord.status.toLowerCase()}.`,
               targets: [{
-                role: "employee",
+                role: isProjectManager ? "project_manager" : "employee",
                 userName: requestRecord.engineer,
                 ...(engineer ? { userEmail: engineer.email } : {}),
-                url: "/engineer/attendance"
+                url: isProjectManager ? "/project_manager/attendance" : "/engineer/attendance"
               }]
             }
           } : {})
+        });
+      } else if (request.method === "PATCH" && /^\/api\/attendance\/[^/]+\/regularize$/.test(request.path)) {
+        const attendanceRecord = (body as { record?: { engineer?: unknown } } | null)?.record;
+        publishWorkspaceUpdate({
+          resource: "attendance",
+          ...(typeof attendanceRecord?.engineer === "string" ? { engineer: attendanceRecord.engineer } : {})
         });
       } else if (request.method === "POST" && request.path === "/api/expenses") {
         publishWorkspaceUpdate({

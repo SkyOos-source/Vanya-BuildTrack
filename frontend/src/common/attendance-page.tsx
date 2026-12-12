@@ -95,13 +95,14 @@ function AttendanceProofCell({ proof, label, onPreview }: { proof?: AttendancePr
   </div>;
 }
 
-function AttendanceCards({ records, leaves, requests, now, owner, employee, onPreview, onRegularize, onRequestRegularization }: { records: Attendance[]; leaves: AttendanceLeave[]; requests: AttendanceRegularizationRequest[]; now: number; owner: boolean; employee: boolean; onPreview: (proof: AttendanceProof, label: string) => void; onRegularize: (record: Attendance) => void; onRequestRegularization: (record: Attendance) => void }) {
+function AttendanceCards({ records, leaves, requests, now, owner, projectManager, currentUser, canRequestOwnRegularization, onPreview, onRegularize, onRequestRegularization }: { records: Attendance[]; leaves: AttendanceLeave[]; requests: AttendanceRegularizationRequest[]; now: number; owner: boolean; projectManager: boolean; currentUser: string; canRequestOwnRegularization: boolean; onPreview: (proof: AttendanceProof, label: string) => void; onRegularize: (record: Attendance) => void; onRequestRegularization: (record: Attendance) => void }) {
   if (!records.length) return <div className="inline-empty">No attendance records have been submitted yet.</div>;
   return <div className="attendance-record-list">{records.map((record) => {
       const request = requests.find((item) => item.attendanceId === record.id);
-      const canRequestRegularization = employee && Boolean(record.checkIn && !record.checkOut && !record.checkoutRegularization &&
+      const isOwnRecord = record.engineer.toLowerCase() === currentUser.toLowerCase();
+      const canRequestRegularization = canRequestOwnRegularization && isOwnRecord && Boolean(record.checkIn && !record.checkOut && !record.checkoutRegularization &&
         record.date && record.date < localDateKey(new Date(now)));
-      const canRegularize = owner && Boolean(record.checkIn && !record.checkOut && !record.checkoutRegularization &&
+      const canRegularize = (owner || projectManager && !isOwnRecord) && Boolean(record.checkIn && !record.checkOut && !record.checkoutRegularization &&
         record.date && record.date < localDateKey(new Date(now)));
       const displayedStatus = record.checkIn
           ? attendanceStatus(record)
@@ -115,7 +116,7 @@ function AttendanceCards({ records, leaves, requests, now, owner, employee, onPr
       return <article className="attendance-record-card" key={record.id}>
         <div className="visit-card-status"><StatusBadge status={displayedStatus} /></div>
         <div className="attendance-record-content">
-          <h3>{employee ? "My attendance" : record.engineer}</h3>
+          <h3>{isOwnRecord ? "My attendance" : record.engineer}</h3>
           <div className="attendance-check-grid">
             <section className="attendance-check-card">
               <h4>Check-in</h4>
@@ -131,13 +132,13 @@ function AttendanceCards({ records, leaves, requests, now, owner, employee, onPr
             </section>
           </div>
           {attendanceDuration && <p className="attendance-duration">Hours worked: <strong>{attendanceDuration}</strong></p>}
-          {(employee && (request || canRequestRegularization) || owner && canRegularize) && <div className="attendance-record-actions">
-            {employee && (request?.status === "Declined"
+          {(canRequestOwnRegularization && isOwnRecord && (request || canRequestRegularization) || (owner || projectManager) && canRegularize) && <div className="attendance-record-actions">
+            {canRequestOwnRegularization && isOwnRecord && (request?.status === "Declined"
               ? <><StatusBadge status={request.status} />{canRequestRegularization && <button className="button button-outline attendance-regularize-button" type="button" onClick={() => onRequestRegularization(record)}>Request again</button>}</>
               : request
                 ? <StatusBadge status={request.status} />
                 : canRequestRegularization && <button className="button button-outline attendance-regularize-button" type="button" onClick={() => onRequestRegularization(record)}>Request regularization</button>)}
-            {owner && canRegularize && <button className="button button-outline attendance-regularize-button" type="button" onClick={() => onRegularize(record)}>Regularize</button>}
+            {(owner || projectManager) && canRegularize && <button className="button button-outline attendance-regularize-button" type="button" onClick={() => onRegularize(record)}>Regularize</button>}
           </div>}
         </div>
       </article>;
@@ -210,7 +211,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
 
   useEffect(() => {
     let active = true;
-    const query = role === "Employee" || role === "ProjectManager" ? `?engineer=${encodeURIComponent(currentUser)}` : "";
+    const query = role === "Employee" ? `?engineer=${encodeURIComponent(currentUser)}` : "";
     const loadRequests = async () => {
       try {
         const response = await apiFetch(`/api/attendance/regularization-requests${query}`);
@@ -230,7 +231,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
 
   useEffect(() => {
     let active = true;
-    const query = role === "Employee" || role === "ProjectManager" ? `?engineer=${encodeURIComponent(currentUser)}` : "";
+    const query = role === "Employee" ? `?engineer=${encodeURIComponent(currentUser)}` : "";
     const loadLeaveRequests = async () => {
       try {
         const response = await apiFetch(`/api/attendance/leave-requests${query}`);
@@ -259,7 +260,8 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
   );
   const action = currentRecord?.checkIn ? "check-out" : "check-in";
   const todayLeave = leaves.find((leave) => leave.date === today);
-  const approvedLeaveRecord = currentRecord?.status === "Off" && currentRecord.evidence === "Approved engineer leave";
+  const approvedLeaveRecord = currentRecord?.status === "Off" &&
+    (currentRecord.evidence === "Approved staff leave" || currentRecord.evidence === "Approved engineer leave");
   const todayIsOff = Boolean(todayLeave) || isSunday(today) || approvedLeaveRecord;
   const monthStart = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
   const daysInMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate();
@@ -516,6 +518,8 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     displayedLeaveRequestPage * REQUESTS_PER_PAGE
   );
   const teamMembers = [...new Set(data.attendance.map((record) => record.engineer))].sort((left, right) => left.localeCompare(right));
+  const canReviewTeamRequests = role === "Owner" || role === "ProjectManager";
+  const canViewTeamCalendar = role === "Owner" || role === "ProjectManager";
   const history = data.attendance
     .filter((record) => role === "Owner" || role === "ProjectManager" || record.engineer === currentUser)
     .filter((record) => !historyDate || record.date === historyDate);
@@ -538,12 +542,12 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
       </div>
     </section>}
 
-    {role === "Owner" && <section className="panel feature-panel">
-      <div className="list-toolbar"><div><span className="panel-kicker">ENGINEER REQUESTS</span><h2 className="list-title">Attendance regularization requests</h2></div></div>
+    {canReviewTeamRequests && <section className="panel feature-panel">
+      <div className="list-toolbar"><div><span className="panel-kicker">TEAM REQUESTS</span><h2 className="list-title">Attendance regularization requests</h2></div></div>
       {requestError && <p className="attendance-error" role="alert">{requestError}</p>}
       {regularizationRequests.length
         ? <div className="data-table-wrap"><table className="data-table attendance-regularization-table">
-          <thead><tr><th>Engineer</th><th>Attendance date</th><th>Requested check-out</th><th>Reason</th><th>Requested</th><th>Status</th><th>Review</th></tr></thead>
+          <thead><tr><th>Team member</th><th>Attendance date</th><th>Requested check-out</th><th>Reason</th><th>Requested</th><th>Status</th><th>Review</th></tr></thead>
           <tbody>{visibleRegularizationRequests.map((request) => <tr key={request.id}>
             <td>{request.engineer}</td>
             <td>{dateLabel(request.date)}</td>
@@ -551,11 +555,13 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
             <td>{request.reason}</td>
             <td>{new Date(request.requestedAt).toLocaleString()}</td>
             <td><StatusBadge status={request.status} /></td>
-            <td>{request.status === "Pending review"
+            <td>{request.status === "Pending review" && (role === "Owner" || request.engineer.toLowerCase() !== currentUser.toLowerCase())
               ? <div className="attendance-dialog-actions">
                 <button className="button button-primary" type="button" disabled={reviewingRequestId !== null} onClick={() => void reviewRequest(request, "Approved")}>{reviewingRequestId === request.id ? "Reviewing…" : "Approve"}</button>
                 <button className="button button-outline" type="button" disabled={reviewingRequestId !== null} onClick={() => void reviewRequest(request, "Declined")}>Decline</button>
               </div>
+              : request.status === "Pending review" && request.engineer.toLowerCase() === currentUser.toLowerCase()
+                ? "Your request"
               : request.reviewedBy ? `By ${request.reviewedBy}` : "—"}</td>
           </tr>)}</tbody>
         </table></div>
@@ -564,7 +570,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     </section>}
 
     {role !== "Client" && <section className="panel feature-panel attendance-leave-requests-panel">
-      <div className="list-toolbar"><div><span className="panel-kicker">{role === "Owner" ? "ENGINEER REQUESTS" : "TIME OFF"}</span><h2 className="list-title">{role === "Owner" ? "Engineer leave requests" : "Request a day off"}</h2></div></div>
+      <div className="list-toolbar"><div><span className="panel-kicker">{canReviewTeamRequests ? "TEAM REQUESTS" : "TIME OFF"}</span><h2 className="list-title">{canReviewTeamRequests ? "Team member leave requests" : "Request a day off"}</h2></div></div>
       {(role === "Employee" || role === "ProjectManager") && <form className="attendance-leave-request-form" onSubmit={(event) => void submitLeaveRequest(event)}>
         <label>Day off<DateInput name="date" min={today} defaultValue={today} required /></label>
         <label>Reason<textarea name="reason" maxLength={500} rows={2} placeholder="Why do you need this day off?" required /></label>
@@ -573,30 +579,32 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
       {leaveRequestError && <p className="attendance-error" role="alert">{leaveRequestError}</p>}
       {leaveRequests.length
         ? <div className="data-table-wrap"><table className="data-table">
-          <thead><tr>{role === "Owner" && <th>Engineer</th>}<th>Date</th><th>Reason</th><th>Requested</th><th>Status</th>{role === "Owner" && <th>Review</th>}</tr></thead>
+          <thead><tr>{canReviewTeamRequests && <th>Team member</th>}<th>Date</th><th>Reason</th><th>Requested</th><th>Status</th>{canReviewTeamRequests && <th>Review</th>}</tr></thead>
           <tbody>{visibleLeaveRequests.map((request) => <tr key={request.id}>
-            {role === "Owner" && <td>{request.engineer}</td>}
+            {canReviewTeamRequests && <td>{request.engineer}</td>}
             <td>{dateLabel(request.date)}</td>
             <td>{request.reason}</td>
             <td>{new Date(request.requestedAt).toLocaleString()}</td>
             <td><StatusBadge status={request.status} /></td>
-            {role === "Owner" && <td>{request.status === "Pending review"
+            {canReviewTeamRequests && <td>{request.status === "Pending review" && (role === "Owner" || request.engineer.toLowerCase() !== currentUser.toLowerCase())
               ? <div className="attendance-dialog-actions">
                 <button className="button button-primary" type="button" disabled={reviewingLeaveRequestId !== null} onClick={() => void reviewLeaveRequest(request, "Approved")}>{reviewingLeaveRequestId === request.id ? "Reviewing…" : "Approve"}</button>
                 <button className="button button-outline" type="button" disabled={reviewingLeaveRequestId !== null} onClick={() => void reviewLeaveRequest(request, "Declined")}>Decline</button>
               </div>
+              : request.status === "Pending review" && request.engineer.toLowerCase() === currentUser.toLowerCase()
+                ? "Your request"
               : request.reviewedBy ? `By ${request.reviewedBy}` : "—"}</td>}
           </tr>)}</tbody>
         </table></div>
-        : <div className="inline-empty">{role === "Owner" ? "No engineer leave requests have been submitted." : "You have not requested any days off."}</div>}
+        : <div className="inline-empty">{canReviewTeamRequests ? "No team member leave requests have been submitted." : "You have not requested any days off."}</div>}
       <RequestPagination page={displayedLeaveRequestPage} totalItems={leaveRequests.length} onPageChange={setLeaveRequestPage} />
     </section>}
 
     <section className="panel feature-panel attendance-calendar-panel">
       <div className="attendance-calendar-heading">
-        <div><span className="panel-kicker">{role === "Owner" ? "WORKSPACE CALENDAR" : "SCHEDULED DAYS OFF"}</span><h2>{role === "Owner" ? "Team attendance calendar" : "Leave calendar"}</h2><p>{role === "Owner" ? "View attendance and hours by team member or see a daily summary for the whole team." : "Scheduled leaves and Sundays are non-working days; missed attendance is not marked absent."}</p></div>
+        <div><span className="panel-kicker">{canViewTeamCalendar ? "WORKSPACE CALENDAR" : "SCHEDULED DAYS OFF"}</span><h2>{canViewTeamCalendar ? "Team attendance calendar" : "Leave calendar"}</h2><p>{canViewTeamCalendar ? "View attendance and hours by team member or see a daily summary for the whole team." : "Scheduled leaves and Sundays are non-working days; missed attendance is not marked absent."}</p></div>
         <div className="attendance-calendar-controls">
-          {role === "Owner" && <label>Team member
+          {canViewTeamCalendar && <label>Team member
             <select aria-label="Filter attendance calendar by team member" className="select-button" value={calendarEngineer} onChange={(event) => setCalendarEngineer(event.target.value)}>
               <option value="All">All team members</option>
               {teamMembers.map((teamMember) => <option key={teamMember} value={teamMember}>{teamMember}</option>)}
@@ -614,9 +622,9 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
               const date = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
               const leave = leaves.find((item) => item.date === date);
               const dayRecords = data.attendance.filter((record) =>
-                record.date === date && (role === "Owner" ? calendarEngineer === "All" || record.engineer === calendarEngineer : record.engineer === currentUser)
+                record.date === date && (canViewTeamCalendar ? calendarEngineer === "All" || record.engineer === calendarEngineer : record.engineer === currentUser)
               );
-              const isAllEngineers = role === "Owner" && calendarEngineer === "All";
+              const isAllEngineers = canViewTeamCalendar && calendarEngineer === "All";
               const selectedRecord = isAllEngineers ? undefined : dayRecords[0];
               const checkOutAt = selectedRecord?.checkOut?.capturedAt ?? selectedRecord?.checkoutRegularization?.capturedAt;
               const dayDuration = selectedRecord?.checkIn && checkOutAt
@@ -654,7 +662,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
                   : leave ? <small title={leave.title}>{leave.title}</small> : isSunday(date) ? <small>Sunday</small> : null}
               </div>;
             })}
-            {role === "Owner" && <div className="attendance-calendar-legend">
+            {canViewTeamCalendar && <div className="attendance-calendar-legend">
               <span><i className="legend-present" />Present</span>
               <span><i className="legend-absent" />Absent</span>
               <span><i className="legend-scheduled" />Scheduled / awaiting check-out</span>
@@ -689,7 +697,9 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
         requests={regularizationRequests}
         now={now}
         owner={role === "Owner"}
-        employee={role === "Employee" || role === "ProjectManager"}
+        projectManager={role === "ProjectManager"}
+        currentUser={currentUser}
+        canRequestOwnRegularization={role === "Employee" || role === "ProjectManager"}
         onPreview={(proof, label) => setPreview({ proof, label })}
         onRegularize={(record) => { setRegularizationError(""); setRegularizationRecord(record); }}
         onRequestRegularization={(record) => { setRequestError(""); setRequestRecord(record); }}
@@ -699,7 +709,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     {requestRecord && requestRecord.checkIn && requestRecord.date && <div className="attendance-preview-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !requestingRegularization) setRequestRecord(null); }}>
       <form className="attendance-capture-dialog attendance-regularization-dialog" onSubmit={(event) => void submitRegularizationRequest(event)} role="dialog" aria-modal="true" aria-labelledby="attendance-request-title">
         <div className="attendance-preview-heading"><strong id="attendance-request-title">Request attendance regularization</strong><button type="button" aria-label="Close request" disabled={requestingRegularization} onClick={() => setRequestRecord(null)}>×</button></div>
-        <p>Attendance date: <strong>{dateLabel(requestRecord.date)}</strong>. Enter the check-out date and time you actually left the site. The owner will review your request.</p>
+        <p>Attendance date: <strong>{dateLabel(requestRecord.date)}</strong>. Enter the check-out date and time you actually left the site. The owner or a project manager will review your request.</p>
         <label>Actual check-out date and time
           <input name="capturedAt" type="datetime-local" required min={localDateTimeValue(requestRecord.checkIn.capturedAt)} max={localDateTimeValue(new Date(Math.min(Date.parse(requestRecord.checkIn.capturedAt) + 24 * 60 * 60 * 1000, now)).toISOString())} defaultValue={localDateTimeValue(new Date(Date.parse(requestRecord.checkIn.capturedAt) + 8 * 60 * 60 * 1000).toISOString())} />
         </label>

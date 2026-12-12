@@ -84,12 +84,12 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Payment": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"proofImage":{"dataType":"string"},"note":{"dataType":"string"},"date":{"dataType":"string","required":true},"recordedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Owner"]},{"dataType":"enum","enums":["Client"]}],"required":true},"recordedBy":{"dataType":"string","required":true},"method":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Cash"]},{"dataType":"enum","enums":["Online"]}],"required":true},"amount":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"proofImage":{"dataType":"string"},"note":{"dataType":"string"},"date":{"dataType":"string","required":true},"recordedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Owner"]},{"dataType":"enum","enums":["Project Manager"]},{"dataType":"enum","enums":["Client"]}],"required":true},"recordedBy":{"dataType":"string","required":true},"method":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Cash"]},{"dataType":"enum","enums":["Online"]}],"required":true},"amount":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "PaymentRequest": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"paidPaymentId":{"dataType":"string"},"status":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Pending"]},{"dataType":"enum","enums":["Paid"]},{"dataType":"enum","enums":["Cancelled"]}],"required":true},"note":{"dataType":"string"},"dueDate":{"dataType":"string"},"requestedAt":{"dataType":"string","required":true},"requestedByEmail":{"dataType":"string","required":true},"requestedBy":{"dataType":"string","required":true},"amount":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"paidPaymentId":{"dataType":"string"},"status":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Pending"]},{"dataType":"enum","enums":["Paid"]},{"dataType":"enum","enums":["Cancelled"]}],"required":true},"note":{"dataType":"string"},"dueDate":{"dataType":"string"},"requestedAt":{"dataType":"string","required":true},"requestedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Owner"]},{"dataType":"enum","enums":["Project Manager"]}]},"requestedByEmail":{"dataType":"string","required":true},"requestedBy":{"dataType":"string","required":true},"amount":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Material": {
@@ -2229,6 +2229,7 @@ export function RegisterRoutes(app: Router) {
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsAttendanceController_regularize: Record<string, TsoaRoute.ParameterSchema> = {
+                request: {"in":"request","name":"request","required":true,"dataType":"object"},
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
                 body: {"in":"body","name":"body","required":true,"dataType":"any"},
         };

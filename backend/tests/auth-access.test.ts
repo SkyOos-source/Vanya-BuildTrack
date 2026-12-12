@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Request } from "express";
-import { expenseAllocations, materialAllocations, materialRequests, materialUsageLogs, ownerAccounts, ownerProfiles, paymentRequests, people, projects, quotations, siteVisits, type Project, type Quote } from "../src/data/store";
+import { attendance, attendanceLeaveRequests, attendanceRegularizationRequests, expenseAllocations, materialAllocations, materialRequests, materialUsageLogs, ownerAccounts, ownerProfiles, paymentRequests, people, projects, quotations, siteVisits, type Attendance, type AttendanceLeaveRequest, type AttendanceRegularizationRequest, type Project, type Quote } from "../src/data/store";
 import { authorizeApiRequest, scopeApiResponse, scopeWorkspaceUpdate } from "../src/features/auth/access";
 import type { AuthenticatedSession } from "../src/features/auth/session";
+import { createAttendanceLeaveRequest } from "../src/features/attendance/service";
 import { createProject } from "../src/features/projects/service";
 import { createPerson, updatePerson } from "../src/features/people/service";
 import { getWorkspaceOwnerContacts } from "../src/features/profiles/service";
@@ -87,6 +88,98 @@ test("project managers can access the same monthly reports as owners", () => {
     assert.equal(authorizeApiRequest(request("GET", "/api/reports/project-financials"), projectManager).allowed, false);
   } finally {
     people.splice(0, people.length, ...peopleBefore);
+  }
+});
+
+test("project managers can review team attendance but not their own", () => {
+  const peopleBefore = [...people];
+  const attendanceBefore = [...attendance];
+  const leaveRequestsBefore = [...attendanceLeaveRequests];
+  const regularizationRequestsBefore = [...attendanceRegularizationRequests];
+  const proof = {
+    image: "proof.jpg",
+    capturedAt: "2026-11-16T08:00:00.000Z",
+    latitude: 1,
+    longitude: 1,
+    accuracy: 5
+  };
+  const records: Attendance[] = [
+    { id: "manager-attendance", engineer: projectManager.name, present: "—", shift: "Full day", status: "Scheduled", evidence: "Check-in photo", date: "2026-11-16", checkIn: proof },
+    { id: "engineer-attendance", engineer: employee.name, present: "—", shift: "Full day", status: "Scheduled", evidence: "Check-in photo", date: "2026-11-15", checkIn: proof },
+    { id: "other-manager-attendance", engineer: "Manager Two", present: "—", shift: "Full day", status: "Scheduled", evidence: "Check-in photo", date: "2026-11-14", checkIn: proof }
+  ];
+  const leaveRequests: AttendanceLeaveRequest[] = [
+    { id: "engineer-leave", engineer: employee.name, date: "2026-11-20", reason: "Personal", requestedAt: "2026-11-15T08:00:00.000Z", status: "Pending review" },
+    { id: "manager-leave", engineer: projectManager.name, date: "2026-11-21", reason: "Personal", requestedAt: "2026-11-15T09:00:00.000Z", status: "Pending review" }
+  ];
+  const regularizationRequests: AttendanceRegularizationRequest[] = [
+    { id: "engineer-regularization", attendanceId: "engineer-attendance", engineer: employee.name, date: "2026-11-15", capturedAt: "2026-11-15T16:00:00.000Z", reason: "Missed check-out", requestedAt: "2026-11-16T08:00:00.000Z", status: "Pending review" },
+    { id: "manager-regularization", attendanceId: "manager-attendance", engineer: projectManager.name, date: "2026-11-16", capturedAt: "2026-11-16T16:00:00.000Z", reason: "Missed check-out", requestedAt: "2026-11-16T17:00:00.000Z", status: "Pending review" }
+  ];
+  try {
+    people.splice(0, people.length,
+      { id: "manager", name: projectManager.name, email: projectManager.email, role: "Project Manager", project: "Unassigned" },
+      { id: "engineer", name: employee.name, email: employee.email, role: "Site Engineer", project: "Unassigned" },
+      { id: "manager-two", name: "Manager Two", email: "manager-two@example.com", role: "Project Manager", project: "Unassigned" }
+    );
+    attendance.splice(0, attendance.length, ...records);
+    attendanceLeaveRequests.splice(0, attendanceLeaveRequests.length, ...leaveRequests);
+    attendanceRegularizationRequests.splice(0, attendanceRegularizationRequests.length, ...regularizationRequests);
+
+    for (const path of ["/api/attendance", "/api/attendance/leave-requests", "/api/attendance/regularization-requests"]) {
+      assert.equal(authorizeApiRequest(request("GET", path), projectManager).allowed, true);
+    }
+    assert.deepEqual(
+      (scopeApiResponse("/api/attendance", records, projectManager) as Attendance[]).map((record) => record.id),
+      records.map((record) => record.id)
+    );
+    assert.deepEqual(
+      (scopeApiResponse("/api/attendance/leave-requests", leaveRequests, projectManager) as AttendanceLeaveRequest[]).map((item) => item.id),
+      leaveRequests.map((item) => item.id)
+    );
+
+    const checkInBody = { engineer: employee.name, action: "check-in" };
+    assert.equal(authorizeApiRequest(request("POST", "/api/attendance", checkInBody), projectManager).allowed, true);
+    assert.equal(checkInBody.engineer, projectManager.name);
+    const leaveRequestResult = createAttendanceLeaveRequest({
+      engineer: projectManager.name,
+      date: "2099-01-06",
+      reason: "Personal day"
+    });
+    assert.equal(leaveRequestResult.status, 201);
+
+    const leaveReviewBody = { decision: "Approved" };
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/attendance/leave-requests/engineer-leave", leaveReviewBody), projectManager).allowed, true);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/attendance/leave-requests/manager-leave", leaveReviewBody), projectManager).allowed, false);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/attendance/regularization-requests/engineer-regularization", leaveReviewBody), projectManager).allowed, true);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/attendance/regularization-requests/manager-regularization", leaveReviewBody), projectManager).allowed, false);
+
+    const regularizeBody = { capturedAt: "2026-11-15T16:00:00.000Z", reason: "Approved correction", regularizedBy: "Someone else" };
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/attendance/engineer-attendance/regularize", regularizeBody), projectManager).allowed, true);
+    assert.equal(regularizeBody.regularizedBy, projectManager.name);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/attendance/manager-attendance/regularize", {}), projectManager).allowed, false);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/attendance/other-manager-attendance/regularize", {}), projectManager).allowed, true);
+
+    const update = scopeWorkspaceUpdate({
+      resource: "attendance",
+      push: {
+        title: "Attendance request",
+        body: "A team member made an attendance request.",
+        targets: [
+          { role: "owner" },
+          { role: "project_manager", userName: projectManager.name, userEmail: projectManager.email },
+          { role: "project_manager", userName: "Manager Two", userEmail: "manager-two@example.com" }
+        ]
+      }
+    }, projectManager);
+    assert.deepEqual(update?.push?.targets, [
+      { role: "project_manager", userName: projectManager.name, userEmail: projectManager.email }
+    ]);
+  } finally {
+    people.splice(0, people.length, ...peopleBefore);
+    attendance.splice(0, attendance.length, ...attendanceBefore);
+    attendanceLeaveRequests.splice(0, attendanceLeaveRequests.length, ...leaveRequestsBefore);
+    attendanceRegularizationRequests.splice(0, attendanceRegularizationRequests.length, ...regularizationRequestsBefore);
   }
 });
 

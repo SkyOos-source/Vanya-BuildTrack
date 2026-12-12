@@ -349,6 +349,34 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       body.engineer = session.name;
       return { allowed: true };
     }
+    if (method === "PATCH" && /^\/api\/attendance\/(leave|regularization)-requests\/[^/]+$/.test(path)) {
+      const requestId = path.slice(path.lastIndexOf("/") + 1);
+      const attendanceRequest = path.includes("/leave-requests/")
+        ? attendanceLeaveRequests.find((item) => item.id === requestId)
+        : attendanceRegularizationRequests.find((item) => item.id === requestId);
+      if (!attendanceRequest) {
+        return { allowed: false, status: 403, error: "Attendance request was not found." };
+      }
+      if (sameName(attendanceRequest.engineer, session.name)) {
+        return { allowed: false, status: 403, error: "You cannot review your own attendance request." };
+      }
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/attendance\/[^/]+\/regularize$/.test(path)) {
+      const recordId = path.split("/")[3];
+      const record = attendance.find((item) => item.id === recordId);
+      if (!record) return { allowed: false, status: 403, error: "Attendance record was not found." };
+      if (!people.some((person) =>
+        (person.role === "Site Engineer" || person.role === "Project Manager") && sameName(person.name, record.engineer)
+      )) {
+        return { allowed: false, status: 403, error: "You can only regularize engineer or project manager attendance." };
+      }
+      if (sameName(record.engineer, session.name)) {
+        return { allowed: false, status: 403, error: "You cannot regularize your own attendance." };
+      }
+      body.regularizedBy = session.name;
+      return { allowed: true };
+    }
     if (method === "POST" && path === "/api/attendance") {
       body.engineer = session.name;
       return { allowed: true };
@@ -378,9 +406,6 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: false, status: 403, error: "Project managers cannot delete projects or people." };
     }
     if (method === "PATCH" && /^\/api\/profiles\/me$/.test(path)) return authorizeOwnProfile(request, session);
-    if (method === "PATCH" && /^\/api\/attendance\/(leave|regularization)-requests\/[^/]+$/.test(path)) {
-      return { allowed: false, status: 403, error: "Project managers can submit attendance requests but cannot approve them." };
-    }
     if (typeof body.project === "string" && !belongsToAssignedProject(session, body.project)) {
       return { allowed: false, status: 403, error: "You can only manage records for your assigned projects." };
     }
@@ -644,11 +669,15 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
         request && typeof request === "object" && sameName((request as { requestedBy?: unknown }).requestedBy, session.name))
       : [],
     attendance: isProjectManager
-      ? attendance.filter((record) => !record.project || projectNames.has(record.project) || sameName(record.engineer, ownName))
+      ? attendance
       : isEmployee ? attendance.filter((record) => sameName(record.engineer, ownName)) : [],
     attendanceLeaves: data.attendanceLeaves ?? [],
-    attendanceLeaveRequests: isEmployee ? attendanceLeaveRequests.filter((item) => sameName(item.engineer, ownName)) : [],
-    attendanceRegularizationRequests: isEmployee ? attendanceRegularizationRequests.filter((item) => sameName(item.engineer, ownName)) : [],
+    attendanceLeaveRequests: isProjectManager
+      ? attendanceLeaveRequests
+      : isEmployee ? attendanceLeaveRequests.filter((item) => sameName(item.engineer, ownName)) : [],
+    attendanceRegularizationRequests: isProjectManager
+      ? attendanceRegularizationRequests
+      : isEmployee ? attendanceRegularizationRequests.filter((item) => sameName(item.engineer, ownName)) : [],
     feedback: feedback.filter((item) => projectNames.has(item.project)),
     people: isProjectManager ? people : ownPeople
   };
@@ -715,11 +744,9 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
     pathname === "/api/attendance/regularization-requests") {
     if (session.role === "project_manager") {
       if (pathname === "/api/attendance") {
-        return body.filter((item) => item && typeof item === "object" &&
-          (!(item as { project?: unknown }).project || matchesProject(item as { project?: unknown }, projectNames)));
+        return body;
       }
-      return body.filter((item) => item && typeof item === "object" &&
-        sameName((item as { engineer?: unknown }).engineer, session.name));
+      return body;
     }
     return body.filter((item) => item && typeof item === "object" &&
       "engineer" in item && sameName((item as { engineer: unknown }).engineer, session.name));
@@ -803,6 +830,17 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
 export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: AuthenticatedSession): WorkspaceUpdate | undefined {
   if (session.role === "owner") return update;
   if (session.role === "project_manager") {
+    if (update.resource === "attendance") {
+      return {
+        ...update,
+        ...(update.push ? {
+          push: {
+            ...update.push,
+            targets: update.push.targets.filter((target) => ownPushTarget(session, target))
+          }
+        } : {})
+      };
+    }
     if (update.resource === "materialCategories" || update.resource === "materials") return update;
     if (update.resource === "expenses") return { ...update, push: undefined };
     if (update.resource === "expenseAllocations" && update.allocation &&
@@ -855,8 +893,17 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
         ...(push ? { push: { ...push, targets: push.targets.filter((target) => ownPushTarget(session, target)) } } : {})
       };
     }
-    if (update.resource === "attendance" && update.push?.targets.some((target) => ownPushTarget(session, target))) {
-      return update;
+    if (update.resource === "attendance" &&
+      (sameName(update.engineer, session.name) || update.push?.targets.some((target) => ownPushTarget(session, target)))) {
+      return {
+        ...update,
+        ...(update.push ? {
+          push: {
+            ...update.push,
+            targets: update.push.targets.filter((target) => ownPushTarget(session, target))
+          }
+        } : {})
+      };
     }
     return undefined;
   }

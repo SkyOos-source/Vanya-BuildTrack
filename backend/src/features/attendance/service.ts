@@ -73,7 +73,7 @@ function ensureExpectedAttendanceForStaff(now = new Date()) {
           present: "—",
           shift: "Full day",
           status: approvedLeave ? "Off" : noCheckInStatus(currentDate, now),
-          evidence: approvedLeave ? "Approved engineer leave" : "No check-in recorded",
+          evidence: approvedLeave ? "Approved staff leave" : "No check-in recorded",
           date: currentDate
         });
       }
@@ -116,10 +116,12 @@ export function createAttendanceLeaveRequest(body: any) {
   const date = readText(body?.date);
   const reason = readText(body?.reason);
   const parsedDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
-  if (!engineer || !people.some((person) => person.role === "Site Engineer" && person.name === engineer) ||
+  if (!engineer || !people.some((person) =>
+    (person.role === "Site Engineer" || person.role === "Project Manager") && person.name === engineer
+  ) ||
     !date || !parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date ||
     !reason || reason.length > 500) {
-    return failure(400, "A valid engineer, leave date, and reason of up to 500 characters are required.");
+    return failure(400, "A valid team member, leave date, and reason of up to 500 characters are required.");
   }
   if (date < dateKey(new Date())) return failure(400, "Leave requests must be for today or a future date.");
   if (attendanceLeaves.some((leave) => leave.date === date) || new Date(`${date}T00:00:00`).getDay() === 0) {
@@ -160,21 +162,23 @@ export function reviewAttendanceLeaveRequest(id: string, body: any, reviewedBy: 
     record = attendance.find((item) => item.engineer === request.engineer && item.date === request.date);
     if (record?.checkIn) return failure(409, "This leave request cannot be approved because attendance has already been checked in.");
     if (!record) {
-      const person = people.find((item) => item.role === "Site Engineer" && item.name === request.engineer);
+      const person = people.find((item) =>
+        (item.role === "Site Engineer" || item.role === "Project Manager") && item.name === request.engineer
+      );
       record = {
         id: nextId("attendance"),
         engineer: request.engineer,
         present: "—",
         shift: "Full day",
         status: "Off",
-        evidence: "Approved engineer leave",
+        evidence: "Approved staff leave",
         date: request.date
       };
       if (person) record.project = person.project;
       attendance.unshift(record);
     } else {
       record.status = "Off";
-      record.evidence = "Approved engineer leave";
+      record.evidence = "Approved staff leave";
     }
   }
   request.status = decision;
@@ -237,7 +241,7 @@ export function reviewAttendanceRegularizationRequest(id: string, body: any, rev
   if (decision === "Approved") {
     const regularization = regularizeAttendance(request.attendanceId, {
       capturedAt: request.capturedAt,
-      reason: `Engineer request: ${request.reason}`,
+      reason: `Team member request: ${request.reason}`,
       regularizedBy: reviewedBy
     });
     if (regularization.status && regularization.status >= 400) return regularization;
@@ -293,7 +297,7 @@ export function regularizeAttendance(id: string, body: any) {
   if (!capturedAt || !Number.isFinite(checkOutTime) || !reason || !regularizedBy ||
     !Number.isFinite(checkInTime) || checkOutTime <= checkInTime ||
     checkOutTime > checkInTime + 24 * 60 * 60 * 1000) {
-    return failure(400, "Enter a valid check-out time within 24 hours of check-in and provide the reason and owner name.");
+    return failure(400, "Enter a valid check-out time within 24 hours of check-in and provide the reason.");
   }
   record.checkoutRegularization = {
     capturedAt: new Date(checkOutTime).toISOString(),
@@ -302,7 +306,7 @@ export function regularizeAttendance(id: string, body: any) {
     regularizedAt: new Date().toISOString()
   };
   record.status = "Present";
-  record.evidence = "Check-in photo; check-out regularized by owner";
+  record.evidence = "Check-in photo; check-out regularized";
   return result({ record });
 }
 
@@ -315,7 +319,7 @@ export async function recordAttendance(body: any) {
   const proof = readAttendanceProof(body?.proof);
   if (!engineer || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
     (action !== "check-in" && action !== "check-out") || !proof) {
-    return failure(400, "Engineer, date, action, photo, and location are required.");
+    return failure(400, "Team member, date, action, photo, and location are required.");
   }
   let record = attendance.find((item) => item.engineer === engineer && item.date === date);
   if (action === "check-in" && record?.checkIn) return failure(409, "A check-in is already recorded for today.");
