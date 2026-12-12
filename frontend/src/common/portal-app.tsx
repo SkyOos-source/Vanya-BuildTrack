@@ -1672,7 +1672,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     "My Projects": "Your construction projects, progress, and project payments.",
     Materials: "Track materials received, used, and remaining across your sites.",
     Expenses: "Keep project spending and receipt reviews in view.",
-    Payments: role === "Owner" ? "Track payments recorded by you and your clients across projects." : "Review and record payments for your project.",
+    Payments: role === "Owner" ? "Track payments recorded by you and your clients across projects." : role === "ProjectManager" ? "Track and record payment requests and payments across all projects." : "Review and record payments for your project.",
     Quotations: "Manage project quotations and additional work approvals.",
     "Progress Updates": "Share the latest site progress with your project team.",
     "Work Progress": role === "Owner" ? "Review site updates and photos shared by engineers." : "Follow construction updates and photos from your project.",

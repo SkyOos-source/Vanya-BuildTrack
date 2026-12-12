@@ -501,23 +501,23 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         </article>)}
       </section>}
       {data.paymentRequests?.some((request) => request.status === "Pending") && <section className="panel feature-panel" aria-label="Payment requests">
-        <div className="list-toolbar"><div><span className="panel-kicker">{role === "Owner" ? "OUTSTANDING REQUESTS" : "AWAITING YOUR PAYMENT"}</span><h2 className="list-title">{role === "Owner" ? "Payment requests" : "Payment requests for you"}</h2></div></div>
+        <div className="list-toolbar"><div><span className="panel-kicker">{role === "Client" ? "AWAITING YOUR PAYMENT" : "OUTSTANDING REQUESTS"}</span><h2 className="list-title">{role === "Client" ? "Payment requests for you" : "Payment requests"}</h2></div></div>
         <div className="payment-history-list">{data.paymentRequests.filter((request) => request.status === "Pending").map((request) => <article className="payment-history-row" key={request.id}>
           <div className="payment-history-amount"><strong>{formatCurrency(request.amount)}</strong><span>{request.dueDate ? `Due ${request.dueDate}` : "Pending"}</span></div>
           <div className="payment-history-project"><strong>{request.project}</strong><span>{request.requestedAt.slice(0, 10)}{request.note ? ` · ${request.note}` : ""}</span></div>
-          <div className="payment-history-recorder"><strong>{request.requestedBy}</strong><span>Sent by owner</span></div>
+          <div className="payment-history-recorder"><strong>{request.requestedBy}</strong><span>Sent by {request.requestedByRole === "Project Manager" ? "project manager" : "owner"}</span></div>
           {role === "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("payment", data.projects.find((project) => project.name === request.project), request)}>Record payment</button>}
         </article>)}</div>
       </section>}
       <section className="panel feature-panel">
         <div className="list-toolbar">
-          <div><span className="panel-kicker">{role === "Owner" ? "OWNER & CLIENT ACTIVITY" : "YOUR PROJECT ACTIVITY"}</span><h2 className="list-title">{role === "Owner" ? "Payment history" : "My project payments"}</h2></div>
+          <div><span className="panel-kicker">{role === "Owner" ? "OWNER & CLIENT ACTIVITY" : role === "ProjectManager" ? "PROJECT PAYMENT ACTIVITY" : "YOUR PROJECT ACTIVITY"}</span><h2 className="list-title">{role === "Owner" ? "Payment history" : role === "ProjectManager" ? "Project payment history" : "My project payments"}</h2></div>
           <div className="toolbar-actions">
             <select className="select-button" aria-label="Filter payments by project" value={paymentProjectFilter} onChange={(event) => setPaymentProjectFilter(event.target.value)}>
               <option value="All">All projects</option>
               {data.projects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}
             </select>
-            {role === "Owner" && <button className="button button-outline" type="button" onClick={() => onCreate("payment-request")} disabled={scopedProjects.length === 0}>Send payment request</button>}
+            {(role === "Owner" || role === "ProjectManager") && <button className="button button-outline" type="button" onClick={() => onCreate("payment-request")} disabled={scopedProjects.length === 0}>Send payment request</button>}
             <button className="button button-primary" type="button" onClick={() => onCreate("payment")} disabled={scopedProjects.length === 0}>＋ Add payment</button>
           </div>
         </div>

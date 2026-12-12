@@ -10,6 +10,9 @@ const paymentRequestBodySchema = yup.object({
   amount: optionalNumberInput,
   requestedBy: optionalTextInput,
   requestedByEmail: optionalTextInput,
+  requestedByRole: yup.mixed().test("requester-role", "Payment request sender role is invalid.", (value) =>
+    value === undefined || value === "Owner" || value === "Project Manager"
+  ),
   dueDate: optionalTextInput,
   note: optionalTextInput
 }).required();
@@ -24,6 +27,7 @@ export function createPaymentRequest(body: any) {
   const amount = readAmount(body?.amount);
   const requestedBy = readText(body?.requestedBy);
   const requestedByEmail = readText(body?.requestedByEmail);
+  const requestedByRole = body?.requestedByRole;
   const dueDate = readText(body?.dueDate);
   const note = readText(body?.note);
 
@@ -34,8 +38,8 @@ export function createPaymentRequest(body: any) {
     Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) {
     return failure(400, "Enter a positive payment request amount with no more than two decimal places.");
   }
-  if (!requestedBy || !requestedByEmail) {
-    return failure(400, "The owner identity could not be verified.");
+  if (!requestedBy || !requestedByEmail || (requestedByRole !== "Owner" && requestedByRole !== "Project Manager")) {
+    return failure(400, "The payment request sender could not be verified.");
   }
 
   const projectRecord = projects.find((item) => item.name === project);
@@ -47,6 +51,7 @@ export function createPaymentRequest(body: any) {
     amount,
     requestedBy,
     requestedByEmail: requestedByEmail.toLowerCase(),
+    requestedByRole,
     requestedAt: new Date().toISOString(),
     ...(dueDate ? { dueDate } : {}),
     ...(note ? { note: note.slice(0, 500) } : {}),

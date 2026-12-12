@@ -195,6 +195,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
     if (method === "POST" && path === "/api/payment-requests") {
       body.requestedBy = session.name;
       body.requestedByEmail = session.email;
+      body.requestedByRole = "Owner";
     }
     if (method === "PATCH" && /^\/api\/material-requests\/[^/]+$/.test(path)) {
       body.reviewedBy = session.name;
@@ -240,6 +241,23 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       } else if (typeof body.project === "string" && body.project.trim() && !projectNames.has(body.project)) {
         return { allowed: false, status: 403, error: "You can only add expenses to your assigned projects." };
       }
+      return { allowed: true };
+    }
+    if (method === "POST" && path === "/api/payments") {
+      if (!belongsToAssignedProject(session, body.project)) {
+        return { allowed: false, status: 403, error: "You can only add payments to your projects." };
+      }
+      body.recordedBy = session.name;
+      body.recordedByRole = "Project Manager";
+      return { allowed: true };
+    }
+    if (method === "POST" && path === "/api/payment-requests") {
+      if (!belongsToAssignedProject(session, body.project)) {
+        return { allowed: false, status: 403, error: "You can only request payments for your projects." };
+      }
+      body.requestedBy = session.name;
+      body.requestedByEmail = session.email;
+      body.requestedByRole = "Project Manager";
       return { allowed: true };
     }
     if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path)) {
@@ -789,7 +807,7 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
     }
     const project = update.project ?? update.materialAllocation?.project;
     if (project && assignedProjectNames(session).has(project) &&
-      ["materialAllocations", "materialRequests", "materialUsage", "progress"].includes(update.resource)) {
+      ["materialAllocations", "materialRequests", "materialUsage", "progress", "payments", "paymentRequests"].includes(update.resource)) {
       return { ...update, project, push: undefined };
     }
     return undefined;

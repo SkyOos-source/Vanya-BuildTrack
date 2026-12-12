@@ -56,7 +56,7 @@ export type Payment = {
   amount: number;
   method: "Cash" | "Online";
   recordedBy: string;
-  recordedByRole: "Owner" | "Client";
+  recordedByRole: "Owner" | "Project Manager" | "Client";
   date: string;
   note?: string;
   proofImage?: string;
@@ -68,6 +68,7 @@ export type PaymentRequest = {
   amount: number;
   requestedBy: string;
   requestedByEmail: string;
+  requestedByRole?: "Owner" | "Project Manager";
   requestedAt: string;
   dueDate?: string;
   note?: string;

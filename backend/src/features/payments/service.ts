@@ -15,7 +15,7 @@ const paymentBodySchema = yup.object({
   proofImage: optionalPayloadInput,
   recordedBy: optionalTextInput,
   recordedByRole: yup.mixed().test("recorder-role", "Payment recorder role is invalid.", (value) =>
-    value === undefined || value === "Owner" || value === "Client"
+    value === undefined || value === "Owner" || value === "Project Manager" || value === "Client"
   ),
   note: optionalTextInput,
   requestId: optionalTextInput
@@ -51,7 +51,7 @@ export async function createPayment(body: any, uploadImage: typeof uploadBase64I
   if (method === "Cash" && body?.proofImage) {
     return failure(400, "Payment proof images are only accepted for online payments.");
   }
-  if (!recordedBy || (recordedByRole !== "Owner" && recordedByRole !== "Client")) {
+  if (!recordedBy || (recordedByRole !== "Owner" && recordedByRole !== "Project Manager" && recordedByRole !== "Client")) {
     return failure(400, "The payment recorder could not be verified.");
   }
   if (requestId) {
