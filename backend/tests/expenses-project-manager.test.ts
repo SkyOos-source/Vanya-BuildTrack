@@ -10,7 +10,7 @@ import {
 } from "../src/data/store";
 import { authorizeApiRequest, scopeApiResponse, scopeWorkspaceUpdate } from "../src/features/auth/access";
 import type { AuthenticatedSession } from "../src/features/auth/session";
-import { createExpense, createExpenseAllocation } from "../src/features/expenses/service";
+import { createExpense, createExpenseAllocation, updateExpense } from "../src/features/expenses/service";
 import type { Request } from "express";
 
 const manager: AuthenticatedSession = {
@@ -151,6 +151,14 @@ test("project managers can assign funds and spend their allocation on any projec
     assert.equal(assignedToEngineer.status, 201);
     assert.equal(assignedToEngineer.body.record.engineer, "Engineer One");
     assert.equal(assignedToEngineer.body.record.assignedBy, manager.name);
+    const updatedVisibleAllocations = scopeApiResponse("/api/expenses/allocations", expenseAllocations, manager) as typeof expenseAllocations;
+    assert.equal(updatedVisibleAllocations.some((item) => item.id === assignedToEngineer.body.record.id), true);
+    const updatedDashboard = scopeApiResponse("/api/dashboard", { expenseAllocations }, manager) as { expenseAllocations: typeof expenseAllocations };
+    assert.equal(updatedDashboard.expenseAllocations.some((item) => item.id === assignedToEngineer.body.record.id), true);
+    assert.equal(scopeWorkspaceUpdate({
+      resource: "expenseAllocations",
+      allocation: assignedToEngineer.body.record
+    }, manager)?.resource, "expenseAllocations");
 
     const invalidAssignment = await createExpenseAllocation({
       assignee: manager.name,
@@ -160,6 +168,93 @@ test("project managers can assign funds and spend their allocation on any projec
     });
     assert.equal(invalidAssignment.status, 400);
     assert.equal(expenses[0].allocationId, allocation.id);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("project managers can review other team members' extra-funds requests and see all expenses", async () => {
+  const original = snapshotStore();
+  try {
+    projects.push({
+      id: "request-review-site",
+      name: "Request review site",
+      site: "Review site",
+      engineer: "Engineer One",
+      client: "Client One",
+      status: "Active",
+      progress: 10,
+      budget: 1000,
+      spent: 0,
+      dueDate: "30 Nov 2026",
+      image: ""
+    });
+    people.push(
+      { id: "review-manager", name: manager.name, email: manager.email, role: "Project Manager", project: "No assigned sites" },
+      { id: "review-engineer", name: "Engineer One", email: "engineer@example.com", role: "Site Engineer", project: "Request review site" },
+      { id: "review-other-manager", name: "Another Manager", email: "another-manager@example.com", role: "Project Manager", project: "No assigned sites" }
+    );
+
+    const engineerRequestResult = await createExpense({
+      project: "Request review site",
+      description: "Engineer extra funds",
+      amount: 150,
+      submittedBy: "Engineer One",
+      entryType: "request"
+    });
+    const managerRequestResult = await createExpense({
+      description: "Manager extra funds",
+      amount: 250,
+      submittedBy: "Another Manager",
+      entryType: "request"
+    });
+    const ownRequestBody = {
+      description: "Own extra funds",
+      amount: 300,
+      submittedBy: "Forged",
+      entryType: "request"
+    };
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses", ownRequestBody), manager).allowed, true);
+    assert.equal(ownRequestBody.submittedBy, manager.name);
+    const ownRequestResult = await createExpense(ownRequestBody);
+    assert.equal(engineerRequestResult.status, 201);
+    assert.equal(managerRequestResult.status, 201);
+    assert.equal(ownRequestResult.status, 201);
+    const engineerRequest = engineerRequestResult.body.record;
+    const managerRequest = managerRequestResult.body.record;
+    const ownRequest = ownRequestResult.body.record;
+
+    const engineerApproval = { status: "Approved", assignedBy: "Forged" };
+    assert.equal(authorizeApiRequest(request("PATCH", `/api/expenses/${engineerRequest.id}`, engineerApproval), manager).allowed, true);
+    assert.equal(engineerApproval.assignedBy, manager.name);
+    const approvedEngineerRequest = await updateExpense(engineerRequest.id, {
+      ...engineerApproval,
+      receipt: "data:image/jpeg;base64,/9j/4A=="
+    }, async () => "https://images.example.test/engineer-payment.jpg");
+    assert.equal(approvedEngineerRequest.status, 200);
+    assert.equal(approvedEngineerRequest.body.allocation.assigneeRole, "Site Engineer");
+    assert.equal(approvedEngineerRequest.body.allocation.assignedBy, manager.name);
+
+    const managerApproval = { status: "Approved", assignedBy: "Forged" };
+    assert.equal(authorizeApiRequest(request("PATCH", `/api/expenses/${managerRequest.id}`, managerApproval), manager).allowed, true);
+    assert.equal(managerApproval.assignedBy, manager.name);
+    const approvedManagerRequest = await updateExpense(managerRequest.id, {
+      ...managerApproval,
+      receipt: "data:image/jpeg;base64,/9j/4A=="
+    }, async () => "https://images.example.test/manager-payment.jpg");
+    assert.equal(approvedManagerRequest.status, 200);
+    assert.equal(approvedManagerRequest.body.allocation.assigneeRole, "Project Manager");
+    assert.equal(approvedManagerRequest.body.allocation.assignedBy, manager.name);
+
+    assert.equal(authorizeApiRequest(request("PATCH", `/api/expenses/${ownRequest.id}`, { status: "Approved" }), manager).allowed, false);
+    assert.equal(authorizeApiRequest(request("PATCH", `/api/expenses/${engineerRequest.id}`, { status: "Paid" }), manager).allowed, false);
+
+    const visibleExpenses = scopeApiResponse("/api/expenses", expenses, manager) as typeof expenses;
+    assert.equal(visibleExpenses.some((expense) => expense.id === ownRequest.id), true);
+    assert.equal(visibleExpenses.some((expense) => expense.id === managerRequest.id), true);
+    const dashboard = scopeApiResponse("/api/dashboard", { expenses }, manager) as { expenses: typeof expenses };
+    assert.deepEqual(dashboard.expenses.map((expense) => expense.id), expenses.map((expense) => expense.id));
+    assert.equal(scopeWorkspaceUpdate({ resource: "expenses", expense: ownRequest }, manager)?.resource, "expenses");
   } finally {
     restoreStoreSnapshot(original);
   }

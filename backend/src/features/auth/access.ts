@@ -135,11 +135,17 @@ function assignedProjectNames(session: AuthenticatedSession) {
 function scopedExpenseAllocations(session: AuthenticatedSession, projectNames = assignedProjectNames(session)) {
   const isProjectManager = session.role === "project_manager";
   return expenseAllocations
-    .filter((allocation) => sameName(allocation.engineer, session.name) &&
-      (isProjectManager
-        ? allocation.assigneeRole === "Project Manager" &&
-          (!allocation.project || projectNames.has(allocation.project))
-        : (allocation.assigneeRole ?? "Site Engineer") === "Site Engineer"))
+    .filter((allocation) => {
+      if (isProjectManager) {
+        const assignedToSelf = allocation.assigneeRole === "Project Manager" &&
+          sameName(allocation.engineer, session.name);
+        const assignedBySelf = sameName(allocation.assignedBy, session.name);
+        return (assignedToSelf || assignedBySelf) &&
+          (!allocation.project || projectNames.has(allocation.project));
+      }
+      return sameName(allocation.engineer, session.name) &&
+        (allocation.assigneeRole ?? "Site Engineer") === "Site Engineer";
+    })
     .map((allocation) => {
       const spentCents = expenses.filter((expense) => expense.allocationId === allocation.id &&
         (expense.entryType === "log" || (!expense.entryType && expense.status === "Logged")))
@@ -234,6 +240,25 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       } else if (typeof body.project === "string" && body.project.trim() && !projectNames.has(body.project)) {
         return { allowed: false, status: 403, error: "You can only add expenses to your assigned projects." };
       }
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path)) {
+      const expenseId = path.slice("/api/expenses/".length);
+      const expense = expenses.find((item) => item.id === expenseId);
+      const requester = expense && people.find((person) =>
+        sameName(person.name, expense.submittedBy) &&
+        (person.role === "Site Engineer" || person.role === "Project Manager")
+      );
+      if (!expense || expense.entryType === "log" || expense.status !== "Pending review" || !requester) {
+        return { allowed: false, status: 403, error: "You can only review pending extra-funds requests from engineers and project managers." };
+      }
+      if (sameName(expense.submittedBy, session.name)) {
+        return { allowed: false, status: 403, error: "You cannot review your own extra-funds request." };
+      }
+      if (body.status !== "Approved" && body.status !== "Declined") {
+        return { allowed: false, status: 403, error: "You can only approve or decline extra-funds requests." };
+      }
+      if (body.status === "Approved") body.assignedBy = session.name;
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/progress") {
@@ -552,13 +577,15 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
     materialCategories: isProjectManager || isEmployee ? data.materialCategories : [],
     projects: projects.filter((project) => projectNames.has(project.name)),
     quotes: isEmployee ? [] : filterProjects(data.quotes),
-    expenses: isEmployee
+    expenses: isProjectManager
+      ? Array.isArray(data.expenses) ? data.expenses : []
+      : isEmployee
       ? Array.isArray(data.expenses) ? data.expenses.filter((item) => {
         if (!item || typeof item !== "object") return false;
         const expense = item as Expense;
         return matchesProject(expense, projectNames) || !expense.project && sameName(expense.submittedBy, session.name);
       }) : []
-      : isProjectManager ? filterProjects(data.expenses) : [],
+      : [],
     payments: filterProjects(data.payments),
     paymentRequests: isEmployee ? [] : filterProjects(data.paymentRequests),
     expenseAllocations: isEmployee || isProjectManager ? scopedExpenseAllocations(session, projectNames) : [],
@@ -646,6 +673,7 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
       ? scopedExpenseAllocations(session, projectNames)
       : body;
   }
+  if (pathname === "/api/expenses" && session.role === "project_manager") return body;
   if (pathname === "/api/attendance" || pathname === "/api/attendance/leave-requests" ||
     pathname === "/api/attendance/regularization-requests") {
     if (session.role === "project_manager") {
@@ -739,9 +767,11 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
   if (session.role === "owner") return update;
   if (session.role === "project_manager") {
     if (update.resource === "materialCategories" || update.resource === "materials") return update;
+    if (update.resource === "expenses") return { ...update, push: undefined };
     if (update.resource === "expenseAllocations" && update.allocation &&
-      update.allocation.assigneeRole === "Project Manager" &&
-      sameName(update.allocation.engineer, session.name) &&
+      ((update.allocation.assigneeRole === "Project Manager" &&
+        sameName(update.allocation.engineer, session.name)) ||
+        sameName(update.allocation.assignedBy, session.name)) &&
       (!update.allocation.project || assignedProjectNames(session).has(update.allocation.project)) &&
       (!update.project || !update.allocation.project || update.project === update.allocation.project)) {
       return {

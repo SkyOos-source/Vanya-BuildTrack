@@ -52,7 +52,7 @@ export function ImageAttachments({ images, label }: { images: string[]; label: s
   </>;
 }
 
-export function ExpenseRows({ expenses, detailed = false, onApprove, onDecline }: { expenses: Expense[]; detailed?: boolean; onApprove?: (expense: Expense) => void; onDecline?: (expense: Expense) => void }) {
+export function ExpenseRows({ expenses, detailed = false, onApprove, onDecline, canReview }: { expenses: Expense[]; detailed?: boolean; onApprove?: (expense: Expense) => void; onDecline?: (expense: Expense) => void; canReview?: (expense: Expense) => boolean }) {
   if (!expenses.length) return <div className="inline-empty">No expenses to show yet.</div>;
   const imagesForExpense = (expense: Expense) => expense.attachments?.length
     ? expense.attachments
@@ -61,7 +61,7 @@ export function ExpenseRows({ expenses, detailed = false, onApprove, onDecline }
     <div className={`expense-list ${detailed ? "expense-list-detailed" : ""}`}>{expenses.map((expense) => {
       const needsReview = expense.entryType !== "log" && expense.status === "Pending review";
       const attachments = imagesForExpense(expense);
-      return <div className="expense-row" key={expense.id}><span className={`expense-icon ${expense.category === "Labour" ? "expense-labour" : ""}`}>{expense.category === "Materials" ? "◈" : expense.category === "Labour" ? "♙" : "▧"}</span><div className="expense-main"><strong>{expense.description}</strong><span>{expense.project ? `${expense.project} · ` : ""}{expense.submittedBy}</span><ImageAttachments images={attachments} label={`${expense.description}${expense.project ? ` · ${expense.project}` : ""}`} />{expense.approvalReceipt && <ImageAttachments images={[expense.approvalReceipt]} label={`${expense.description} payment proof`} />}</div><time>{expense.date.split(" ").slice(0, 2).join(" ")}</time><strong className="expense-amount">{formatCurrency(expense.amount)}</strong><StatusBadge status={expense.status} />{detailed && needsReview && onApprove && onDecline && <div className="inline-actions expense-review-actions"><button onClick={() => onApprove(expense)}>Approve</button><button onClick={() => onDecline(expense)}>Decline</button></div>}</div>;
+      return <div className="expense-row" key={expense.id}><span className={`expense-icon ${expense.category === "Labour" ? "expense-labour" : ""}`}>{expense.category === "Materials" ? "◈" : expense.category === "Labour" ? "♙" : "▧"}</span><div className="expense-main"><strong>{expense.description}</strong><span>{expense.project ? `${expense.project} · ` : ""}{expense.submittedBy}</span><ImageAttachments images={attachments} label={`${expense.description}${expense.project ? ` · ${expense.project}` : ""}`} />{expense.approvalReceipt && <ImageAttachments images={[expense.approvalReceipt]} label={`${expense.description} payment proof`} />}</div><time>{expense.date.split(" ").slice(0, 2).join(" ")}</time><strong className="expense-amount">{formatCurrency(expense.amount)}</strong><StatusBadge status={expense.status} />{detailed && needsReview && onApprove && onDecline && (!canReview || canReview(expense)) && <div className="inline-actions expense-review-actions"><button onClick={() => onApprove(expense)}>Approve</button><button onClick={() => onDecline(expense)}>Decline</button></div>}</div>;
     })}</div>
   </>;
 }
