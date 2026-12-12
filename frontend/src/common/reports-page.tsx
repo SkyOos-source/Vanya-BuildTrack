@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "./api";
-import type { Role } from "./types";
 import { currentMonthKey, formatCurrency, formatMonthLabel, withRetryGuidance } from "./utils";
 
 type ReportType = "progress" | "expenses" | "materials" | "attendance";
@@ -163,11 +162,11 @@ function ReportSummary({ report, records, materialFilter }: { report: MonthlyRep
   </section>;
 }
 
-export function ReportsPage({ role }: { role: Role }) {
+export function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [month, setMonth] = useState(() => isMonthValue(searchParams.get("month")) ? searchParams.get("month")! : currentMonthKey());
   const requestedReportType = isReportType(searchParams.get("report")) ? searchParams.get("report") : null;
-  const reportType = requestedReportType === "attendance" && role !== "Owner" ? null : requestedReportType;
+  const reportType = requestedReportType;
   const [report, setReport] = useState<MonthlyReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -249,7 +248,7 @@ export function ReportsPage({ role }: { role: Role }) {
     return <>
       <p className="reports-month-note">Reports default to the current month. Choose a different month inside a report.</p>
       <section className="report-grid">
-        {reportCards.filter((card) => card.type !== "attendance" || role === "Owner").map((card) => <article className="report-card panel" key={card.type}>
+        {reportCards.map((card) => <article className="report-card panel" key={card.type}>
           <span className="report-icon">{card.icon}</span><span className="panel-kicker">{card.kicker}</span>
           <h2>{card.title}</h2><p>{card.description}</p>
           <button className="text-link" type="button" onClick={() => {

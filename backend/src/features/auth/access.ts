@@ -96,6 +96,10 @@ function isProgressPhotoDownloadRoute(pathname: string) {
   return /^\/api\/progress\/[^/]+\/photos\/\d+\/download$/.test(pathname);
 }
 
+function isProjectManagerReportRoute(pathname: string) {
+  return /^\/api\/reports\/(progress|expenses|materials|attendance)$/.test(pathname);
+}
+
 function personForSession(session: AuthenticatedSession) {
   if (session.role === "owner") return undefined;
   const expectedRole = session.role === "employee" ? "Site Engineer" : session.role === "project_manager" ? "Project Manager" : "Client";
@@ -543,7 +547,8 @@ export function authorizeApiRequest(request: Request, session?: AuthenticatedSes
   const path = request.path;
   if (path === "/api/push/subscriptions" && (method === "POST" || method === "DELETE")) return { allowed: true };
   if (method === "GET") {
-    if (session.role === "project_manager" && (projectManagerReadRoutes.has(path) || isProgressPhotoDownloadRoute(path))) {
+    if (session.role === "project_manager" && (projectManagerReadRoutes.has(path) ||
+      isProjectManagerReportRoute(path) || isProgressPhotoDownloadRoute(path))) {
       if (path === "/api/profiles/me") return authorizeOwnProfile(request, session);
       return { allowed: true };
     }

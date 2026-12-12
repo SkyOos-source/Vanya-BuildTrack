@@ -70,6 +70,26 @@ test("unauthenticated requests are denied and project access is role-scoped", ()
   }
 });
 
+test("project managers can access the same monthly reports as owners", () => {
+  const peopleBefore = [...people];
+  try {
+    people.splice(0, people.length, {
+      id: "report-manager",
+      name: projectManager.name,
+      email: projectManager.email,
+      role: "Project Manager",
+      project: "No assigned sites"
+    });
+
+    for (const type of ["progress", "expenses", "materials", "attendance"]) {
+      assert.equal(authorizeApiRequest(request("GET", `/api/reports/${type}`), projectManager).allowed, true);
+    }
+    assert.equal(authorizeApiRequest(request("GET", "/api/reports/project-financials"), projectManager).allowed, false);
+  } finally {
+    people.splice(0, people.length, ...peopleBefore);
+  }
+});
+
 test("progress photo downloads are available to roles that can view progress", () => {
   const projectsBefore = [...projects];
   const peopleBefore = [...people];

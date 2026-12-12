@@ -1677,7 +1677,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     "Progress Updates": "Share the latest site progress with your project team.",
     "Work Progress": role === "Owner" ? "Review site updates and photos shared by engineers." : "Follow construction updates and photos from your project.",
     Attendance: "Review daily attendance across your construction sites.",
-    Reports: role === "Owner" ? "Project, attendance, expense, and material reports." : "Project-wise progress, expenses, and materials.",
+    Reports: "Project, attendance, expense, and material reports.",
     "Financial Overview": "Review monthly payments received, logged expenses, and profit or loss across your projects.",
     "Site Visits": "View and filter engineer site check-ins and check-outs.",
     Logs: "Review recent owner actions across the workspace.",
