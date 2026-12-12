@@ -16,7 +16,8 @@ export const navigation: Record<Role, { label: string; icon: string }[]> = {
     { label: "Dashboard", icon: "dashboard" }, { label: "My Sites", icon: "projects" },
     { label: "Progress Updates", icon: "progress" }, { label: "Materials", icon: "materials" },
     { label: "Expenses", icon: "expenses" }, { label: "Attendance", icon: "attendance" },
-    { label: "Site Visits", icon: "site-visits" }, { label: "Work Requests", icon: "work-requests" }
+    { label: "Site Visits", icon: "site-visits" }, { label: "Feedback", icon: "feedback" },
+    { label: "Work Requests", icon: "work-requests" }
   ],
   ProjectManager: [
     { label: "Dashboard", icon: "dashboard" }, { label: "Projects & Sites", icon: "projects" },

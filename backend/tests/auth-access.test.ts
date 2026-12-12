@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Request } from "express";
-import { attendance, attendanceLeaveRequests, attendanceRegularizationRequests, expenseAllocations, materialAllocations, materialRequests, materialUsageLogs, ownerAccounts, ownerProfiles, paymentRequests, people, projects, quotations, siteVisits, type Attendance, type AttendanceLeaveRequest, type AttendanceRegularizationRequest, type Project, type Quote } from "../src/data/store";
+import { attendance, attendanceLeaveRequests, attendanceRegularizationRequests, expenseAllocations, feedback, materialAllocations, materialRequests, materialUsageLogs, ownerAccounts, ownerProfiles, paymentRequests, people, projects, quotations, siteVisits, type Attendance, type AttendanceLeaveRequest, type AttendanceRegularizationRequest, type Project, type Quote } from "../src/data/store";
 import { authorizeApiRequest, scopeApiResponse, scopeWorkspaceUpdate } from "../src/features/auth/access";
 import type { AuthenticatedSession } from "../src/features/auth/session";
 import { createAttendanceLeaveRequest } from "../src/features/attendance/service";
@@ -438,7 +438,15 @@ test("engineers can only create project records for assigned projects and identi
     const deniedBody = { project: "Beta", actor: "Forged Name" };
     assert.equal(authorizeApiRequest(request("POST", "/api/progress", deniedBody), employee).allowed, false);
     assert.equal(authorizeApiRequest(request("GET", "/api/expenses/allocations"), employee).allowed, true);
-    assert.equal(authorizeApiRequest(request("POST", "/api/expenses/allocations"), employee).allowed, false);
+    const selfAllocation = { assignee: employee.name, assigneeRole: "Site Engineer", amount: 100 };
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses/allocations", selfAllocation), employee).allowed, true);
+    assert.equal(selfAllocation.assignee, employee.name);
+    assert.equal(selfAllocation.assignedBy, employee.name);
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses/allocations", {
+      assignee: "Another Engineer",
+      assigneeRole: "Site Engineer",
+      amount: 100
+    }), employee).allowed, false);
 
     const allowedBody = { project: "Alpha", actor: "Forged Name", submittedBy: "Forged Name" };
     assert.equal(authorizeApiRequest(request("POST", "/api/progress", allowedBody), employee).allowed, true);
@@ -482,6 +490,36 @@ test("engineers can read quotations only for their assigned projects", () => {
     projects.splice(0, projects.length, ...projectsBefore);
     people.splice(0, people.length, ...peopleBefore);
     quotations.splice(0, quotations.length, ...quotationsBefore);
+  }
+});
+
+test("engineers can read client feedback only for their assigned projects", () => {
+  const projectsBefore = [...projects];
+  const peopleBefore = [...people];
+  const feedbackBefore = [...feedback];
+  try {
+    projects.splice(0, projects.length,
+      project("p1", "Alpha", employee.name, client.name),
+      project("p2", "Beta", "Another Engineer", "Another Client")
+    );
+    people.splice(0, people.length, {
+      id: "e1",
+      name: employee.name,
+      email: employee.email,
+      role: "Site Engineer",
+      project: "Alpha"
+    });
+    feedback.splice(0, feedback.length,
+      { id: "f1", project: "Alpha", client: client.name, rating: 5, comment: "Great work", date: "12 Dec 2026" },
+      { id: "f2", project: "Beta", client: "Another Client", rating: 4, comment: "Good work", date: "12 Dec 2026" }
+    );
+
+    assert.equal(authorizeApiRequest(request("GET", "/api/feedback"), employee).allowed, true);
+    assert.deepEqual(scopeApiResponse("/api/feedback", feedback, employee), [feedback[0]]);
+  } finally {
+    projects.splice(0, projects.length, ...projectsBefore);
+    people.splice(0, people.length, ...peopleBefore);
+    feedback.splice(0, feedback.length, ...feedbackBefore);
   }
 });
 

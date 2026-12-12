@@ -38,6 +38,7 @@ const employeeReadRoutes = new Set([
   "/api/material-requests",
   "/api/expenses",
   "/api/expenses/allocations",
+  "/api/feedback",
   "/api/quotations",
   "/api/payments",
   "/api/progress",
@@ -433,6 +434,19 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
   if (path === "/api/push/subscriptions" && (method === "POST" || method === "DELETE")) return { allowed: true };
 
   if (session.role === "employee") {
+    if (method === "POST" && path === "/api/expenses/allocations") {
+      if (body.assigneeRole !== "Site Engineer" || typeof body.assignee !== "string" ||
+        !sameName(body.assignee, session.name)) {
+        return { allowed: false, status: 403, error: "Site engineers can only add funds to themselves." };
+      }
+      if (typeof body.project === "string" && body.project.trim() && !belongsToAssignedProject(session, body.project)) {
+        return { allowed: false, status: 403, error: "You can only add funds to your assigned projects." };
+      }
+      body.assignee = session.name;
+      body.assigneeRole = "Site Engineer";
+      body.assignedBy = session.name;
+      return { allowed: true };
+    }
     if (method === "POST" && path === "/api/material-categories") {
       body.createdBy = session.name;
       return { allowed: true };
