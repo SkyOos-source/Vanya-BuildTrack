@@ -2,20 +2,20 @@ import { useEffect, useMemo, useState } from "react";
 import type { DashboardData, Project } from "../../common/types";
 import { formatCurrency, formatMonthLabel, isLoggedExpense, monthKeyForDate } from "../../common/utils";
 import { apiFetch } from "../../common/api";
+import { useResponsivePageSize } from "../../common/pagination";
 
 type ProjectFinancials = { project: Project; quotations: number; payments: number; revenue: number; expenses: number; expenditure: number; profit: number };
 type ProjectFinancialTotals = Omit<ProjectFinancials, "project" | "profit">;
 type ProjectFinancialPage = { page: number; pageSize: number; totalItems: number; totalPages: number };
 
-const PROJECTS_PER_PAGE = 10;
-
 export default function OwnerFinancialReport({ data, selectedMonth, onMonthChange, onBack }: { data: DashboardData; selectedMonth: string; onMonthChange: (month: string) => void; onBack: () => void }) {
+  const projectsPerPage = useResponsivePageSize(5, 10);
   const [projectFilter, setProjectFilter] = useState("All");
   const [projectPage, setProjectPage] = useState(1);
   const [financialRows, setFinancialRows] = useState<ProjectFinancials[]>([]);
   const [financialPage, setFinancialPage] = useState<ProjectFinancialPage>({
     page: 1,
-    pageSize: PROJECTS_PER_PAGE,
+    pageSize: projectsPerPage,
     totalItems: 0,
     totalPages: 1
   });
@@ -29,7 +29,7 @@ export default function OwnerFinancialReport({ data, selectedMonth, onMonthChang
     const params = new URLSearchParams({
       month: selectedMonth,
       page: String(projectPage),
-      pageSize: String(PROJECTS_PER_PAGE)
+      pageSize: String(projectsPerPage)
     });
     if (projectFilter !== "All") params.set("project", projectFilter);
 
@@ -60,7 +60,7 @@ export default function OwnerFinancialReport({ data, selectedMonth, onMonthChang
       });
 
     return () => controller.abort();
-  }, [selectedMonth, projectFilter, projectPage, financialRowsRetry]);
+  }, [selectedMonth, projectFilter, projectPage, financialRowsRetry, projectsPerPage]);
 
   const projectFinancials = useMemo(() => {
     const totals = new Map<string, ProjectFinancialTotals>();

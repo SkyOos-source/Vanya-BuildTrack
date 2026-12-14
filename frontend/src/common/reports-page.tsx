@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { currentMonthKey, formatCurrency, formatMonthLabel, withRetryGuidance } from "./utils";
+import { RecordPagination, useResponsivePageSize } from "./pagination";
 
 type ReportType = "progress" | "expenses" | "materials" | "attendance";
 type QuantitySummary = { material: string; quantity: number; unit: string };
@@ -163,6 +164,7 @@ function ReportSummary({ report, records, materialFilter }: { report: MonthlyRep
 }
 
 export function ReportsPage() {
+  const recordsPerPage = useResponsivePageSize(5, 10);
   const [searchParams, setSearchParams] = useSearchParams();
   const [month, setMonth] = useState(() => isMonthValue(searchParams.get("month")) ? searchParams.get("month")! : currentMonthKey());
   const requestedReportType = isReportType(searchParams.get("report")) ? searchParams.get("report") : null;
@@ -176,6 +178,7 @@ export function ReportsPage() {
   const [materialFilter, setMaterialFilter] = useState("All");
   const [teamMemberFilter, setTeamMemberFilter] = useState("All");
   const [attendanceRoleFilter, setAttendanceRoleFilter] = useState("All");
+  const [reportPage, setReportPage] = useState(1);
 
   const updateMonth = (nextMonth: string) => {
     if (!isMonthValue(nextMonth)) return;
@@ -242,6 +245,14 @@ export function ReportsPage() {
     if (attendanceRoleFilter !== "All" && record.role !== attendanceRoleFilter) return false;
     return true;
   });
+  const currentReportPage = Math.min(reportPage, Math.max(1, Math.ceil(filteredRecords.length / recordsPerPage)));
+  const reportPageRecords = filteredRecords.slice(
+    (currentReportPage - 1) * recordsPerPage,
+    currentReportPage * recordsPerPage
+  );
+  useEffect(() => {
+    setReportPage(1);
+  }, [reportType, month, projectFilter, recordTypeFilter, materialFilter, teamMemberFilter, attendanceRoleFilter]);
   const activeCard = reportCards.find((card) => card.type === reportType);
 
   if (!reportType) {
@@ -304,7 +315,7 @@ export function ReportsPage() {
       <ReportSummary report={report} records={filteredRecords} materialFilter={materialFilter} />
       {report.type === "progress" && <div className="data-table-wrap"><table className="data-table monthly-report-table">
         <thead><tr><th>Project / site</th><th>Status</th><th>Current progress</th><th>Updates this month</th></tr></thead>
-        <tbody>{filteredRecords.map((record) => <tr key={record.id ?? record.name}>
+        <tbody>{reportPageRecords.map((record) => <tr key={record.id ?? record.name}>
           <td><strong>{recordText(record.name)}</strong><small>{recordText(record.site)}</small></td>
           <td>{recordText(record.status) || "—"}</td><td>{recordNumber(record.progress)}%</td>
           <td>{(record.updates ?? []).map((update) => <div className="monthly-report-update" key={update.id}>
@@ -317,7 +328,7 @@ export function ReportsPage() {
       </table></div>}
       {report.type === "expenses" && <div className="data-table-wrap"><table className="data-table monthly-report-table">
         <thead><tr><th>Date</th><th>Type</th><th>Site / project</th><th>Description / recorder</th><th>Method</th><th>Amount</th></tr></thead>
-        <tbody>{filteredRecords.map((record) => <tr key={record.id}>
+        <tbody>{reportPageRecords.map((record) => <tr key={record.id}>
           <td>{recordText(record.date)}</td><td>{record.recordType === "payment" ? "Cash in" : "Cash out"}</td>
           <td>{recordText(record.project)}</td><td>{recordText(record.description) || recordText(record.note) || recordText(record.recordedBy) || recordText(record.submittedBy)}</td>
           <td>{recordText(record.method) || recordText(record.status) || "—"}</td><td>{formatCurrency(recordNumber(record.amount))}</td>
@@ -325,7 +336,7 @@ export function ReportsPage() {
       </table></div>}
       {report.type === "materials" && <div className="data-table-wrap"><table className="data-table monthly-report-table">
         <thead><tr><th>Type</th><th>Material</th><th>Site / project</th><th>Quantity / stock</th><th>Date</th><th>Engineer</th></tr></thead>
-        <tbody>{filteredRecords.map((record) => <tr key={`${record.recordType}-${record.id}`}>
+        <tbody>{reportPageRecords.map((record) => <tr key={`${record.recordType}-${record.id}`}>
           <td>{record.recordType === "inventory" ? "Current stock" : record.recordType === "usage" ? "Used" : "Assigned"}</td>
           <td>{recordText(record.material)}</td><td>{recordText(record.project) || "Company inventory"}</td>
           <td>{record.recordType === "inventory" ? recordText(record.stock) : `${recordNumber(record.quantity)} ${recordText(record.unit)}`.trim()}</td>
@@ -335,13 +346,14 @@ export function ReportsPage() {
       </table></div>}
       {report.type === "attendance" && <div className="data-table-wrap"><table className="data-table monthly-report-table">
         <thead><tr><th>Date</th><th>Team member</th><th>Role</th><th>Status</th><th>Check-in</th><th>Check-out</th><th>Hours worked</th></tr></thead>
-        <tbody>{filteredRecords.map((record) => <tr key={record.id}>
+        <tbody>{reportPageRecords.map((record) => <tr key={record.id}>
           <td>{recordText(record.date)}</td><td>{recordText(record.engineer)}</td><td>{recordText(record.role)}</td>
           <td>{recordText(record.status) || "—"}</td><td>{reportTime(record.checkInAt)}</td><td>{reportTime(record.checkOutAt)}</td>
           <td>{typeof record.durationMinutes === "number" ? durationLabel(record.durationMinutes) : record.checkInAt ? "Awaiting check-out" : "—"}</td>
         </tr>)}</tbody>
       </table></div>}
       {filteredRecords.length === 0 && <div className="inline-empty">No records match the selected filters.</div>}
+      <RecordPagination page={currentReportPage} totalItems={filteredRecords.length} pageSize={recordsPerPage} onPageChange={setReportPage} />
       <small className="monthly-report-generated">Generated {new Date(report.generatedAt).toLocaleString()}</small>
     </>}
   </section>;

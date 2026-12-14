@@ -3,9 +3,9 @@ import { apiFetch } from "./api";
 import type { Project, Role, SiteVisit, SiteVisitProof } from "./types";
 import { DateInput, StatusBadge } from "./components";
 import { captureCameraPhoto, compressImageFile, formatElapsedTime, reverseGeocode, siteVisitDateParts, withRetryGuidance } from "./utils";
+import { useResponsivePageSize } from "./pagination";
 
 export type SiteVisitAction = "check-in" | "check-out";
-const SITE_VISITS_PAGE_SIZE = 5;
 
 function VisitProof({ proof, label, fallbackLocation, onPreview }: { proof?: SiteVisitProof; label: string; fallbackLocation: string; onPreview: (proof: SiteVisitProof, label: string, fallbackLocation: string) => void }) {
   if (!proof) return null;
@@ -43,6 +43,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   onAction: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>;
   onCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>;
 }) {
+  const siteVisitsPageSize = useResponsivePageSize(5, 10);
   const [capture, setCapture] = useState<{ visit?: SiteVisit; action: SiteVisitAction } | null>(null);
   const [selectedProject, setSelectedProject] = useState(projects[0]?.name ?? "");
   const [createProject, setCreateProject] = useState(false);
@@ -85,7 +86,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     try {
       const params = new URLSearchParams({
         offset: String(offset),
-        limit: String(SITE_VISITS_PAGE_SIZE),
+        limit: String(siteVisitsPageSize),
         engineer: role === "Owner" || role === "ProjectManager" ? teamMemberFilter : "All",
         project: projectFilter
       });
@@ -97,7 +98,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
       const records = result as SiteVisit[];
       if (controller.signal.aborted) return;
       setPageVisits((current) => replace ? records : [...current, ...records]);
-      setHasMoreVisits(records.length === SITE_VISITS_PAGE_SIZE);
+      setHasMoreVisits(records.length === siteVisitsPageSize);
     } catch (loadError) {
       if (!controller.signal.aborted) {
         console.error("Unable to load site visit page:", loadError);
@@ -110,7 +111,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
         setLoadingVisits(false);
       }
     }
-  }, [teamMemberFilter, projectFilter, role, visitDateFilter]);
+  }, [teamMemberFilter, projectFilter, role, visitDateFilter, siteVisitsPageSize]);
 
   useEffect(() => {
     activeRequestRef.current?.abort();

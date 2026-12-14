@@ -3,6 +3,7 @@ import type { Attendance, AttendanceLeave, AttendanceLeaveRequest, AttendancePro
 import { DateInput, StatusBadge } from "./components";
 import { apiFetch } from "./api";
 import { captureCameraPhoto, compressImageFile, formatElapsedTime, reverseGeocode, withRetryGuidance } from "./utils";
+import { RecordPagination, useResponsivePageSize } from "./pagination";
 
 type AttendancePageProps = {
   data: DashboardData;
@@ -54,23 +55,6 @@ function getCurrentPosition(): Promise<GeolocationPosition> {
 
 function formatTime(value: string) {
   return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-const REQUESTS_PER_PAGE = 5;
-
-function RequestPagination({ page, totalItems, onPageChange }: { page: number; totalItems: number; onPageChange: (page: number) => void }) {
-  const totalPages = Math.ceil(totalItems / REQUESTS_PER_PAGE);
-  if (totalPages <= 1) return null;
-  const firstItem = (page - 1) * REQUESTS_PER_PAGE + 1;
-  const lastItem = Math.min(page * REQUESTS_PER_PAGE, totalItems);
-  return <div className="attendance-request-pagination">
-    <span>Showing {firstItem}–{lastItem} of {totalItems}</span>
-    <div>
-      <button className="button button-outline" type="button" disabled={page === 1} onClick={() => onPageChange(page - 1)}>Previous</button>
-      <span>Page {page} of {totalPages}</span>
-      <button className="button button-outline" type="button" disabled={page === totalPages} onClick={() => onPageChange(page + 1)}>Next</button>
-    </div>
-  </div>;
 }
 
 function localDateTimeValue(value: string) {
@@ -146,6 +130,7 @@ function AttendanceCards({ records, leaves, requests, now, owner, projectManager
 }
 
 export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize, onReviewRequest, onReviewLeaveRequest }: AttendancePageProps) {
+  const requestsPerPage = useResponsivePageSize(5, 10);
   const today = localDateKey(new Date());
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -505,17 +490,17 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     }
   };
 
-  const regularizationPageCount = Math.max(1, Math.ceil(regularizationRequests.length / REQUESTS_PER_PAGE));
+  const regularizationPageCount = Math.max(1, Math.ceil(regularizationRequests.length / requestsPerPage));
   const displayedRegularizationPage = Math.min(regularizationPage, regularizationPageCount);
-  const leaveRequestPageCount = Math.max(1, Math.ceil(leaveRequests.length / REQUESTS_PER_PAGE));
+  const leaveRequestPageCount = Math.max(1, Math.ceil(leaveRequests.length / requestsPerPage));
   const displayedLeaveRequestPage = Math.min(leaveRequestPage, leaveRequestPageCount);
   const visibleRegularizationRequests = regularizationRequests.slice(
-    (displayedRegularizationPage - 1) * REQUESTS_PER_PAGE,
-    displayedRegularizationPage * REQUESTS_PER_PAGE
+    (displayedRegularizationPage - 1) * requestsPerPage,
+    displayedRegularizationPage * requestsPerPage
   );
   const visibleLeaveRequests = leaveRequests.slice(
-    (displayedLeaveRequestPage - 1) * REQUESTS_PER_PAGE,
-    displayedLeaveRequestPage * REQUESTS_PER_PAGE
+    (displayedLeaveRequestPage - 1) * requestsPerPage,
+    displayedLeaveRequestPage * requestsPerPage
   );
   const teamMembers = [...new Set(data.attendance.map((record) => record.engineer))].sort((left, right) => left.localeCompare(right));
   const canReviewTeamRequests = role === "Owner" || role === "ProjectManager";
@@ -566,7 +551,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
           </tr>)}</tbody>
         </table></div>
         : <div className="inline-empty">No attendance regularization requests have been submitted.</div>}
-      <RequestPagination page={displayedRegularizationPage} totalItems={regularizationRequests.length} onPageChange={setRegularizationPage} />
+      <RecordPagination page={displayedRegularizationPage} totalItems={regularizationRequests.length} pageSize={requestsPerPage} onPageChange={setRegularizationPage} />
     </section>}
 
     {role !== "Client" && <section className="panel feature-panel attendance-leave-requests-panel">
@@ -597,7 +582,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
           </tr>)}</tbody>
         </table></div>
         : <div className="inline-empty">{canReviewTeamRequests ? "No team member leave requests have been submitted." : "You have not requested any days off."}</div>}
-      <RequestPagination page={displayedLeaveRequestPage} totalItems={leaveRequests.length} onPageChange={setLeaveRequestPage} />
+      <RecordPagination page={displayedLeaveRequestPage} totalItems={leaveRequests.length} pageSize={requestsPerPage} onPageChange={setLeaveRequestPage} />
     </section>}
 
     <section className="panel feature-panel attendance-calendar-panel">

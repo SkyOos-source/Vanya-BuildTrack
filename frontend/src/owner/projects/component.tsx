@@ -3,8 +3,7 @@ import { apiFetch } from "../../common/api";
 import { ProjectCards } from "../../common/components";
 import type { DashboardData, Project, RecordModalType } from "../../common/types";
 import { ProjectDetails } from "../../common/project-details";
-
-const PROJECTS_PAGE_SIZE = 5;
+import { useResponsivePageSize } from "../../common/pagination";
 
 type OwnerProjectsProps = {
   projects: Project[];
@@ -19,6 +18,7 @@ type OwnerProjectsProps = {
 };
 
 export function OwnerProjectsComponent({ data, currentUser, search, filter, setSearch, onToast, onCreate, onEditProject }: OwnerProjectsProps) {
+  const projectsPageSize = useResponsivePageSize(5, 10);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [pageProjects, setPageProjects] = useState<Project[]>([]);
   const [hasMoreProjects, setHasMoreProjects] = useState(true);
@@ -40,7 +40,7 @@ export function OwnerProjectsComponent({ data, currentUser, search, filter, setS
     try {
       const params = new URLSearchParams({
         offset: String(offset),
-        limit: String(PROJECTS_PAGE_SIZE),
+        limit: String(projectsPageSize),
         search,
         status: filter
       });
@@ -51,7 +51,7 @@ export function OwnerProjectsComponent({ data, currentUser, search, filter, setS
       const projects = result as Project[];
       if (controller.signal.aborted) return;
       setPageProjects((current) => replace ? projects : [...current, ...projects]);
-      setHasMoreProjects(projects.length === PROJECTS_PAGE_SIZE);
+      setHasMoreProjects(projects.length === projectsPageSize);
     } catch (error) {
       if (!controller.signal.aborted) {
         console.error("Unable to load another project page:", error);
@@ -64,7 +64,7 @@ export function OwnerProjectsComponent({ data, currentUser, search, filter, setS
         setLoadingProjects(false);
       }
     }
-  }, [filter, search]);
+  }, [filter, projectsPageSize, search]);
 
   useEffect(() => {
     activeRequestRef.current?.abort();
@@ -94,5 +94,5 @@ export function OwnerProjectsComponent({ data, currentUser, search, filter, setS
     return <div className="feature-page owner-projects-page"><ProjectDetails project={selectedProject} data={data} role="Owner" currentUser={currentUser} onBack={() => setSelectedProjectId(null)} onEdit={onEditProject} onCreate={onCreate} onToast={onToast} /></div>;
   }
 
-  return <div className="feature-page owner-projects-page"><section className="panel feature-panel"><div className="list-toolbar owner-projects-toolbar"><div className="search-box"><span>⌕</span><input aria-label="Search projects" placeholder="Search projects, sites, clients..." value={search} onChange={(event) => setSearch(event.target.value)} /></div><div className="toolbar-actions"><button className="button button-primary" onClick={() => onCreate("project")}>＋ New project</button></div></div><ProjectCards projects={pageProjects} onOpen={(project) => setSelectedProjectId(project.id)} />{projectsLoadError ? <div className="projects-load-error" role="alert">{projectsLoadError} <button className="text-link" onClick={() => void loadProjectPage(pageProjects.length, pageProjects.length === 0)}>Retry</button></div> : hasMoreProjects && (typeof IntersectionObserver === "undefined" ? <button className="button button-outline projects-load-fallback" onClick={() => void loadProjectPage(pageProjects.length, false)} disabled={loadingProjects}>{loadingProjects ? "Loading…" : "Load 5 more projects"}</button> : <div ref={loadMoreRef} className="projects-load-sentinel" role="status" aria-live="polite">{loadingProjects ? "Loading projects…" : "Scroll to load more projects"}</div>)}</section></div>;
+  return <div className="feature-page owner-projects-page"><section className="panel feature-panel"><div className="list-toolbar owner-projects-toolbar"><div className="search-box"><span>⌕</span><input aria-label="Search projects" placeholder="Search projects, sites, clients..." value={search} onChange={(event) => setSearch(event.target.value)} /></div><div className="toolbar-actions"><button className="button button-primary" onClick={() => onCreate("project")}>＋ New project</button></div></div><ProjectCards projects={pageProjects} onOpen={(project) => setSelectedProjectId(project.id)} />{projectsLoadError ? <div className="projects-load-error" role="alert">{projectsLoadError} <button className="text-link" onClick={() => void loadProjectPage(pageProjects.length, pageProjects.length === 0)}>Retry</button></div> : hasMoreProjects && (typeof IntersectionObserver === "undefined" ? <button className="button button-outline projects-load-fallback" onClick={() => void loadProjectPage(pageProjects.length, false)} disabled={loadingProjects}>{loadingProjects ? "Loading…" : `Load ${projectsPageSize} more projects`}</button> : <div ref={loadMoreRef} className="projects-load-sentinel" role="status" aria-live="polite">{loadingProjects ? "Loading projects…" : "Scroll to load more projects"}</div>)}</section></div>;
 }

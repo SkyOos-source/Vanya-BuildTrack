@@ -3,6 +3,7 @@ import type { Project, Role, WorkRequest } from "./types";
 import { apiFetch } from "./api";
 import { compressImageFile, withRetryGuidance } from "./utils";
 import { ImageAttachments, StatusBadge } from "./components";
+import { RecordPagination, useResponsivePageSize } from "./pagination";
 
 type SelectedPhoto = { name: string; image: string };
 
@@ -13,6 +14,7 @@ export function WorkRequestsPage({ role, currentUser, projects, refreshKey, onTo
   refreshKey: number;
   onToast: (message: string) => void;
 }) {
+  const requestsPerPage = useResponsivePageSize(5, 10);
   const [requests, setRequests] = useState<WorkRequest[]>([]);
   const [project, setProject] = useState(projects[0]?.name ?? "");
   const [description, setDescription] = useState("");
@@ -23,9 +25,15 @@ export function WorkRequestsPage({ role, currentUser, projects, refreshKey, onTo
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [requestPage, setRequestPage] = useState(1);
   const submissionInFlight = useRef(false);
   const reviewsInFlight = useRef(new Set<string>());
   const isClient = role === "Client";
+  const currentRequestPage = Math.min(requestPage, Math.max(1, Math.ceil(requests.length / requestsPerPage)));
+  const requestPageRecords = requests.slice(
+    (currentRequestPage - 1) * requestsPerPage,
+    currentRequestPage * requestsPerPage
+  );
 
   useEffect(() => {
     let active = true;
@@ -54,6 +62,10 @@ export function WorkRequestsPage({ role, currentUser, projects, refreshKey, onTo
       setProject(projects[0]?.name ?? "");
     }
   }, [project, projects]);
+
+  useEffect(() => {
+    setRequestPage(1);
+  }, [requests.length, role]);
 
   const addPhotos = async (files: File[]) => {
     setFormError("");
@@ -172,7 +184,7 @@ export function WorkRequestsPage({ role, currentUser, projects, refreshKey, onTo
       {loading ? <div className="inline-empty" role="status">Loading work requests…</div>
         : loadError ? <div className="inline-empty" role="alert">{loadError} <button className="text-link" onClick={() => setRetry((current) => current + 1)}>Retry</button></div>
           : requests.length === 0 ? <div className="work-request-empty"><span aria-hidden="true">✦</span><strong>No work requests yet</strong><p>{isClient ? "Your submitted requests will appear here." : "New client requests for your projects will appear here."}</p></div>
-            : <div className="work-request-list">{requests.map((request) => <article className="work-request-card" key={request.id}>
+            : <div className="work-request-list">{requestPageRecords.map((request) => <article className="work-request-card" key={request.id}>
               <div className="work-request-card-header">
                 <div><span className="panel-kicker">{request.id} · {request.project}</span><h3>{request.description}</h3></div>
                 <StatusBadge status={request.status} />
@@ -187,6 +199,7 @@ export function WorkRequestsPage({ role, currentUser, projects, refreshKey, onTo
                 </div>}
               </div>
             </article>)}</div>}
+      <RecordPagination page={currentRequestPage} totalItems={requests.length} pageSize={requestsPerPage} onPageChange={setRequestPage} />
     </section>
   </div>;
 }

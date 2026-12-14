@@ -12,27 +12,9 @@ import { PalettePicker } from "./palette";
 import { WorkRequestsPage } from "./work-requests-page";
 import { ReportsPage } from "./reports-page";
 import { getProjectEngineers, sameAssignmentName } from "./project-assignments";
+import { RecordPagination, useResponsivePageSize } from "./pagination";
 
 export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
-
-const RECORDS_PER_PAGE = 10;
-const AUDIT_LOGS_PER_PAGE = 20;
-const WORK_PROGRESS_PAGE_SIZE = 5;
-
-function RecordPagination({ page, totalItems, pageSize = RECORDS_PER_PAGE, onPageChange }: { page: number; totalItems: number; pageSize?: number; onPageChange: (page: number) => void }) {
-  const totalPages = Math.ceil(totalItems / pageSize);
-  if (totalPages <= 1) return null;
-  const firstItem = (page - 1) * pageSize + 1;
-  const lastItem = Math.min(page * pageSize, totalItems);
-  return <div className="attendance-request-pagination">
-    <span>Showing {firstItem}–{lastItem} of {totalItems}</span>
-    <div>
-      <button className="button button-outline" type="button" disabled={page === 1} onClick={() => onPageChange(page - 1)}>Previous</button>
-      <span>Page {page} of {totalPages}</span>
-      <button className="button button-outline" type="button" disabled={page === totalPages} onClick={() => onPageChange(page + 1)}>Next</button>
-    </div>
-  </div>;
-}
 
 function localDateKey(value?: string) {
   if (!value) return "";
@@ -61,6 +43,9 @@ function isAssignedToClient(project: Project, client: Person) {
 }
 
 export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
+  const recordsPerPage = useResponsivePageSize(5, 10);
+  const auditLogsPerPage = useResponsivePageSize(10, 20);
+  const workProgressPageSize = useResponsivePageSize(5, 10);
   const [rating, setRating] = useState(5);
   const [expenseForApproval, setExpenseForApproval] = useState<Expense | null>(null);
   const [expenseApprovalBusy, setExpenseApprovalBusy] = useState(false);
@@ -82,6 +67,16 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [expensePage, setExpensePage] = useState(1);
   const [fundRequestPage, setFundRequestPage] = useState(1);
   const [auditLogsPage, setAuditLogsPage] = useState(1);
+  const [quotationPage, setQuotationPage] = useState(1);
+  const [paymentPage, setPaymentPage] = useState(1);
+  const [materialAssignmentPage, setMaterialAssignmentPage] = useState(1);
+  const [materialLogPage, setMaterialLogPage] = useState(1);
+  const [materialCategoryPage, setMaterialCategoryPage] = useState(1);
+  const [materialPage, setMaterialPage] = useState(1);
+  const [progressUpdateCount, setProgressUpdateCount] = useState(recordsPerPage);
+  const [timelineCount, setTimelineCount] = useState(recordsPerPage);
+  const [feedbackPage, setFeedbackPage] = useState(1);
+  const [projectViewCount, setProjectViewCount] = useState(recordsPerPage);
   const [allocationAssigneeFilter, setAllocationAssigneeFilter] = useState("All");
   const [allocationDateFilter, setAllocationDateFilter] = useState("");
   const [expenseProjectFilter, setExpenseProjectFilter] = useState("All");
@@ -95,6 +90,9 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [personUpdateBusy, setPersonUpdateBusy] = useState(false);
   const personUpdateInFlight = useRef(false);
   const workProgressSentinelRef = useRef<HTMLDivElement>(null);
+  const projectViewLoadMoreRef = useRef<HTMLDivElement>(null);
+  const progressUpdateSentinelRef = useRef<HTMLDivElement>(null);
+  const timelineSentinelRef = useRef<HTMLDivElement>(null);
   const workProgressRequestRef = useRef<AbortController | null>(null);
   const workProgressRequestInFlightRef = useRef(false);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
@@ -183,13 +181,33 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     (role !== "Employee" || log.engineer === currentUser) &&
     (materialLogProjectFilter === "All" || log.project === materialLogProjectFilter)
   );
+  const currentMaterialCategoryPage = Math.min(materialCategoryPage, Math.max(1, Math.ceil(data.materialCategories.length / recordsPerPage)));
+  const currentMaterialPage = Math.min(materialPage, Math.max(1, Math.ceil(data.materials.length / recordsPerPage)));
+  const currentMaterialAssignmentPage = Math.min(materialAssignmentPage, Math.max(1, Math.ceil(materialAssignmentRows.length / recordsPerPage)));
+  const currentMaterialLogPage = Math.min(materialLogPage, Math.max(1, Math.ceil(visibleMaterialLogs.length / recordsPerPage)));
+  const materialCategoryPageRecords = data.materialCategories.slice(
+    (currentMaterialCategoryPage - 1) * recordsPerPage,
+    currentMaterialCategoryPage * recordsPerPage
+  );
+  const materialPageRecords = data.materials.slice(
+    (currentMaterialPage - 1) * recordsPerPage,
+    currentMaterialPage * recordsPerPage
+  );
+  const materialAssignmentPageRecords = materialAssignmentRows.slice(
+    (currentMaterialAssignmentPage - 1) * recordsPerPage,
+    currentMaterialAssignmentPage * recordsPerPage
+  );
+  const materialLogPageRecords = visibleMaterialLogs.slice(
+    (currentMaterialLogPage - 1) * recordsPerPage,
+    currentMaterialLogPage * recordsPerPage
+  );
   const [ownerAuditLogs, setOwnerAuditLogs] = useState<OwnerAuditLog[]>([]);
   const [auditLogsError, setAuditLogsError] = useState("");
   const [auditLogsLoading, setAuditLogsLoading] = useState(false);
-  const currentAuditLogsPage = Math.min(auditLogsPage, Math.max(1, Math.ceil(ownerAuditLogs.length / AUDIT_LOGS_PER_PAGE)));
+  const currentAuditLogsPage = Math.min(auditLogsPage, Math.max(1, Math.ceil(ownerAuditLogs.length / auditLogsPerPage)));
   const visibleAuditLogs = ownerAuditLogs.slice(
-    (currentAuditLogsPage - 1) * AUDIT_LOGS_PER_PAGE,
-    currentAuditLogsPage * AUDIT_LOGS_PER_PAGE
+    (currentAuditLogsPage - 1) * auditLogsPerPage,
+    currentAuditLogsPage * auditLogsPerPage
   );
   const loadOwnerAuditLogs = async () => {
     if (role !== "Owner" || page !== "Logs") return;
@@ -222,12 +240,34 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       : role === "ProjectManager"
         ? projects
         : projects.filter((project) => clientProjectName && sameAssignmentName(project.name, clientProjectName));
+  const projectViewItems = scopedProjects.slice(0, projectViewCount);
+  const hasMoreProjectViewItems = projectViewCount < scopedProjects.length;
+  useEffect(() => {
+    setProjectViewCount(recordsPerPage);
+  }, [page, recordsPerPage]);
+  useEffect(() => {
+    const sentinel = projectViewLoadMoreRef.current;
+    if (!sentinel || !hasMoreProjectViewItems || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setProjectViewCount((count) => Math.min(count + recordsPerPage, scopedProjects.length));
+      }
+    }, { rootMargin: "200px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreProjectViewItems, recordsPerPage, scopedProjects.length]);
   const selectedProject = scopedProjects.find((project) => project.id === selectedProjectId);
   const visibleQuotes = role === "Client"
     ? data.quotes.filter((quote) => quote.clientEmail?.toLowerCase() === clientEmail)
     : data.quotes;
+  const filteredQuotes = visibleQuotes.filter((item) => filter === "All" || item.status === filter);
+  const currentQuotationPage = Math.min(quotationPage, Math.max(1, Math.ceil(filteredQuotes.length / recordsPerPage)));
+  const quotationPageRecords = filteredQuotes.slice(
+    (currentQuotationPage - 1) * recordsPerPage,
+    currentQuotationPage * recordsPerPage
+  );
   const quotationGroups = new Map<string, Quote[]>();
-  for (const quote of visibleQuotes) {
+  for (const quote of quotationPageRecords) {
     const projectQuotes = quotationGroups.get(quote.project) ?? [];
     projectQuotes.push(quote);
     quotationGroups.set(quote.project, projectQuotes);
@@ -263,6 +303,11 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   );
   const filteredPayments = projectPayments.filter((payment) =>
     paymentProjectFilter === "All" || payment.project === paymentProjectFilter
+  );
+  const currentPaymentPage = Math.min(paymentPage, Math.max(1, Math.ceil(filteredPayments.length / recordsPerPage)));
+  const paymentPageRecords = filteredPayments.slice(
+    (currentPaymentPage - 1) * recordsPerPage,
+    currentPaymentPage * recordsPerPage
   );
   const recordedPaymentTotal = filteredPayments.reduce((total, payment) => total + payment.amount, 0);
   const cashPaymentTotal = filteredPayments.filter((payment) => payment.method === "Cash")
@@ -305,20 +350,20 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     if (expenseDateFilter && localDateKey(item.date) !== expenseDateFilter) return false;
     return true;
   });
-  const currentAllocationPage = Math.min(allocationPage, Math.max(1, Math.ceil(filteredExpenseAllocations.length / RECORDS_PER_PAGE)));
-  const currentExpensePage = Math.min(expensePage, Math.max(1, Math.ceil(filteredExpenses.length / RECORDS_PER_PAGE)));
-  const currentFundRequestPage = Math.min(fundRequestPage, Math.max(1, Math.ceil(fundRequests.length / RECORDS_PER_PAGE)));
+  const currentAllocationPage = Math.min(allocationPage, Math.max(1, Math.ceil(filteredExpenseAllocations.length / recordsPerPage)));
+  const currentExpensePage = Math.min(expensePage, Math.max(1, Math.ceil(filteredExpenses.length / recordsPerPage)));
+  const currentFundRequestPage = Math.min(fundRequestPage, Math.max(1, Math.ceil(fundRequests.length / recordsPerPage)));
   const allocationPageRecords = filteredExpenseAllocations.slice(
-    (currentAllocationPage - 1) * RECORDS_PER_PAGE,
-    currentAllocationPage * RECORDS_PER_PAGE
+    (currentAllocationPage - 1) * recordsPerPage,
+    currentAllocationPage * recordsPerPage
   );
   const expensePageRecords = filteredExpenses.slice(
-    (currentExpensePage - 1) * RECORDS_PER_PAGE,
-    currentExpensePage * RECORDS_PER_PAGE
+    (currentExpensePage - 1) * recordsPerPage,
+    currentExpensePage * recordsPerPage
   );
   const fundRequestPageRecords = fundRequests.slice(
-    (currentFundRequestPage - 1) * RECORDS_PER_PAGE,
-    currentFundRequestPage * RECORDS_PER_PAGE
+    (currentFundRequestPage - 1) * recordsPerPage,
+    currentFundRequestPage * recordsPerPage
   );
   useEffect(() => {
     setExpensePage(1);
@@ -329,6 +374,31 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   useEffect(() => {
     setAllocationPage(1);
   }, [allocationAssigneeFilter, allocationDateFilter, page]);
+  useEffect(() => {
+    setQuotationPage(1);
+  }, [filter, page]);
+  useEffect(() => {
+    setPaymentPage(1);
+  }, [paymentProjectFilter, page]);
+  useEffect(() => {
+    setMaterialAssignmentPage(1);
+  }, [materialProjectFilter, materialActivityStatusFilter, page]);
+  useEffect(() => {
+    setMaterialLogPage(1);
+  }, [materialLogProjectFilter, page]);
+  useEffect(() => {
+    setMaterialCategoryPage(1);
+    setMaterialPage(1);
+  }, [page]);
+  useEffect(() => {
+    setProgressUpdateCount(recordsPerPage);
+  }, [workProgressDate, workProgressProject, page, recordsPerPage]);
+  useEffect(() => {
+    setTimelineCount(recordsPerPage);
+  }, [timelineProject, page, recordsPerPage]);
+  useEffect(() => {
+    setFeedbackPage(1);
+  }, [page]);
   const newestProgressUpdateId = data.activities.find((item) => item.kind === "progress")?.id ?? "";
   const loadWorkProgressPage = useCallback(async (offset: number, replace: boolean) => {
     if (workProgressRequestInFlightRef.current) return;
@@ -341,7 +411,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     try {
       const params = buildWorkProgressQuery({
         offset,
-        limit: WORK_PROGRESS_PAGE_SIZE,
+        limit: workProgressPageSize,
         project: workProgressProject,
         date: workProgressDate,
         timezoneOffset: new Date().getTimezoneOffset()
@@ -353,7 +423,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       const records = result as Activity[];
       if (controller.signal.aborted) return;
       setWorkProgressPageItems((current) => replace ? records : [...current, ...records]);
-      setHasMoreWorkProgress(records.length === WORK_PROGRESS_PAGE_SIZE);
+      setHasMoreWorkProgress(records.length === workProgressPageSize);
     } catch (error) {
       if (!controller.signal.aborted) {
         console.error("Unable to load work progress page:", error);
@@ -366,7 +436,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         setLoadingWorkProgress(false);
       }
     }
-  }, [workProgressDate, workProgressProject]);
+  }, [workProgressDate, workProgressProject, workProgressPageSize]);
   useEffect(() => {
     if (page !== "Work Progress") return;
     workProgressRequestRef.current?.abort();
@@ -396,6 +466,42 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     (role !== "Employee" || (item.actor === currentUser && scopedProjects.some((project) => project.name === item.project))) &&
     (workProgressProject === "All" || item.project === workProgressProject) &&
     (!workProgressDate || localDateKey(item.createdAt) === workProgressDate)
+  );
+  const progressUpdateViewItems = engineerUpdates.slice(0, progressUpdateCount);
+  const hasMoreProgressUpdates = progressUpdateCount < engineerUpdates.length;
+  useEffect(() => {
+    const sentinel = progressUpdateSentinelRef.current;
+    if (!sentinel || !hasMoreProgressUpdates || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setProgressUpdateCount((count) => Math.min(count + recordsPerPage, engineerUpdates.length));
+      }
+    }, { rootMargin: "200px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [engineerUpdates.length, hasMoreProgressUpdates, recordsPerPage]);
+  const timelineItems = data.activities.filter((item) =>
+    item.kind === "progress" &&
+    scopedProjects.some((project) => project.name === item.project) &&
+    (timelineProject === "All" || item.project === timelineProject)
+  );
+  const timelineViewItems = timelineItems.slice(0, timelineCount);
+  const hasMoreTimelineItems = timelineCount < timelineItems.length;
+  useEffect(() => {
+    const sentinel = timelineSentinelRef.current;
+    if (!sentinel || !hasMoreTimelineItems || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setTimelineCount((count) => Math.min(count + recordsPerPage, timelineItems.length));
+      }
+    }, { rootMargin: "200px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreTimelineItems, recordsPerPage, timelineItems.length]);
+  const currentFeedbackPage = Math.min(feedbackPage, Math.max(1, Math.ceil(data.feedback.length / recordsPerPage)));
+  const feedbackPageRecords = data.feedback.slice(
+    (currentFeedbackPage - 1) * recordsPerPage,
+    currentFeedbackPage * recordsPerPage
   );
   const selectedWorkProgressPhotos = selectedWorkProgress
     ? (selectedWorkProgress.attachments?.length
@@ -434,9 +540,9 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const renderPeople = (people: Person[], engineers = false) => {
     const currentPage = engineers ? engineerPage : clientPage;
     const setPage = engineers ? setEngineerPage : setClientPage;
-    const pageCount = Math.max(1, Math.ceil(people.length / RECORDS_PER_PAGE));
+    const pageCount = Math.max(1, Math.ceil(people.length / recordsPerPage));
     const page = Math.min(currentPage, pageCount);
-    const visiblePeople = people.slice((page - 1) * RECORDS_PER_PAGE, page * RECORDS_PER_PAGE);
+    const visiblePeople = people.slice((page - 1) * recordsPerPage, page * recordsPerPage);
     return <>
       {people.length > 0
         ? <div className="data-table-wrap"><table className="data-table people-table">
@@ -452,7 +558,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           </tr>)}</tbody>
         </table></div>
         : <p className="people-empty">No people in this section yet.</p>}
-      <RecordPagination page={page} totalItems={people.length} onPageChange={setPage} />
+      <RecordPagination page={page} totalItems={people.length} pageSize={recordsPerPage} onPageChange={setPage} />
     </>;
   };
 
@@ -476,13 +582,15 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   return <div className={`feature-page ${page === "Expenses" ? "expenses-feature-page" : ""} ${page === "Payments" ? "payment-feature-page" : ""} ${(role === "Employee" || role === "ProjectManager") && page === "Expenses" ? "assigned-expenses-feature-page" : ""} ${role === "Employee" && page === "Materials" ? "engineer-materials-feature-page" : ""} ${role === "ProjectManager" && page === "Materials" ? "project-manager-materials-feature-page" : ""}`}>
     {projectView && (selectedProject
       ? <ProjectDetails project={selectedProject} data={data} role={role} currentUser={currentUser} onBack={() => setSelectedProjectId(null)} onEdit={onEditProject} onCreate={onCreate} onToast={onToast} />
-      : <section className="panel feature-panel"><div className="list-toolbar"><div className="search-box"><span>⌕</span><input aria-label="Search projects" placeholder="Search projects, sites, clients..." value={search} onChange={(event) => setSearch(event.target.value)} /></div>{(role === "Owner" || role === "ProjectManager") && <div className="toolbar-actions"><button className="button button-primary" onClick={() => onCreate("project")}>＋ New project</button></div>}</div><ProjectCards projects={scopedProjects} onOpen={(project) => setSelectedProjectId(project.id)} /></section>)}
+      : <section className="panel feature-panel"><div className="list-toolbar"><div className="search-box"><span>⌕</span><input aria-label="Search projects" placeholder="Search projects, sites, clients..." value={search} onChange={(event) => setSearch(event.target.value)} /></div>{(role === "Owner" || role === "ProjectManager") && <div className="toolbar-actions"><button className="button button-primary" onClick={() => onCreate("project")}>＋ New project</button></div>}</div><ProjectCards projects={projectViewItems} onOpen={(project) => setSelectedProjectId(project.id)} />{hasMoreProjectViewItems && (typeof IntersectionObserver === "undefined"
+        ? <button className="button button-outline projects-load-fallback" type="button" onClick={() => setProjectViewCount((count) => Math.min(count + recordsPerPage, scopedProjects.length))}>Load {recordsPerPage} more projects</button>
+        : <div ref={projectViewLoadMoreRef} className="projects-load-sentinel" role="status" aria-live="polite">Scroll to load more projects</div>)}</section>)}
     {page === "Quotations" && <section className="panel feature-panel"><div className="list-toolbar"><div><span className="panel-kicker">PROJECT PROPOSALS</span><h2 className="list-title">{role === "Client" ? "Quotations for you" : "Quotations & add-on work"}</h2></div><div className="toolbar-actions"><select className="select-button" aria-label="Filter quotations" value={filter} onChange={(event) => setFilter(event.target.value)}><option>All</option><option>Available</option></select>{(role === "Owner" || role === "ProjectManager") && <button className="button button-primary" onClick={() => onCreate("quote")}>＋ New quotation</button>}</div></div>{role === "Client" ? <div className="quotation-project-list">{Array.from(quotationGroups, ([projectName, projectQuotes]) => {
       const filteredQuotes = projectQuotes.filter((quote) => filter === "All" || quote.status === filter);
       if (filteredQuotes.length === 0) return null;
       const projectTotal = projectQuotes.reduce((total, quote) => total + quote.amount, 0);
       return <section className="quotation-project-group" key={projectName}><header><div><span className="panel-kicker">PROJECT QUOTATIONS</span><h3>{projectName}</h3></div><div><small>COMBINED TOTAL</small><strong>{formatCurrency(projectTotal)}</strong></div></header><div className="quote-list">{filteredQuotes.map((quote) => <article className="quote-row" key={quote.id}><span className="quote-file-icon">▤</span><div className="quote-row-main"><strong>{quote.title}</strong><span>{quote.id} · {quote.date}</span></div><strong className="quote-row-amount">{formatCurrency(quote.amount)}</strong><StatusBadge status={quote.status} />{quote.attachment ? <QuotationPdfPreview attachment={quote.attachment} title={quote.title} /> : <button className="icon-button" onClick={() => onToast(`Opening ${quote.id} preview.`)} aria-label={`Open quotation ${quote.id}`}>↗</button>}</article>)}</div></section>;
-    })}</div> : <div className="quote-list">{visibleQuotes.filter((item) => filter === "All" || item.status === filter).map((quote) => <article className="quote-row" key={quote.id}><span className="quote-file-icon">▤</span><div className="quote-row-main"><strong>{quote.title}</strong><span>{quote.id} · {quote.project} · {quote.date}</span></div><div className="quote-row-client"><small>CLIENT</small><strong>{quote.client}</strong></div><strong className="quote-row-amount">{formatCurrency(quote.amount)}</strong><StatusBadge status={quote.status} />{quote.attachment ? <QuotationPdfPreview attachment={quote.attachment} title={quote.title} /> : <button className="icon-button" onClick={() => onToast(`Opening ${quote.id} preview.`)} aria-label={`Open quotation ${quote.id}`}>↗</button>}</article>)}</div>}</section>}
+    })}</div> : <div className="quote-list">{quotationPageRecords.map((quote) => <article className="quote-row" key={quote.id}><span className="quote-file-icon">▤</span><div className="quote-row-main"><strong>{quote.title}</strong><span>{quote.id} · {quote.project} · {quote.date}</span></div><div className="quote-row-client"><small>CLIENT</small><strong>{quote.client}</strong></div><strong className="quote-row-amount">{formatCurrency(quote.amount)}</strong><StatusBadge status={quote.status} />{quote.attachment ? <QuotationPdfPreview attachment={quote.attachment} title={quote.title} /> : <button className="icon-button" onClick={() => onToast(`Opening ${quote.id} preview.`)} aria-label={`Open quotation ${quote.id}`}>↗</button>}</article>)}</div>}<RecordPagination page={currentQuotationPage} totalItems={filteredQuotes.length} pageSize={recordsPerPage} onPageChange={setQuotationPage} /></section>}
     {page === "Payments" && <>
       <section className="payment-summary-grid" aria-label="Payment totals">
         <article className="payment-summary-stat"><span>Recorded total</span><strong>{formatCurrency(recordedPaymentTotal)}</strong><small>{filteredPayments.length} {filteredPayments.length === 1 ? "payment" : "payments"}</small></article>
@@ -517,13 +625,14 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           </div>
         </div>
         {filteredPayments.length
-          ? <div className="payment-history-list">{filteredPayments.map((payment: Payment) => <article className="payment-history-row" key={payment.id}>
+          ? <div className="payment-history-list">{paymentPageRecords.map((payment: Payment) => <article className="payment-history-row" key={payment.id}>
             <div className="payment-history-amount"><strong>{formatCurrency(payment.amount)}</strong><span>{payment.method}</span></div>
             <div className="payment-history-project"><strong>{payment.project}</strong><span>{payment.date}{payment.note ? ` · ${payment.note}` : ""}</span></div>
             <div className="payment-history-recorder"><strong>{payment.recordedBy}</strong><span>Recorded by {payment.recordedByRole.toLowerCase()}</span></div>
             {payment.proofImage && <ImageAttachments images={[payment.proofImage]} label={`Payment proof uploaded by ${payment.recordedBy}`} />}
           </article>)}</div>
           : <p className="project-details-empty">{data.projects.length ? "No payments match this project filter yet." : "No assigned projects are available for payment tracking."}</p>}
+        <RecordPagination page={currentPaymentPage} totalItems={filteredPayments.length} pageSize={recordsPerPage} onPageChange={setPaymentPage} />
       </section>
     </>}
     {(role === "Employee" || role === "ProjectManager") && page === "Expenses" && <section className="financial-summary-card engineer-expense-summary" aria-label="Your expense summary">
@@ -555,14 +664,14 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
               : `Assigned ${allocation.assignedAt}${allocation.project ? ` · ${allocation.project}` : ""}`}</strong><span>{formatCurrency(allocation.spentAmount)} spent · {formatCurrency(allocation.remainingAmount)} remaining</span></div>
           <div><strong>{formatCurrency(allocation.amount)}</strong>{allocation.receipt && <ImageAttachments images={[allocation.receipt]} label={`${allocation.engineer} fund allocation receipt`} />}</div>
         </article>)}</div> : <div className="inline-empty">{role === "Owner" ? allocationDateFilter ? "No fund allocations match these filters." : allocationAssigneeFilter === "All" ? "No funds have been assigned to team members yet." : "No funds have been assigned to this team member yet." : role === "ProjectManager" ? "No funds have been assigned by you or to you yet." : "No funds have been assigned to you yet."}</div>}
-        <RecordPagination page={currentAllocationPage} totalItems={filteredExpenseAllocations.length} onPageChange={setAllocationPage} />
+        <RecordPagination page={currentAllocationPage} totalItems={filteredExpenseAllocations.length} pageSize={recordsPerPage} onPageChange={setAllocationPage} />
       </section>
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">FUND REQUESTS</span><h2 className="list-title">{role === "Employee" ? "Your fund requests" : "Team member fund requests"}</h2></div>
           {(role === "Employee" || role === "ProjectManager") && <button className="button button-outline" onClick={() => onCreate("expense")}>＋ Request extra funds</button>}
         </div>
         <ExpenseRows expenses={fundRequestPageRecords} detailed onApprove={role === "Owner" || role === "ProjectManager" ? setExpenseForApproval : undefined} onDecline={role === "Owner" || role === "ProjectManager" ? (expense) => { void onExpenseStatus(expense, "Declined"); } : undefined} canReview={canReviewFundRequest} />
-        <RecordPagination page={currentFundRequestPage} totalItems={fundRequests.length} onPageChange={setFundRequestPage} />
+        <RecordPagination page={currentFundRequestPage} totalItems={fundRequests.length} pageSize={recordsPerPage} onPageChange={setFundRequestPage} />
       </section>
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">MONEY IN MOTION</span><h2 className="list-title">Expenses & receipts</h2></div>
@@ -579,28 +688,33 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           </div>
         </div>
         <ExpenseRows expenses={expensePageRecords} detailed />
-        <RecordPagination page={currentExpensePage} totalItems={filteredExpenses.length} onPageChange={setExpensePage} />
+        <RecordPagination page={currentExpensePage} totalItems={filteredExpenses.length} pageSize={recordsPerPage} onPageChange={setExpensePage} />
       </section>
     </>}
     {page === "Progress Updates" && <section className="panel feature-panel"><div className="feature-intro"><div><span className="panel-kicker">FIELD REPORTING</span><h2>Progress updates</h2><p>Keep owners and clients up to date with work completed on site.</p></div><button className="button button-primary" onClick={() => onCreate("progress")}>＋ Submit daily update</button></div><div className="list-toolbar"><span className="panel-kicker">MY SITE UPDATES</span><div className="toolbar-actions"><select className="select-button" aria-label="Filter progress updates by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter progress updates by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>{engineerUpdates.length > 0
-      ? <div className="progress-update-list">{engineerUpdates.map(renderProgressRow)}</div>
-      : <div className="inline-empty">{workProgressDate ? "No work progress updates were shared on this date." : "No work progress updates have been shared yet."}</div>}</section>}
+      ? <div className="progress-update-list">{progressUpdateViewItems.map(renderProgressRow)}</div>
+      : <div className="inline-empty">{workProgressDate ? "No work progress updates were shared on this date." : "No work progress updates have been shared yet."}</div>}
+      {hasMoreProgressUpdates && (typeof IntersectionObserver === "undefined"
+        ? <button className="button button-outline projects-load-fallback" type="button" onClick={() => setProgressUpdateCount((count) => Math.min(count + recordsPerPage, engineerUpdates.length))}>Load {recordsPerPage} more updates</button>
+        : <div ref={progressUpdateSentinelRef} className="projects-load-sentinel" role="status" aria-live="polite">Scroll to load more updates</div>)}</section>}
     {page === "Materials" && <>
       {role === "ProjectManager" && <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">MATERIAL CATEGORIES</span><h2 className="list-title">Company material categories</h2></div><div className="toolbar-actions">
           <button className="button button-outline" onClick={() => onCreate("material-category")}>＋ Add category</button>
         </div></div>
         {data.materialCategories.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Category</th><th>Created by</th><th>Created</th></tr></thead><tbody>
-          {data.materialCategories.map((category) => <tr key={category.id}><td>{category.name}</td><td>{category.createdBy || "—"}</td><td>{category.createdAt}</td></tr>)}
+          {materialCategoryPageRecords.map((category) => <tr key={category.id}><td>{category.name}</td><td>{category.createdBy || "—"}</td><td>{category.createdAt}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No material categories have been created yet.</p>}
+        <RecordPagination page={currentMaterialCategoryPage} totalItems={data.materialCategories.length} pageSize={recordsPerPage} onPageChange={setMaterialCategoryPage} />
       </section>}
       {role === "ProjectManager" && <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">COMPANY MATERIALS</span><h2 className="list-title">Materials available to the company</h2></div><div className="toolbar-actions">
           <button className="button button-outline" onClick={() => onCreate("material")}>＋ Record materials</button>
         </div></div>
         {data.materials.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Category</th><th>Received</th><th>Used</th><th>In stock</th><th>Last updated</th></tr></thead><tbody>
-          {data.materials.map((material) => <tr key={material.id}><td>{material.material}</td><td>{material.category || "—"}</td><td>{material.received}</td><td>{material.used}</td><td>{material.stock}</td><td>{material.lastUpdated}</td></tr>)}
+          {materialPageRecords.map((material) => <tr key={material.id}><td>{material.material}</td><td>{material.category || "—"}</td><td>{material.received}</td><td>{material.used}</td><td>{material.stock}</td><td>{material.lastUpdated}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No company materials have been recorded yet.</p>}
+        <RecordPagination page={currentMaterialPage} totalItems={data.materials.length} pageSize={recordsPerPage} onPageChange={setMaterialPage} />
       </section>}
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">ASSIGNED & REQUESTED MATERIALS</span><h2 className="list-title">Assigned and requested materials</h2></div><div className="toolbar-actions">
@@ -610,8 +724,9 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           {role === "Employee" && <button className="button button-primary" onClick={() => onCreate("material-request")}>＋ Request material</button>}
         </div></div>
         {materialAssignmentRows.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Type</th><th>Material</th><th>Project / site</th><th>Quantity / balance</th><th>Submitted by</th><th>Date</th><th>Status</th><th>Note</th></tr></thead><tbody>
-          {materialAssignmentRows.map((item) => <tr key={item.id}><td>{item.type}</td><td>{item.material}</td><td>{item.project}</td><td>{item.quantity}</td><td>{item.submittedBy}</td><td>{item.date}</td><td><StatusBadge status={item.status} /></td><td>{item.note || "—"}</td></tr>)}
+          {materialAssignmentPageRecords.map((item) => <tr key={item.id}><td>{item.type}</td><td>{item.material}</td><td>{item.project}</td><td>{item.quantity}</td><td>{item.submittedBy}</td><td>{item.date}</td><td><StatusBadge status={item.status} /></td><td>{item.note || "—"}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No assigned materials or requests match this filter.</p>}
+        <RecordPagination page={currentMaterialAssignmentPage} totalItems={materialAssignmentRows.length} pageSize={recordsPerPage} onPageChange={setMaterialAssignmentPage} />
       </section>
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">MATERIAL LOGS</span><h2 className="list-title">Material usage logs</h2></div><div className="toolbar-actions">
@@ -619,8 +734,9 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           {(role === "Employee" || role === "ProjectManager" || role === "Owner") && <button className="button button-primary" onClick={() => onCreate("material-log")}>＋ Log material use</button>}
         </div></div>
         {visibleMaterialLogs.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Project / site</th><th>Used</th><th>Engineer</th><th>Logged</th><th>Note</th></tr></thead><tbody>
-          {visibleMaterialLogs.map((log) => <tr key={log.id}><td>{log.material}</td><td>{log.project}</td><td>{log.quantity} {log.unit}</td><td>{log.engineer}</td><td>{log.loggedAt}</td><td>{log.note || "—"}</td></tr>)}
+          {materialLogPageRecords.map((log) => <tr key={log.id}><td>{log.material}</td><td>{log.project}</td><td>{log.quantity} {log.unit}</td><td>{log.engineer}</td><td>{log.loggedAt}</td><td>{log.note || "—"}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No material usage logs match this filter.</p>}
+        <RecordPagination page={currentMaterialLogPage} totalItems={visibleMaterialLogs.length} pageSize={recordsPerPage} onPageChange={setMaterialLogPage} />
       </section>
     </>}
     {page === "Attendance" && <AttendancePage data={data} role={role} currentUser={currentUser} onSubmit={onAttendanceSubmit} onRegularize={onAttendanceRegularize} onReviewRequest={onAttendanceRequestReview} onReviewLeaveRequest={onAttendanceLeaveReview} />}
@@ -639,7 +755,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       {auditLogsError
         ? <p className="palette-settings-copy" role="alert">{auditLogsError}</p>
         : ownerAuditLogs.length > 0
-          ? <><div className="backup-list">{visibleAuditLogs.map((entry) => <article className="backup-row" key={entry.id}><span className="backup-file">↻</span><div><strong>{entry.action} {entry.resource}{entry.target ? ` · ${entry.target}` : ""}</strong><small>{entry.ownerName} ({entry.ownerEmail}) · {new Date(entry.createdAt).toLocaleString()}</small></div></article>)}</div><RecordPagination page={currentAuditLogsPage} totalItems={ownerAuditLogs.length} pageSize={AUDIT_LOGS_PER_PAGE} onPageChange={setAuditLogsPage} /></>
+          ? <><div className="backup-list">{visibleAuditLogs.map((entry) => <article className="backup-row" key={entry.id}><span className="backup-file">↻</span><div><strong>{entry.action} {entry.resource}{entry.target ? ` · ${entry.target}` : ""}</strong><small>{entry.ownerName} ({entry.ownerEmail}) · {new Date(entry.createdAt).toLocaleString()}</small></div></article>)}</div><RecordPagination page={currentAuditLogsPage} totalItems={ownerAuditLogs.length} pageSize={auditLogsPerPage} onPageChange={setAuditLogsPage} /></>
           : <p className="palette-settings-copy">{auditLogsLoading ? "Loading owner activity…" : "No owner actions have been recorded yet."}</p>}
     </section>}
     {page === "People" && (role === "Owner" || role === "ProjectManager") && <section className="panel feature-panel">
@@ -691,7 +807,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           : <div className="inline-empty">{workProgressProject !== "All" ? `No work progress updates were shared for ${workProgressProject}${workProgressDate ? " on this date" : ""}.` : workProgressDate ? "No work progress updates were shared on this date." : "No work progress updates have been shared yet."}</div>}
       {workProgressLoadError ? <div className="projects-load-error" role="alert">{workProgressLoadError} <button className="text-link" type="button" onClick={() => void loadWorkProgressPage(workProgressPageItems.length, workProgressPageItems.length === 0)}>Retry</button></div>
         : hasMoreWorkProgress && (typeof IntersectionObserver === "undefined"
-          ? <button className="button button-outline projects-load-fallback" type="button" onClick={() => void loadWorkProgressPage(workProgressPageItems.length, false)} disabled={loadingWorkProgress}>{loadingWorkProgress ? "Loading…" : "Load 5 more updates"}</button>
+          ? <button className="button button-outline projects-load-fallback" type="button" onClick={() => void loadWorkProgressPage(workProgressPageItems.length, false)} disabled={loadingWorkProgress}>{loadingWorkProgress ? "Loading…" : `Load ${workProgressPageSize} more updates`}</button>
           : <div ref={workProgressSentinelRef} className="projects-load-sentinel" role="status" aria-live="polite">{loadingWorkProgress ? "Loading work progress…" : "Scroll to load more updates"}</div>)}
     </section>}
     {(page === "Work Progress" || page === "Progress Updates") && selectedWorkProgress && <div className="client-progress-gallery-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedWorkProgress(null); }}>
@@ -712,8 +828,10 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         </div>
       </section>
     </div>}
-    {page === "Timeline" && <section className="panel feature-panel"><div className="list-toolbar"><div><span className="panel-kicker">PROJECT ACTIVITY</span><h2 className="list-title">Project timeline & updates</h2></div><div className="toolbar-actions"><select className="select-button" aria-label="Filter project timeline by project" value={timelineProject} onChange={(event) => setTimelineProject(event.target.value)}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><StatusBadge status="In progress" /></div></div><div className="timeline full-timeline">{data.activities.filter((item) => item.kind === "progress" && scopedProjects.some((project) => project.name === item.project) && (timelineProject === "All" || item.project === timelineProject)).map((item) => <div className="timeline-item timeline-done" key={item.id}><div className="timeline-marker">✓</div><div className="timeline-date">{item.createdAt ? new Date(item.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : item.time}</div><div className="timeline-content"><strong>{item.description || item.action}</strong><span>{item.project} · {item.actor}</span></div></div>)}</div></section>}
-    {page === "Feedback" && (role === "Owner" || role === "ProjectManager" || role === "Employee") && <section className="panel feature-panel"><div className="panel-heading compact"><div><span className="panel-kicker">CLIENT VOICE</span><h2>Project feedback & reviews</h2></div><span className="backup-count">{data.feedback.length} reviews</span></div><div className="quote-list">{data.feedback.map((item) => <article className="feedback-review" key={item.id}><span className="avatar">{initials(item.client)}</span><div><div className="review-title"><strong>{item.client}</strong><span className="aside-stars">{"★".repeat(item.rating)}</span></div><p>{item.comment}</p><small>{item.project} · {item.date}</small></div></article>)}</div></section>}
+    {page === "Timeline" && <section className="panel feature-panel"><div className="list-toolbar"><div><span className="panel-kicker">PROJECT ACTIVITY</span><h2 className="list-title">Project timeline & updates</h2></div><div className="toolbar-actions"><select className="select-button" aria-label="Filter project timeline by project" value={timelineProject} onChange={(event) => setTimelineProject(event.target.value)}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><StatusBadge status="In progress" /></div></div><div className="timeline full-timeline">{timelineViewItems.map((item) => <div className="timeline-item timeline-done" key={item.id}><div className="timeline-marker">✓</div><div className="timeline-date">{item.createdAt ? new Date(item.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : item.time}</div><div className="timeline-content"><strong>{item.description || item.action}</strong><span>{item.project} · {item.actor}</span></div></div>)}</div>{hasMoreTimelineItems && (typeof IntersectionObserver === "undefined"
+      ? <button className="button button-outline projects-load-fallback" type="button" onClick={() => setTimelineCount((count) => Math.min(count + recordsPerPage, timelineItems.length))}>Load {recordsPerPage} more updates</button>
+      : <div ref={timelineSentinelRef} className="projects-load-sentinel" role="status" aria-live="polite">Scroll to load more updates</div>)}</section>}
+    {page === "Feedback" && (role === "Owner" || role === "ProjectManager" || role === "Employee") && <section className="panel feature-panel"><div className="panel-heading compact"><div><span className="panel-kicker">CLIENT VOICE</span><h2>Project feedback & reviews</h2></div><span className="backup-count">{data.feedback.length} reviews</span></div><div className="quote-list">{feedbackPageRecords.map((item) => <article className="feedback-review" key={item.id}><span className="avatar">{initials(item.client)}</span><div><div className="review-title"><strong>{item.client}</strong><span className="aside-stars">{"★".repeat(item.rating)}</span></div><p>{item.comment}</p><small>{item.project} · {item.date}</small></div></article>)}</div><RecordPagination page={currentFeedbackPage} totalItems={data.feedback.length} pageSize={recordsPerPage} onPageChange={setFeedbackPage} /></section>}
     {page === "Feedback" && role === "Client" && <section className="panel feature-panel feedback-layout"><div><span className="panel-kicker">YOUR VOICE MATTERS</span><h2 className="list-title">Share your review</h2><p className="feature-subtitle">Your rating and comment will be saved for the project owner, then you’ll continue to Google to post it publicly.</p><form className="feedback-form" onSubmit={(event) => void submitClientFeedback(event)}><label>Project<select name="project" required defaultValue={scopedProjects[0]?.name}>{scopedProjects.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}</select></label><label>Your rating<div className="rating-stars" role="radiogroup" aria-label="Rate your experience">{[1, 2, 3, 4, 5].map((star) => <button type="button" key={star} aria-label={`${star} stars`} aria-checked={rating === star} role="radio" className={star <= rating ? "star-selected" : ""} disabled={feedbackSubmitting} onClick={() => setRating(star)}>★</button>)}</div><input type="hidden" name="rating" value={rating} /></label><label>Your review<textarea name="comment" required rows={4} maxLength={2000} placeholder="Share your experience with the project team..." /></label><button className="button button-primary" type="submit" disabled={feedbackSubmitting || !scopedProjects.length}>{feedbackSubmitting ? "Submitting…" : "Post review on Google ↗"}</button></form></div><aside className="feedback-aside"><span>★</span><p>Your review will be saved for the project owner before you continue to Google.</p><strong>Vanya BuildTrack</strong><small>BuildTrack and Google reviews</small></aside></section>}
     {personBeingEdited && <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!personUpdateBusy && event.target === event.currentTarget) setPersonBeingEdited(null); }}>
       <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="edit-person-title">
