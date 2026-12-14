@@ -69,6 +69,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [auditLogsPage, setAuditLogsPage] = useState(1);
   const [quotationPage, setQuotationPage] = useState(1);
   const [paymentPage, setPaymentPage] = useState(1);
+  const [paymentProjectPage, setPaymentProjectPage] = useState(1);
   const [materialAssignmentPage, setMaterialAssignmentPage] = useState(1);
   const [materialLogPage, setMaterialLogPage] = useState(1);
   const [materialCategoryPage, setMaterialCategoryPage] = useState(1);
@@ -320,6 +321,14 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       const payments = projectPayments.filter((payment) => payment.project === project.name);
       return { project, payments, receivedAmount: payments.reduce((total, payment) => total + payment.amount, 0) };
     });
+  const currentPaymentProjectPage = Math.min(
+    paymentProjectPage,
+    Math.max(1, Math.ceil(paymentReceivedByProject.length / recordsPerPage))
+  );
+  const paymentProjectPageRecords = paymentReceivedByProject.slice(
+    (currentPaymentProjectPage - 1) * recordsPerPage,
+    currentPaymentProjectPage * recordsPerPage
+  );
   const allocationAssignees = Array.from(new Map(visibleExpenseAllocations.map((allocation) => [
     `${allocation.assigneeRole ?? "Site Engineer"}:${allocation.engineer}`,
     `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"}`
@@ -379,6 +388,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   }, [filter, page]);
   useEffect(() => {
     setPaymentPage(1);
+    setPaymentProjectPage(1);
   }, [paymentProjectFilter, page]);
   useEffect(() => {
     setMaterialAssignmentPage(1);
@@ -597,12 +607,15 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         <article className="payment-summary-stat"><span>Cash payments</span><strong>{formatCurrency(cashPaymentTotal)}</strong><small>{filteredPayments.filter((payment) => payment.method === "Cash").length} records</small></article>
         <article className="payment-summary-stat"><span>Online payments</span><strong>{formatCurrency(onlinePaymentTotal)}</strong><small>{filteredPayments.filter((payment) => payment.method === "Online").length} records</small></article>
       </section>
-      {paymentReceivedByProject.length > 0 && <section className="payment-progress-grid" aria-label="Payments received by project">
-        {paymentReceivedByProject.map(({ project, payments, receivedAmount }) => <article className="payment-progress-card" key={project.id}>
+      {paymentReceivedByProject.length > 0 && <>
+        <section className="payment-progress-grid" aria-label="Payments received by project">
+        {paymentProjectPageRecords.map(({ project, payments, receivedAmount }) => <article className="payment-progress-card" key={project.id}>
           <div><strong>{project.name}</strong><b>{formatCurrency(receivedAmount)}</b></div>
           <small>{payments.length} {payments.length === 1 ? "payment" : "payments"} received</small>
         </article>)}
-      </section>}
+        </section>
+        <RecordPagination page={currentPaymentProjectPage} totalItems={paymentReceivedByProject.length} pageSize={recordsPerPage} onPageChange={setPaymentProjectPage} />
+      </>}
       {data.paymentRequests?.some((request) => request.status === "Pending") && <section className="panel feature-panel" aria-label="Payment requests">
         <div className="list-toolbar"><div><span className="panel-kicker">{role === "Client" ? "AWAITING YOUR PAYMENT" : "OUTSTANDING REQUESTS"}</span><h2 className="list-title">{role === "Client" ? "Payment requests for you" : "Payment requests"}</h2></div></div>
         <div className="payment-history-list">{data.paymentRequests.filter((request) => request.status === "Pending").map((request) => <article className="payment-history-row" key={request.id}>
