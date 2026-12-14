@@ -189,7 +189,7 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
       <div className="toolbar-actions">
         {project.progress >= 100 && <button className="button button-primary" type="button" onClick={() => { setCompletionReportGeneratedAt(new Date()); setShowCompletionReport(true); }}>View completion report</button>}
         {(role === "Owner" || role === "ProjectManager") && project.progress >= 100 && <button className="button button-outline" type="button" disabled={completionExportBusy || completionExportDone} onClick={() => void exportAndCompleteProject()}>{completionExportBusy ? "Preparing project package…" : completionExportDone ? "Project completed" : completionCleanupExportId ? "Retry file cleanup" : "Complete project"}</button>}
-        {(role === "Owner" || role === "ProjectManager") && onEdit && <button className="button button-outline" onClick={() => onEdit(project)}>{role === "Owner" ? "Edit site & assignments" : "Edit details"}</button>}
+        {(role === "Owner" || role === "ProjectManager") && onEdit && <button className="button button-outline" onClick={() => onEdit(project)}>{role === "Owner" ? "Edit site & engineers" : "Edit details"}</button>}
         <button className="button button-outline" onClick={onBack}>← Back to projects</button>
       </div>
     </div>

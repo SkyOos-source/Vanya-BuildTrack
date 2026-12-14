@@ -114,8 +114,6 @@ export const commonRecordFields = {
   project: optionalTextInput,
   engineer: optionalTextInput,
   engineers: optionalTextListInput,
-  projectManager: optionalTextInput,
-  projectManagers: optionalTextListInput,
   assignee: optionalTextInput,
   assigneeRole: optionalTextInput,
   date: optionalTextInput,

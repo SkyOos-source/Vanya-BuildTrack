@@ -393,8 +393,6 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/projects") {
-      body.projectManagers = [session.name];
-      body.projectManager = session.name;
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/people") {

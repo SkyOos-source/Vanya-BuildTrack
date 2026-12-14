@@ -11,8 +11,6 @@ const projectBodySchema = yup.object({
   site: optionalTextInput,
   engineer: optionalTextInput,
   engineers: optionalTextListInput,
-  projectManager: optionalTextInput,
-  projectManagers: optionalTextListInput,
   client: optionalTextInput,
   status: optionalTextInput,
   dueDate: optionalTextInput,
@@ -35,7 +33,7 @@ export function listProjects(options: { offset?: number; limit?: number; search?
     : matchingProjects.slice(offset, offset + options.limit);
 }
 
-function selectedNames(body: any, pluralKey: "engineers" | "projectManagers", singularKey: "engineer" | "projectManager", required: boolean) {
+function selectedNames(body: any, pluralKey: "engineers", singularKey: "engineer", required: boolean) {
   const plural = body?.[pluralKey];
   if (plural !== undefined && (!Array.isArray(plural) || plural.some((value: unknown) => typeof value !== "string"))) return null;
   const candidates = [...(Array.isArray(plural) ? plural : []), body?.[singularKey]]
@@ -45,7 +43,7 @@ function selectedNames(body: any, pluralKey: "engineers" | "projectManagers", si
   return required && unique.length === 0 ? null : unique;
 }
 
-function validAssignees(names: string[], role: "Site Engineer" | "Project Manager") {
+function validAssignees(names: string[], role: "Site Engineer") {
   return names.every((name) => people.some((person) => person.role === role && person.name.toLowerCase() === name.toLowerCase()));
 }
 
@@ -56,15 +54,14 @@ export async function createProject(body: any, uploadImage: typeof uploadBase64I
   const name = readText(body?.name);
   const site = readText(body?.site);
   const engineers = selectedNames(body, "engineers", "engineer", true);
-  const projectManagers = selectedNames(body, "projectManagers", "projectManager", false);
   if (name && projects.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
     return failure(409, "A project with this name already exists.");
   }
   if (!name || !site || !engineers) {
     return failure(400, "Project name, location, and at least one engineer are required.");
   }
-  if (!validAssignees(engineers, "Site Engineer") || !projectManagers || !validAssignees(projectManagers, "Project Manager")) {
-    return failure(400, "Select existing engineers and project managers for this site.");
+  if (!validAssignees(engineers, "Site Engineer")) {
+    return failure(400, "Select existing engineers for this site.");
   }
   if (body.image !== undefined) {
     const coverImage = readCompressedImage(body.image);
@@ -82,8 +79,8 @@ export async function createProject(body: any, uploadImage: typeof uploadBase64I
     site,
     engineer: engineers[0] ?? "Unassigned",
     engineers,
-    projectManager: projectManagers[0] ?? "Unassigned",
-    projectManagers,
+    projectManager: "Unassigned",
+    projectManagers: [],
     quotationAmount: 0,
     budget: 0,
     spent: 0,
@@ -106,15 +103,9 @@ export async function updateProject(id: string, body: any, uploadImage: typeof u
     input.engineers = body?.engineers !== undefined ? body.engineers : [body.engineer];
     input.engineer = body?.engineer ?? (Array.isArray(body?.engineers) ? body.engineers[0] : "Unassigned");
   }
-  if (body?.projectManagers !== undefined || body?.projectManager !== undefined) {
-    input.projectManagers = body?.projectManagers !== undefined ? body.projectManagers : [body.projectManager];
-    input.projectManager = body?.projectManager ?? (Array.isArray(body?.projectManagers) ? body.projectManagers[0] : "Unassigned");
-  }
   const engineers = selectedNames(input, "engineers", "engineer", false);
-  const projectManagers = selectedNames(input, "projectManagers", "projectManager", false);
-  if (!engineers || !projectManagers || !validAssignees(engineers, "Site Engineer") ||
-    !validAssignees(projectManagers, "Project Manager")) {
-    return failure(400, "Selected engineers and project managers must be active workspace team members.");
+  if (!engineers || !validAssignees(engineers, "Site Engineer")) {
+    return failure(400, "Selected engineers must be active workspace team members.");
   }
   if (body.image !== undefined) {
     const coverImage = readCompressedImage(body.image);
@@ -128,8 +119,8 @@ export async function updateProject(id: string, body: any, uploadImage: typeof u
   }
   input.engineers = engineers;
   input.engineer = engineers[0];
-  input.projectManagers = projectManagers;
-  input.projectManager = projectManagers[0] ?? "Unassigned";
+  input.projectManagers = [];
+  input.projectManager = "Unassigned";
   const updated = readProject(input, project.id);
   if (!updated) return failure(400, "Project fields are invalid.");
   if (projects.some((item) => item.id !== id && item.name.toLowerCase() === updated.name.toLowerCase())) {

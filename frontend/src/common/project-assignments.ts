@@ -18,7 +18,3 @@ function uniqueNames(values: Array<string | undefined>) {
 export function getProjectEngineers(project: Pick<Project, "engineer" | "engineers">) {
   return uniqueNames([...(project.engineers ?? []), project.engineer]);
 }
-
-export function getProjectManagers(project: Pick<Project, "projectManager" | "projectManagers">) {
-  return uniqueNames([...(project.projectManagers ?? []), project.projectManager]);
-}

@@ -21,7 +21,7 @@ function request(method: string, path: string, body: Record<string, unknown> = {
   return { method, path, body } as unknown as Request;
 }
 
-test("project manager-created projects are attributed to the creator without manual assignment", async () => {
+test("project manager-created projects do not assign a project manager", async () => {
   const original = snapshotStore();
   try {
     projects.splice(0, projects.length);
@@ -46,8 +46,6 @@ test("project manager-created projects are attributed to the creator without man
       site: "North location",
       engineers: [engineers[0].name],
       image: "data:image/jpeg;base64,/9j/4AAQ",
-      projectManagers: ["Forged manager"],
-      projectManager: "Forged manager"
     };
 
     assert.equal(authorizeApiRequest(request("POST", "/api/projects", body), managers[0]).allowed, true);
@@ -55,14 +53,22 @@ test("project manager-created projects are attributed to the creator without man
     assert.equal(created.status, 201);
     const project = created.body.record as Project;
     assert.deepEqual(project.engineers, [engineers[0].name]);
-    assert.deepEqual(project.projectManagers, [managers[0].name]);
-    assert.equal(project.projectManager, managers[0].name);
+    assert.deepEqual(project.projectManagers, []);
+    assert.equal(project.projectManager, "Unassigned");
+
+    const legacyAssignment = await createProject({
+      name: "Legacy assignment",
+      site: "North location",
+      engineers: [engineers[0].name],
+      projectManagers: [managers[0].name]
+    });
+    assert.equal(legacyAssignment.status, 400);
   } finally {
     restoreStoreSnapshot(original);
   }
 });
 
-test("owners can assign multiple engineers and project managers to a site", async () => {
+test("owners can assign multiple engineers to a site", async () => {
   const original = snapshotStore();
   try {
     projects.splice(0, projects.length);
@@ -87,23 +93,25 @@ test("owners can assign multiple engineers and project managers to a site", asyn
       name: "Shared site",
       site: "North location",
       engineers: [engineers[0].name],
-      image: "data:image/jpeg;base64,/9j/4AAQ",
-      projectManagers: [managers[0].name]
+      image: "data:image/jpeg;base64,/9j/4AAQ"
     }, async () => "https://images.example.test/shared-cover.jpg");
     assert.equal(created.status, 201);
     const site = created.body.record as Project;
     assert.deepEqual(site.engineers, [engineers[0].name]);
-    assert.deepEqual(site.projectManagers, [managers[0].name]);
+    assert.deepEqual(site.projectManagers, []);
 
     const assigned = await updateProject(site.id, {
-      engineers: engineers.map((person) => person.name),
-      projectManagers: managers.map((person) => person.name)
+      engineers: engineers.map((person) => person.name)
     });
     assert.equal(assigned.status, 200);
     assert.deepEqual(site.engineers, engineers.map((person) => person.name));
-    assert.deepEqual(site.projectManagers, managers.map((person) => person.name));
     assert.equal(site.engineer, engineers[0].name);
-    assert.equal(site.projectManager, managers[0].name);
+    assert.equal(site.projectManager, "Unassigned");
+
+    const legacyUpdate = await updateProject(site.id, {
+      projectManagers: [managers[0].name]
+    });
+    assert.equal(legacyUpdate.status, 400);
 
     for (const assignee of [...engineers, ...managers]) {
       assert.equal(authorizeApiRequest(request("GET", "/api/projects"), assignee).allowed, true);
@@ -143,8 +151,6 @@ test("owners can assign multiple engineers and project managers to a site", asyn
     const changed = await updateProject(site.id, {
       engineers: [engineers[1].name],
       engineer: engineers[1].name,
-      projectManagers: [],
-      projectManager: "Unassigned"
     });
     assert.equal(changed.status, 200);
     assert.deepEqual(site.engineers, [engineers[1].name]);

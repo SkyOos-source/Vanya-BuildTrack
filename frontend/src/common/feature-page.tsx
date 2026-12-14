@@ -11,7 +11,7 @@ import { SiteVisitsPage, type SiteVisitAction } from "./site-visits-page";
 import { PalettePicker } from "./palette";
 import { WorkRequestsPage } from "./work-requests-page";
 import { ReportsPage } from "./reports-page";
-import { getProjectEngineers, getProjectManagers, sameAssignmentName } from "./project-assignments";
+import { getProjectEngineers, sameAssignmentName } from "./project-assignments";
 
 export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
 
@@ -58,11 +58,6 @@ function isAssignedToEngineer(project: Project, engineer: Person) {
 
 function isAssignedToClient(project: Project, client: Person) {
   return sameAssignmentName(project.client, client.name) || sameAssignmentName(project.name, client.project);
-}
-
-function isAssignedToProjectManager(project: Project, manager: Person) {
-  return getProjectManagers(project).some((name) => name.trim().toLocaleLowerCase() === manager.name.trim().toLocaleLowerCase()) ||
-    !project.projectManagers && project.name.trim().toLocaleLowerCase() === manager.project.trim().toLocaleLowerCase();
 }
 
 export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
@@ -240,7 +235,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const selectedEngineer = data.people.find((person) => person.id === selectedEngineerId && person.role === "Site Engineer");
   const engineerProjects = selectedEngineer ? data.projects.filter((project) => isAssignedToEngineer(project, selectedEngineer)) : [];
   const selectedProjectManager = data.people.find((person) => person.id === selectedProjectManagerId && person.role === "Project Manager");
-  const projectManagerProjects = selectedProjectManager ? data.projects.filter((project) => isAssignedToProjectManager(project, selectedProjectManager)) : [];
+  const projectManagerProjects = selectedProjectManager ? data.projects : [];
   const selectedClient = data.people.find((person) => person.id === selectedClientId && person.role === "Client");
   const clientProjects = selectedClient ? data.projects.filter((project) => isAssignedToClient(project, selectedClient)) : [];
   const selectedTeamMember = selectedEngineer ?? selectedProjectManager ?? selectedClient;
@@ -655,7 +650,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           <article><span>Full name</span><strong>{selectedTeamMember.name}</strong></article>
           <article><span>Email</span><strong>{selectedTeamMember.email}</strong></article>
           <article><span>Phone number</span><strong>{selectedTeamMember.phone || "Not provided"}</strong></article>
-          <article><span>Assigned {selectedEngineer ? "sites" : "projects"}</span><strong>{selectedTeamProjects.length}</strong></article>
+          <article><span>{selectedProjectManager ? "Workspace projects" : selectedEngineer ? "Assigned sites" : "Assigned projects"}</span><strong>{selectedTeamProjects.length}</strong></article>
         </div>
         {selectedTeamProjects.length > 0
           ? <div className="engineer-site-list">{selectedTeamProjects.map((project) => {
@@ -680,7 +675,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
               </div>}
             </article>;
           })}</div>
-          : <p className="people-empty">No {selectedEngineer ? "sites are currently assigned to this engineer." : selectedProjectManager ? "projects are currently assigned to this project manager." : "projects are currently assigned to this client."}</p>}
+          : <p className="people-empty">No {selectedEngineer ? "sites are currently assigned to this engineer." : selectedProjectManager ? "projects are available in the workspace." : "projects are currently assigned to this client."}</p>}
       </> : <>
         <div className="list-toolbar"><div><span className="panel-kicker">YOUR TEAM</span><h2 className="list-title">People</h2></div></div>
         <section className="people-section"><div className="people-section-heading"><h3 className="people-section-title">Site Engineers &amp; Project Managers</h3>{(role === "Owner" || role === "ProjectManager") && <button className="button button-primary" type="button" onClick={() => onCreatePerson("Site Engineer")}>＋ Add team member</button>}</div>{renderPeople(data.people.filter((person) => person.role === "Site Engineer" || person.role === "Project Manager"), true)}</section>

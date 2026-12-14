@@ -5,7 +5,7 @@ import { clearAuthTokens, emptyDashboardData, navigation, pageFromPath, pagePath
 import { apiFetch, connectWorkspaceEvents } from "./api";
 import { compressImageFile, currentMonthKey, formatCurrency, googleReviewUrl, initials, siteVisitDateParts, withRetryGuidance } from "./utils";
 import { BuildingIcon, RecordModal } from "./components";
-import { getProjectEngineers, getProjectManagers } from "./project-assignments";
+import { getProjectEngineers } from "./project-assignments";
 import OwnerDashboard from "../owner/dashboard/page";
 import EngineerDashboard from "../engineer/dashboard/page";
 import ClientDashboard from "../client/dashboard/page";
@@ -967,7 +967,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       const name = String(form.get("name") || form.get("title") || form.get("description") || "").trim();
       const amount = Number(form.get("amount") || 0);
       const selectedEngineers = form.getAll("engineers").map(String);
-      const selectedProjectManagers = form.getAll("projectManagers").map(String);
       const materialAllocation = modal === "material-log"
         ? data.materialAllocations.find((item) => item.id === form.get("allocationId"))
         : undefined;
@@ -1022,8 +1021,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
             ? selectedEngineers[0] ?? "Unassigned"
             : form.get("engineer") || currentUser,
         engineers: modal === "project" ? selectedEngineers : undefined,
-        projectManager: modal === "project" ? role === "ProjectManager" ? "Unassigned" : selectedProjectManagers[0] ?? "Unassigned" : undefined,
-        projectManagers: modal === "project" ? role === "ProjectManager" ? [] : selectedProjectManagers : undefined,
         assignee: form.get("assignee"),
         assigneeRole: form.get("assigneeRole"),
         date: form.get("date"),
@@ -1460,12 +1457,6 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         people: current.people.map((item) => item.id === person.id ? updatedPerson : item),
         projects: current.projects.map((project) => {
           if (person.role === "Client") return project.client === person.name ? { ...project, client: updatedPerson.name } : project;
-          if (person.role === "Project Manager") {
-            const managers = getProjectManagers(project).map((name) => name === person.name ? updatedPerson.name : name);
-            return managers.some((name, index) => name !== getProjectManagers(project)[index])
-              ? { ...project, projectManagers: managers, projectManager: managers[0] ?? "Unassigned" }
-              : project;
-          }
           const engineers = getProjectEngineers(project).map((name) => name === person.name ? updatedPerson.name : name);
           return engineers.some((name, index) => name !== getProjectEngineers(project)[index])
             ? { ...project, engineers, engineer: engineers[0] ?? "Unassigned" }

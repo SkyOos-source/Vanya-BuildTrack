@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import type { Expense, ExpenseAllocation, Material, MaterialAllocation, MaterialCategory, PaymentRequest, Person, Project, RecordModalType, Role } from "./types";
 import { captureCameraPhoto, formatCurrency, resolveProjectImageUrl } from "./utils";
-import { getProjectEngineers, getProjectManagers } from "./project-assignments";
+import { getProjectEngineers } from "./project-assignments";
 
 export function ProjectCards({ projects, onOpen }: { projects: Project[]; onOpen: (project: Project) => void }) {
   if (!projects.length) return <div className="inline-empty">No projects match this search. Try another name or status.</div>;
@@ -153,7 +153,6 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
   const [visitEngineer, setVisitEngineer] = useState(defaultVisitEngineer);
   const [selectedProject, setSelectedProject] = useState(initialProject?.name ?? projects[0]?.name ?? "");
   const [selectedProjectEngineers, setSelectedProjectEngineers] = useState(initialProject ? getProjectEngineers(initialProject) : []);
-  const [selectedProjectManagers, setSelectedProjectManagers] = useState(initialProject ? getProjectManagers(initialProject) : []);
   const projectForMaterialAllocation = projects.find((project) => project.name === selectedProject);
   const materialEngineerNames = projectForMaterialAllocation ? getProjectEngineers(projectForMaterialAllocation) : [];
   const materialAssignees = people.filter((person) =>
@@ -193,7 +192,6 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
   useEffect(() => {
     if (modal === "project") {
       setSelectedProjectEngineers(initialProject ? getProjectEngineers(initialProject) : []);
-      setSelectedProjectManagers(initialProject ? getProjectManagers(initialProject) : []);
     }
   }, [modal, initialProject?.id]);
   useEffect(() => {
@@ -357,19 +355,6 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
         {visitEngineers.length === 0 && <small>{peopleLoading ? "Loading engineers…" : peopleLoadError || "Add a site engineer before creating a project."}</small>}
         <small>Select at least one engineer. {peopleLoadError && !peopleLoading ? peopleLoadError : ""}</small>
       </fieldset>
-      {role !== "ProjectManager" && <fieldset className="assignment-checkbox-group">
-        <legend>Assign project managers (optional)</legend>
-        {projectManagers.map((person) => <label className="assignment-checkbox-option" key={person.id}>
-          <input name="projectManagers" type="checkbox" value={person.name} checked={selectedProjectManagers.includes(person.name)} onChange={(event) => {
-            const checked = event.currentTarget.checked;
-            setSelectedProjectManagers((current) => checked
-              ? [...current, person.name]
-              : current.filter((name) => name !== person.name));
-          }} />
-          <span>{person.name}</span>
-        </label>)}
-        {projectManagers.length === 0 && <small>No project managers are available.</small>}
-      </fieldset>}
       <label>Cover image (optional)<input name="coverImage" type="file" accept="image/*" /></label>
     </>}
     {modal === "expense-allocation" && <>
