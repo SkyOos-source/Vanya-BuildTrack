@@ -181,7 +181,7 @@ export async function getMyProfile(role: string, email: string, origin: string) 
   if (!profile) return failure(404, "Profile not found.");
 
   let qrCode: string | null = null;
-  if (profile.role === "Owner" || profile.role === "Site Engineer") {
+  if (profile.role === "Owner" || profile.role === "Site Engineer" || profile.role === "Project Manager") {
     const baseUrl = new URL(origin);
     if (baseUrl.protocol !== "http:" && baseUrl.protocol !== "https:") {
       return failure(400, "A valid profile link address is required.");
@@ -212,7 +212,9 @@ export function getPublicProfile(id: string) {
     });
   }
 
-  const person = people.find((item) => item.id === id && item.role === "Site Engineer");
+  const person = people.find((item) =>
+    item.id === id && (item.role === "Site Engineer" || item.role === "Project Manager")
+  );
   if (!person) return failure(404, "This public profile is not available.");
   return result({
     profile: {

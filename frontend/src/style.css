@@ -1526,7 +1526,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .account-profile-phone-form > div { align-items: stretch; flex-direction: column; }
   .account-profile-phone-form input { width: 100%; }
   .account-profile-password-fields { grid-template-columns: 1fr; }
+  .account-profile-password-form .button { width: 100%; justify-self: stretch; }
   .account-profile-qr { align-items: flex-start; flex-direction: column; padding: 14px; }
+  .account-profile-qr > div { width: 100%; }
+  .account-profile-qr-download { width: 100%; }
   .account-profile-qr img { align-self: center; }
   .public-profile-content { padding-top: 32px; }
   .public-contact-identity { padding: 20px 16px; }
