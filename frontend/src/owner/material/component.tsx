@@ -10,9 +10,12 @@ type OwnerMaterialsProps = {
 export function OwnerMaterialsComponent({ data, onCreate, onMaterialRequestStatus }: OwnerMaterialsProps) {
   const [projectFilter, setProjectFilter] = useState("All");
   const [requestStatusFilter, setRequestStatusFilter] = useState("All");
+  const [materialLogProjectFilter, setMaterialLogProjectFilter] = useState("All");
   const projects = data.projects.map((project) => project.name);
   const allocations = data.materialAllocations.filter((item) => projectFilter === "All" || item.project === projectFilter);
-  const usageLogs = data.materialUsageLogs.filter((item) => projectFilter === "All" || item.project === projectFilter);
+  const usageLogs = data.materialUsageLogs.filter((item) =>
+    materialLogProjectFilter === "All" || item.project === materialLogProjectFilter
+  );
   const materialRequests = data.materialRequests.filter((request) =>
     (requestStatusFilter === "All" || request.status === requestStatusFilter) &&
     (projectFilter === "All" || request.project === projectFilter)
@@ -61,6 +64,7 @@ export function OwnerMaterialsComponent({ data, onCreate, onMaterialRequestStatu
 
     <section className="panel feature-panel">
       <div className="list-toolbar"><div><span className="panel-kicker">MATERIAL LOGS</span><h2 className="list-title">Engineer and owner material logs</h2></div><div className="toolbar-actions">
+        <select className="select-button" aria-label="Filter material logs by project" value={materialLogProjectFilter} onChange={(event) => setMaterialLogProjectFilter(event.target.value)}><option value="All">All projects</option>{projects.map((project) => <option key={project} value={project}>{project}</option>)}</select>
         <button className="button button-primary" disabled={!hasAvailableMaterials} onClick={() => onCreate("material-log")}>＋ Log material</button>
       </div></div>
       {!hasAvailableMaterials && <p className="feature-subtitle">Assign available company materials to a project before logging material use.</p>}
