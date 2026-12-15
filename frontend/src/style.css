@@ -1322,6 +1322,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
    .feature-panel:has(.visit-cards) .toolbar-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
    .site-visits-feature-page .toolbar-actions > *,
    .feature-panel:has(.visit-cards) .toolbar-actions > * { width: 100%; }
+   .site-visits-feature-page .toolbar-actions > .button { grid-column: 1 / -1; white-space: normal; }
+   .site-visits-feature-page .toolbar-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
    .feature-panel:has(.visit-cards) .toolbar-actions > .button { grid-column: 1 / -1; }
   .assigned-expenses-feature-page .engineer-expense-summary .financial-summary-top,
   .engineer-materials-feature-page .engineer-expense-summary .financial-summary-top { grid-template-columns: minmax(0, 1fr); gap: 8px; }
