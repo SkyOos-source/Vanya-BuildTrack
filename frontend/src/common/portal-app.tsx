@@ -887,7 +887,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         detail: `${activity.actor} · ${activity.project} · ${activity.description || activity.action}`,
         time: activity.time,
         icon: activity.kind === "progress" ? "▥" : "◷",
-        page: "Timeline"
+        page: activity.kind === "progress" ? "Work Progress" : "Timeline"
       })),
       ...data.quotes.filter((quote) => quote.client === userName || clientProjectNames.has(quote.project)).map((quote) => ({
         title: "New quotation available",
