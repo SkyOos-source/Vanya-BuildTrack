@@ -219,7 +219,7 @@ function ProfileDetails({ profile, qrCode, editable, onProfileImageChange }: Pro
       {passwordSuccess && <p className="account-profile-password-success" role="status">{passwordSuccess}</p>}
     </form>}
     {qrCode && <aside className="account-profile-qr">
-      <div><span className="panel-kicker">SHARE YOUR PROFILE</span><h3>Scan to view your details</h3><p>This QR code opens your public BuildTrack profile.</p></div>
+      <div><span className="panel-kicker">SHARE YOUR PROFILE</span><h3>Scan to view your details</h3><p>This QR code opens your public BuildTrack profile.</p><a className="button button-outline account-profile-qr-download" href={qrCode} download={`${profile.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "member"}-buildtrack-qr.png`}>↓ Download QR code</a></div>
       <img src={qrCode} alt={`QR code linking to ${profile.name}'s public profile`} />
     </aside>}
   </section>;

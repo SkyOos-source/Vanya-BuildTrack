@@ -1492,6 +1492,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .account-profile-qr { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 23px; padding: 20px; border: 1px solid var(--border); border-radius: 7px; background: #fcfbf9; }
 .account-profile-qr h3 { margin: 7px 0 4px; color: var(--charcoal); font: 700 15px "Manrope", sans-serif; }
 .account-profile-qr p { margin: 0; color: var(--muted); font-size: 11px; }
+.account-profile-qr-download { margin-top: 12px; }
 .account-profile-qr img { width: 150px; height: 150px; padding: 7px; border: 1px solid var(--border); border-radius: 6px; background: #fff; image-rendering: pixelated; }
 .profile-load-message, .profile-load-error { padding: 16px; color: var(--muted); font-size: 12px; }
 .profile-load-error { color: var(--red); }
