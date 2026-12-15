@@ -21,7 +21,7 @@ function escapeVCard(value: string) {
   return value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
 }
 
-function saveContact(profile: UserProfile): Promise<void> {
+function createVCard(profile: UserProfile): { contact: string; filename: string } {
   const formattedName = escapeVCard(profile.name);
   const contact = [
     "BEGIN:VCARD",
@@ -35,11 +35,44 @@ function saveContact(profile: UserProfile): Promise<void> {
     ""
   ].join("\r\n");
   const filename = `${profile.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")}.vcf`;
-  const file = new File([contact], filename, { type: "text/vcard" });
-  if (!navigator.share || (navigator.canShare && !navigator.canShare({ files: [file] }))) {
-    throw new Error("This browser can’t share contact files. Open this profile in the latest Safari or Chrome.");
+  return { contact, filename };
+}
+
+function downloadVCard(contact: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob([contact], { type: "text/vcard;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+async function saveContact(profile: UserProfile): Promise<void> {
+  const { contact, filename } = createVCard(profile);
+  if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
+    downloadVCard(contact, filename);
+    return;
   }
-  return navigator.share({ files: [file], title: profile.name });
+  const file = new File([contact], filename, { type: "text/vcard" });
+  if (!navigator.canShare({ files: [file] })) {
+    downloadVCard(contact, filename);
+    return;
+  }
+  try {
+    await navigator.share({ files: [file], title: profile.name });
+  } catch (error) {
+    if (
+      error instanceof TypeError ||
+      error instanceof DOMException && error.name === "NotAllowedError"
+    ) {
+      downloadVCard(contact, filename);
+      return;
+    }
+    throw error;
+  }
 }
 
 async function prepareProfilePhoto(file: File): Promise<string> {
