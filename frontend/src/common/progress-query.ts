@@ -1,3 +1,5 @@
+import type { Activity } from "./types";
+
 export function buildWorkProgressQuery(options: {
   offset: number;
   limit: number;
@@ -13,4 +15,10 @@ export function buildWorkProgressQuery(options: {
   });
   if (options.date) params.set("date", options.date);
   return params;
+}
+
+export function filterAssignedProgressUpdates(activities: Activity[], projectNames: Set<string>): Activity[] {
+  return activities.filter((activity) =>
+    activity.kind === "progress" && projectNames.has(activity.project)
+  );
 }

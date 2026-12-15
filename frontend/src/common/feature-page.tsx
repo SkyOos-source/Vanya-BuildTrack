@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Activity, Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Expense, ExpenseAllocation, MaterialRequest, OwnerAuditLog, Payment, PaymentRequest, Project, Quote, RecordModalType, Role, SiteVisit, SiteVisitProof, Person } from "./types";
 import { apiFetch } from "./api";
-import { buildWorkProgressQuery } from "./progress-query";
+import { buildWorkProgressQuery, filterAssignedProgressUpdates } from "./progress-query";
 import { compressImageFile, formatCurrency, initials, isLoggedExpense, withRetryGuidance } from "./utils";
 import { DateInput, ExpenseRows, ImageAttachments, ProjectCards, StatusBadge } from "./components";
 import { AttendancePage } from "./attendance-page";
@@ -471,9 +471,10 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [hasMoreWorkProgress, loadWorkProgressPage, loadingWorkProgress, page, workProgressLoadError, workProgressPageItems.length]);
-  const engineerUpdates = data.activities.filter((item) =>
-    item.kind === "progress" &&
-    (role !== "Employee" || (item.actor === currentUser && scopedProjects.some((project) => project.name === item.project))) &&
+  const engineerUpdates = filterAssignedProgressUpdates(
+    data.activities,
+    new Set(scopedProjects.map((project) => project.name))
+  ).filter((item) =>
     (workProgressProject === "All" || item.project === workProgressProject) &&
     (!workProgressDate || localDateKey(item.createdAt) === workProgressDate)
   );
@@ -704,7 +705,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         <RecordPagination page={currentExpensePage} totalItems={filteredExpenses.length} pageSize={recordsPerPage} onPageChange={setExpensePage} />
       </section>
     </>}
-    {page === "Progress Updates" && <section className="panel feature-panel"><div className="feature-intro"><div><span className="panel-kicker">FIELD REPORTING</span><h2>Progress updates</h2><p>Keep owners and clients up to date with work completed on site.</p></div><button className="button button-primary" onClick={() => onCreate("progress")}>＋ Submit daily update</button></div><div className="list-toolbar"><span className="panel-kicker">MY SITE UPDATES</span><div className="toolbar-actions"><select className="select-button" aria-label="Filter progress updates by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter progress updates by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>{engineerUpdates.length > 0
+    {page === "Progress Updates" && <section className="panel feature-panel"><div className="feature-intro"><div><span className="panel-kicker">FIELD REPORTING</span><h2>Progress updates</h2><p>Keep owners and clients up to date with work completed on site.</p></div><button className="button button-primary" onClick={() => onCreate("progress")}>＋ Submit daily update</button></div><div className="list-toolbar"><span className="panel-kicker">ASSIGNED SITE UPDATES</span><div className="toolbar-actions"><select className="select-button" aria-label="Filter progress updates by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter progress updates by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>{engineerUpdates.length > 0
       ? <div className="progress-update-list">{progressUpdateViewItems.map(renderProgressRow)}</div>
       : <div className="inline-empty">{workProgressDate ? "No work progress updates were shared on this date." : "No work progress updates have been shared yet."}</div>}
       {hasMoreProgressUpdates && (typeof IntersectionObserver === "undefined"
