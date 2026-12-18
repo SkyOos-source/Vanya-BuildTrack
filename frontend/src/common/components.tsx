@@ -394,3 +394,11 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
 export function BuildingIcon() {
   return <img className="building-icon-image" src="/buildtrack-logo-transparent.png" alt="Vanya logo" />;
 }
+
+export function ReportBrand() {
+  return <div className="report-brand-lockup">
+    <BuildingIcon />
+    <span className="report-brand-divider" aria-hidden="true" />
+    <span className="report-brand-copy"><strong>BuildTrack</strong><small>Construction workspace</small></span>
+  </div>;
+}

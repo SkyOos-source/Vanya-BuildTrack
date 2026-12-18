@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { DashboardData, Project, Role } from "./types";
 import { apiFetch } from "./api";
 import { formatCurrency, googleReviewUrl, isLoggedExpense, resolveProjectImageUrl, withRetryGuidance } from "./utils";
-import { ExpenseRows, ImageAttachments, StatusBadge } from "./components";
+import { ExpenseRows, ImageAttachments, ReportBrand, StatusBadge } from "./components";
 import { QuotationPdfPreview } from "./quotation-pdf-preview";
 import { getProjectEngineers, sameAssignmentName } from "./project-assignments";
 
@@ -126,10 +126,7 @@ export function ProjectDetails({ project, data, role, currentUser, onBack, onEdi
   if (showCompletionReport && project.progress >= 100) {
     return <section className="panel completion-report">
       <header className="completion-report-brand">
-        <div className="completion-report-brand-name">
-          <img src="/buildtrack-logo-transparent.png" alt="" />
-          <div><strong>Vanya BuildTrack</strong><span>Project completion report</span></div>
-        </div>
+        <div className="completion-report-brand-name"><ReportBrand /></div>
         <dl>
           <div><dt>Report ID</dt><dd>{completionReportId}</dd></div>
           <div><dt>Generated</dt><dd>{completionReportGeneratedAt?.toLocaleString() ?? "Just now"}</dd></div>

@@ -493,12 +493,16 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .completion-report { display: grid; gap: 16px; padding: 19px; }
 .completion-report-brand { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid #f0eeeb; }
 .completion-report-brand-name { display: flex; align-items: center; gap: 10px; }
-.completion-report-brand-name img { width: 40px; height: 40px; object-fit: contain; }
-.completion-report-brand-name div, .completion-report-brand dl > div { display: grid; gap: 4px; }
-.completion-report-brand-name strong { color: #211e1c; font: 700 14px "Manrope", sans-serif; }
-.completion-report-brand-name span, .completion-report-brand dt { color: #89827b; font-size: 9px; }
+.completion-report-brand dl > div { display: grid; gap: 4px; }
+.completion-report-brand dt { color: #89827b; font-size: 9px; }
 .completion-report-brand dl { display: flex; gap: 20px; margin: 0; }
 .completion-report-brand dd { margin: 0; color: #49433e; font-size: 10px; font-weight: 600; }
+.report-brand-lockup { display: flex; align-items: center; }
+.report-brand-lockup > .building-icon-image { width: 72px; height: 24px; object-fit: contain; }
+.report-brand-divider { height: 30px; margin-left: 8px; border-left: 1px solid #e8e3de; }
+.report-brand-copy { display: grid; gap: 2px; margin-left: 10px; line-height: 1.3; }
+.report-brand-copy strong { color: #302a26; font-size: 13px; font-weight: 700; letter-spacing: -.3px; }
+.report-brand-copy small { color: var(--muted); font-size: 9px; }
 .completion-report-toolbar { align-items: center; }
 .completion-report-intro { margin: 0; color: #716961; font-size: 11px; line-height: 1.6; }
 .completion-report-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
@@ -647,6 +651,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .reports-month span { color: #89827b; font-size: 10px; }
 .reports-month-note { margin: 0 0 13px; color: #89827b; font-size: 10px; }
 .monthly-report-page { display: grid; gap: 14px; padding: 17px; }
+.monthly-report-brand { padding-bottom: 12px; border-bottom: 1px solid #f0eeeb; }
 .monthly-report-toolbar { align-items: center; }
 .monthly-report-caption { margin: -7px 0 0; color: #89827b; font-size: 10px; }
 .monthly-report-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 12px; border: 1px solid #f0eeeb; border-radius: 7px; background: #fff; }

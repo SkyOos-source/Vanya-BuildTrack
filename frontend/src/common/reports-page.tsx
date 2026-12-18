@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { currentMonthKey, formatCurrency, formatMonthLabel, withRetryGuidance } from "./utils";
 import { RecordPagination, useResponsivePageSize } from "./pagination";
+import { ReportBrand } from "./components";
 
 type ReportType = "progress" | "expenses" | "materials" | "attendance";
 type QuantitySummary = { material: string; quantity: number; unit: string };
@@ -276,6 +277,7 @@ export function ReportsPage() {
   }
 
   return <section className="panel monthly-report-page">
+    <header className="monthly-report-brand"><ReportBrand /></header>
     <header className="list-toolbar monthly-report-toolbar">
       <div><span className="panel-kicker">{activeCard?.kicker}</span><h2 className="list-title">{activeCard?.title} · {formatMonthLabel(month)}</h2></div>
       <div className="toolbar-actions monthly-report-actions">
