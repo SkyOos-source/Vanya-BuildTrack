@@ -223,11 +223,10 @@ export function SignInPage() {
   </form>;
 
   return <main className="signin-page">
-    <header className="signin-nav"><Link className="brand landing-brand" to="/"><span className="brand-mark"><BuildingIcon /></span><span className="brand-copy"><strong>Vanya BuildTrack</strong><small>Construction Manager</small></span></Link><div className="signin-nav-actions"><Link to="/" className="button button-outline signin-back">← Back to home</Link></div></header>
+    <header className="signin-nav"><Link className="brand landing-brand" to="/"><span className="brand-mark"><BuildingIcon /></span><span className="brand-copy"><strong>BuildTrack</strong><small>Construction workspace</small></span></Link><div className="signin-nav-actions"><Link to="/" className="button button-outline signin-back">← Back to home</Link></div></header>
     <section className="signin-layout">
       <div className="signin-story"><span className="landing-kicker"><i /> YOUR PROJECTS, IN SYNC</span><h1>Good work<br />starts with<br /><span>a clear view.</span></h1><p>One workspace for the people planning, building, and bringing every project to life.</p><div className="signin-story-note"><span>“</span><strong>Every site update brings the whole team closer.</strong><small>VANYA BUILDTRACK</small></div></div>
       <div className="signin-card">
-        <span className="signin-card-icon"><BuildingIcon /></span>
         {setupState === "required" ? <>
           <span className="panel-kicker">FIRST-TIME WORKSPACE SETUP</span><h2>Create owner accounts</h2>
           <p className="signin-description">Use the one-time setup code from this environment's VPS logs. Choose private passwords of at least 8 characters.</p>

@@ -392,5 +392,5 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
 }
 
 export function BuildingIcon() {
-  return <img className="building-icon-image" src="/buildtrack-logo-transparent.png" alt="BuildTrack icon" />;
+  return <img className="building-icon-image" src="/buildtrack-logo-transparent.png" alt="Vanya logo" />;
 }

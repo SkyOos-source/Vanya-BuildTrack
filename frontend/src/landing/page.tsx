@@ -69,7 +69,7 @@ export function LandingPage() {
     <header className="landing-nav">
       <Link className="brand landing-brand" to="/">
         <span className="brand-mark"><BuildingIcon /></span>
-        <span className="brand-copy"><strong>Vanya BuildTrack</strong><small>Construction Manager</small></span>
+        <span className="brand-copy"><strong>BuildTrack</strong><small>Construction workspace</small></span>
       </Link>
       <nav className="landing-links" aria-label="Main navigation">
         <a href="#platform">Platform</a>
@@ -109,7 +109,11 @@ export function LandingPage() {
         <div className="landing-orbit landing-orbit-two" />
         <div className="landing-dashboard">
           <div className="landing-dashboard-top">
-            <div className="landing-dashboard-brand"><span><BuildingIcon /></span><strong>BuildTrack</strong></div>
+            <div className="landing-dashboard-brand">
+              <BuildingIcon />
+              <span className="landing-dashboard-brand-divider" aria-hidden="true" />
+              <span className="landing-dashboard-brand-copy"><strong>BuildTrack</strong><small>Construction workspace</small></span>
+            </div>
             <div className="landing-dashboard-user">HT</div>
           </div>
           <div className="landing-dashboard-content">

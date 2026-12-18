@@ -5,7 +5,7 @@ import { BuildingIcon } from "./components";
 function LegalLayout({ title, eyebrow, updated = "27 October 2026", children }: { title: string; eyebrow: string; updated?: string; children: ReactNode }) {
   return <main className="legal-page">
     <header className="landing-nav">
-      <Link className="brand landing-brand" to="/"><span className="brand-mark"><BuildingIcon /></span><span className="brand-copy"><strong>Vanya BuildTrack</strong><small>Construction Manager</small></span></Link>
+      <Link className="brand landing-brand" to="/"><span className="brand-mark"><BuildingIcon /></span><span className="brand-copy"><strong>BuildTrack</strong><small>Construction workspace</small></span></Link>
       <Link className="button button-outline" to="/">Home</Link>
     </header>
     <article className="legal-content">
@@ -65,7 +65,7 @@ export function DataUsagePage() {
 
 export function NotFoundPage() {
   return <main className="not-found-page">
-    <Link className="brand landing-brand" to="/"><span className="brand-mark"><BuildingIcon /></span><span className="brand-copy"><strong>BuildTrack</strong><small>Construction Manager</small></span></Link>
+    <Link className="brand landing-brand" to="/"><span className="brand-mark"><BuildingIcon /></span><span className="brand-copy"><strong>BuildTrack</strong><small>Construction workspace</small></span></Link>
     <section>
       <span className="not-found-code">404</span>
       <h1>Page not found</h1>

@@ -1721,7 +1721,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       <aside className={`sidebar ${mobileNavOpen ? "sidebar-open" : ""}`}>
         <Link className="brand" to={rolePath(roleId(role))} aria-label="Vanya BuildTrack home">
           <span className="brand-mark"><BuildingIcon /></span>
-          <span className="brand-copy"><strong>Vanya BuildTrack</strong><small>Construction workspace</small></span>
+          <span className="brand-copy"><strong>BuildTrack</strong><small>Construction workspace</small></span>
         </Link>
         {role === "Client" ? <div className="profile">
           <span className="avatar">{initials(currentUser)}</span>
