@@ -73,6 +73,7 @@ test("engineers can consume assigned material and approved requests create addit
       quantity: 4
     });
     assert.equal(logged.status, 201);
+    assert.ok(Number.isFinite(Date.parse(logged.body.record.loggedAt)));
     assert.equal(logged.body.allocation.remainingQuantity, 6);
     assert.equal(logged.body.record.loggedBy, "Test Owner");
     assert.equal(createMaterialUsage({ allocationId: allocation.id, engineer: "Material Test Engineer", quantity: 7 }).status, 400);

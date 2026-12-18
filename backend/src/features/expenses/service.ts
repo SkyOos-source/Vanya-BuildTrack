@@ -101,6 +101,7 @@ export async function createExpenseAllocation(body: any) {
     ...(project ? { project } : {}),
     amount,
     assignedAt: today(),
+    createdAt: new Date().toISOString(),
     assignedBy: readText(body?.assignedBy) ?? "Owner",
     ...(uploadedReceipt ? { receipt: uploadedReceipt } : {})
   };
@@ -163,6 +164,7 @@ export async function createExpense(body: any, uploadImage: typeof uploadBase64I
   }
   const expense = {
     id: nextId("expense"), ...(project ? { project } : {}), category: "Other", description, amount, date: today(),
+    createdAt: new Date().toISOString(),
     submittedBy: readText(body?.submittedBy) ?? "Arjun Mehta",
     ...(uploadedAttachments.length ? { attachment: uploadedAttachments[0], attachments: uploadedAttachments } : {}),
     status: isLog ? "Logged" : "Pending review",
@@ -186,6 +188,7 @@ export async function updateExpense(id: string, body: any, uploadImage: typeof u
   if (!["Approved", "Declined", "Paid"].includes(status)) return failure(400, "Expense status must be Approved, Declined, or Paid.");
   if (status !== "Approved") {
     expense.status = status;
+    expense.updatedAt = new Date().toISOString();
     return result({ record: expense });
   }
   if (expense.status !== "Pending review") {
@@ -214,10 +217,12 @@ export async function updateExpense(id: string, body: any, uploadImage: typeof u
     ...(expense.project ? { project: expense.project } : {}),
     amount: expense.amount,
     assignedAt: today(),
+    createdAt: new Date().toISOString(),
     assignedBy: readText(body?.assignedBy) ?? "Owner",
     receipt: uploadedReceipt
   };
   expense.status = status;
+  expense.updatedAt = new Date().toISOString();
   expense.allocationId = allocation.id;
   expense.approvalReceipt = uploadedReceipt;
   expenseAllocations.unshift(allocation);

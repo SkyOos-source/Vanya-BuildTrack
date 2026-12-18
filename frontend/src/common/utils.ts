@@ -1,4 +1,5 @@
 import type { Expense } from "./types";
+export { formatRelativeTime } from "./relative-time";
 
 export const formatCurrency = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
 export const resolveProjectImageUrl = (image: string | undefined, width = 700) => {

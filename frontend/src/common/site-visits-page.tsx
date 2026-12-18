@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { apiFetch } from "./api";
 import type { Project, Role, SiteVisit, SiteVisitProof } from "./types";
-import { DateInput, StatusBadge } from "./components";
+import { DateInput, ImageAttachments, StatusBadge } from "./components";
 import { captureCameraPhoto, compressImageFile, formatElapsedTime, reverseGeocode, siteVisitDateParts, withRetryGuidance } from "./utils";
 import { useResponsivePageSize } from "./pagination";
 
 export type SiteVisitAction = "check-in" | "check-out";
+
+function localDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 function VisitProof({ proof, label, fallbackLocation, onPreview }: { proof?: SiteVisitProof; label: string; fallbackLocation: string; onPreview: (proof: SiteVisitProof, label: string, fallbackLocation: string) => void }) {
   if (!proof) return null;
@@ -40,13 +47,13 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   projects: Project[];
   role: Role;
   currentUser: string;
-  onAction: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>;
-  onCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>;
+  onAction: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof, work?: { description?: string; image?: string }) => Promise<void>;
+  onCheckIn: (project: string, site: string, createSite: boolean, proof: SiteVisitProof) => Promise<void>;
 }) {
   const siteVisitsPageSize = useResponsivePageSize(5, 10);
   const [capture, setCapture] = useState<{ visit?: SiteVisit; action: SiteVisitAction } | null>(null);
   const [selectedProject, setSelectedProject] = useState(projects[0]?.name ?? "");
-  const [createProject, setCreateProject] = useState(false);
+  const [createSite, setCreateSite] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectSite, setNewProjectSite] = useState("");
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
@@ -55,9 +62,11 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   const [cameraLoading, setCameraLoading] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [workDescription, setWorkDescription] = useState("");
+  const [workImage, setWorkImage] = useState("");
   const [teamMemberFilter, setTeamMemberFilter] = useState("All");
   const [projectFilter, setProjectFilter] = useState("All");
-  const [visitDateFilter, setVisitDateFilter] = useState("");
+  const [visitDateFilter, setVisitDateFilter] = useState(localDateKey(new Date()));
   const [photoPreview, setPhotoPreview] = useState<{ proof: SiteVisitProof; label: string; fallbackLocation: string } | null>(null);
   const [pageVisits, setPageVisits] = useState<SiteVisit[]>([]);
   const [hasMoreVisits, setHasMoreVisits] = useState(true);
@@ -176,6 +185,18 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     setCameraStream(null);
   };
 
+  const selectWorkImage = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setError("");
+    try {
+      setWorkImage(await compressImageFile(file));
+    } catch (imageError) {
+      setError(withRetryGuidance(imageError instanceof Error ? imageError.message : "Could not prepare the work photo."));
+    }
+  };
+
   const visitDateKey = (value: string) => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
     const parsed = new Date(value);
@@ -194,7 +215,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     .filter((visit) => (role !== "Employee" && role !== "ProjectManager") || projectFilter === "All" || visit.project === projectFilter)
     .filter((visit) => !visitDateFilter || visitDateKey(visit.date) === visitDateFilter)
     .slice()
-    .sort((left, right) => visitDateKey(left.date).localeCompare(visitDateKey(right.date)));
+    .sort((left, right) => visitDateKey(right.date).localeCompare(visitDateKey(left.date)));
 
   const submitProof = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -219,11 +240,14 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
         locationName: await reverseGeocode(position.coords.latitude, position.coords.longitude)
       };
       if (capture.visit) {
-        await onAction(capture.visit, capture.action, proof);
+        const work = capture.action === "check-out"
+          ? { description: workDescription.trim() || undefined, image: workImage || undefined }
+          : undefined;
+        await onAction(capture.visit, capture.action, proof, work);
       } else {
-        if (createProject) {
+        if (createSite) {
           const name = newProjectName.trim();
-          if (!name) throw new Error("Enter a name for the new project/site.");
+          if (!name) throw new Error("Enter a name for the new site.");
           await onCheckIn(name, newProjectSite.trim() || name, true, proof);
         } else {
           if (!selectedProject) throw new Error("Select a project/site for check-in.");
@@ -245,7 +269,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   return <>
     <section className="panel feature-panel">
       <div className="list-toolbar">
-        <div><span className="panel-kicker">{role === "Owner" ? "FIELD ACTIVITY" : role === "ProjectManager" ? "TEAM FIELD ACTIVITY" : "MY FIELD WORK"}</span><h2 className="list-title">{role === "Employee" ? "My site visits" : role === "ProjectManager" ? "Site visits" : "Engineer site visits"}</h2></div>
+        <div><span className="panel-kicker">{role === "Owner" ? "FIELD ACTIVITY" : role === "ProjectManager" ? "TEAM FIELD ACTIVITY" : "MY FIELD WORK"}</span><h2 className="list-title">{role === "Employee" ? "My site visits" : "Site visits"}</h2></div>
         {(role === "Owner" || role === "Employee" || role === "ProjectManager") && <div className="toolbar-actions">
           {(role === "Owner" || role === "ProjectManager") && <select className="select-button" aria-label="Filter site visits by team member" value={teamMemberFilter} onChange={(event) => setTeamMemberFilter(event.target.value)}>
               <option value="All">All team members</option>
@@ -260,9 +284,9 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
               {availableProjects.map((project) => <option key={project} value={project}>{project}</option>)}
             </select>}
           <label className="work-progress-date-filter"><DateInput aria-label="Filter site visits by date" value={visitDateFilter} onChange={(event) => setVisitDateFilter(event.target.value)} onClear={() => setVisitDateFilter("")} /></label>
-          {(role === "Employee" || role === "ProjectManager") && <button className="button button-primary" onClick={() => {
+          {(role === "Owner" || role === "Employee" || role === "ProjectManager") && <button className="button button-primary" onClick={() => {
             setError("");
-            setCreateProject(projects.length === 0);
+            setCreateSite(projects.length === 0);
             setSelectedProject(projects[0]?.name ?? "");
             setNewProjectName("");
             setNewProjectSite("");
@@ -284,14 +308,16 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
           <div className="visit-card-date"><span>{date.month}</span><strong>{date.day}</strong><small>{date.label}</small></div>
           <div className="visit-card-content">
             <h3>{visit.project}</h3>
-            <p>⌖ {visit.site} · {role === "Owner" || role === "ProjectManager" ? `Assigned engineer: ${visit.engineer}` : "Assigned to you"}</p>
+            <p>⌖ {visit.site} · {role === "Owner" && visit.engineer.toLowerCase() === currentUser.toLowerCase() ? "Visited by you" : role === "Owner" || role === "ProjectManager" ? `Assigned engineer: ${visit.engineer}` : "Assigned to you"}</p>
             {visit.purpose && <div className="visit-purpose">{visit.purpose}</div>}
+            {visit.workDescription && <div className="visit-purpose"><strong>Work at check-out:</strong> {visit.workDescription}</div>}
+            {visit.workImage && <ImageAttachments images={[visit.workImage]} label="Site visit work" />}
             {visitDuration && <p className="visit-duration">Visit duration: <strong>{visitDuration}</strong></p>}
             {(visit.checkIn || visit.checkOut) && <div className="visit-proofs"><VisitProof proof={visit.checkIn} label="Check-in photo" fallbackLocation={visit.site} onPreview={(proof, label, fallbackLocation) => setPhotoPreview({ proof, label, fallbackLocation })} /><VisitProof proof={visit.checkOut} label="Check-out photo" fallbackLocation={visit.site} onPreview={(proof, label, fallbackLocation) => setPhotoPreview({ proof, label, fallbackLocation })} /></div>}
           </div>
-          {(role === "Employee" || role === "ProjectManager" && visit.engineer === currentUser) && (visit.status === "Scheduled" || visit.status === "Checked in") && <div className="visit-card-end">
+          {(role === "Employee" || (role === "Owner" || role === "ProjectManager") && visit.engineer.toLowerCase() === currentUser.toLowerCase()) && (visit.status === "Scheduled" || visit.status === "Checked in") && <div className="visit-card-end">
             {visit.status === "Scheduled" && <button className="button button-primary" onClick={() => { setError(""); setCameraOpen(false); setCameraStream(null); setCapture({ visit, action: "check-in" }); void openCamera("user"); }}>Check in with photo</button>}
-            {visit.status === "Checked in" && <button className="button button-primary" onClick={() => { setError(""); setCameraOpen(false); setCameraStream(null); setCapture({ visit, action: "check-out" }); void openCamera("user"); }}>Check out with photo</button>}
+            {visit.status === "Checked in" && <button className="button button-primary" onClick={() => { setError(""); setWorkDescription(""); setWorkImage(""); setCameraOpen(false); setCameraStream(null); setCapture({ visit, action: "check-out" }); void openCamera("user"); }}>Check out with photo</button>}
           </div>}
         </article>;
         })}</div>
@@ -299,8 +325,8 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
           : <div className="inline-empty">{role === "Employee"
           ? projectFilter !== "All" || visitDateFilter ? "No site visits match these filters." : "No site visits are in progress or completed yet."
           : teamMemberFilter !== "All" || projectFilter !== "All" || visitDateFilter
-            ? "No engineer site visits match these filters."
-            : "No engineer site visits have been recorded yet."}</div>}
+            ? "No site visits match these filters."
+            : "No site visits have been recorded yet."}</div>}
       {visitLoadError ? <div className="projects-load-error" role="alert">{visitLoadError} <button className="text-link" type="button" onClick={() => void loadSiteVisitPage(pageVisits.length, pageVisits.length === 0)}>Retry</button></div>
         : hasMoreVisits && (typeof IntersectionObserver === "undefined"
           ? <button className="button button-outline projects-load-fallback" type="button" onClick={() => void loadSiteVisitPage(pageVisits.length, false)} disabled={loadingVisits}>{loadingVisits ? "Loading…" : "Load 5 more site visits"}</button>
@@ -319,20 +345,34 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
           : <>
             <p className="site-visit-location-note">Photo and live location will be recorded when you confirm check-in.</p>
             <label>Project / site
-              <select value={createProject ? "__new" : selectedProject} onChange={(event) => {
-                setCreateProject(event.target.value === "__new");
+              <select value={createSite ? "__new" : selectedProject} onChange={(event) => {
+                setCreateSite(event.target.value === "__new");
                 if (event.target.value !== "__new") setSelectedProject(event.target.value);
               }}>
                 {projects.length === 0 && <option value="" disabled>Select a project / site</option>}
                 {projects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}
-                <option value="__new">＋ Create new project / site</option>
+                <option value="__new">＋ Add new site</option>
               </select>
             </label>
-            {createProject && <>
-              <label>New project / site name<input value={newProjectName} onChange={(event) => setNewProjectName(event.target.value)} placeholder="e.g. Lakeside Residence" required /></label>
+            {createSite && <>
+              <label>New site name<input value={newProjectName} onChange={(event) => setNewProjectName(event.target.value)} placeholder="e.g. Lakeside Residence" required /></label>
               <label>Site location<input value={newProjectSite} onChange={(event) => setNewProjectSite(event.target.value)} placeholder="e.g. Whitefield, Bengaluru" /></label>
             </>}
           </>}
+        {capture.action === "check-out" && <div className="site-visit-work-fields">
+          <label>Work completed / notes (optional)<textarea value={workDescription} onChange={(event) => setWorkDescription(event.target.value)} maxLength={2000} rows={3} placeholder="Add any work completed during this visit..." /></label>
+          <div className="work-request-upload">
+            <span className="work-request-upload-title">Work photo <small>(optional)</small></span>
+            <div className="work-request-upload-actions">
+              <label className="button button-outline">Take a photo<input type="file" accept="image/*" capture="environment" disabled={saving} onChange={(event) => void selectWorkImage(event)} /></label>
+              <label className="button button-outline">Choose from gallery<input type="file" accept="image/*" disabled={saving} onChange={(event) => void selectWorkImage(event)} /></label>
+            </div>
+            {workImage && <div className="work-request-photo-preview"><div>
+              <img src={workImage} alt="Work photo preview" />
+              <button type="button" aria-label="Remove work photo" disabled={saving} onClick={() => setWorkImage("")}>×</button>
+            </div></div>}
+          </div>
+        </div>}
         {cameraLoading && <p>Opening selfie camera…</p>}
         {cameraOpen && <div className="attendance-live-camera"><video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live camera preview" onLoadedData={() => setCameraReady(true)} /></div>}
         {!cameraOpen && !cameraLoading && error && <button className="button button-outline attendance-photo-option" type="button" disabled={saving} onClick={() => void openCamera("user")}>Retry selfie camera</button>}

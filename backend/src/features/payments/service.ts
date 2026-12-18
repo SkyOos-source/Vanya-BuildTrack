@@ -79,6 +79,7 @@ export async function createPayment(body: any, uploadImage: typeof uploadBase64I
     recordedBy,
     recordedByRole,
     date: today(),
+    createdAt: new Date().toISOString(),
     ...(note ? { note: note.slice(0, 500) } : {}),
     ...(proofImage ? { proofImage: uploadedProof } : {})
   };
@@ -87,6 +88,7 @@ export async function createPayment(body: any, uploadImage: typeof uploadBase64I
     const request = paymentRequests.find((item) => item.id === requestId);
     if (request && request.status === "Pending" && request.project === project && request.amount === amount) {
       request.status = "Paid";
+      request.updatedAt = new Date().toISOString();
       request.paidPaymentId = payment.id;
       publishWorkspaceUpdate({ resource: "paymentRequests", project: request.project });
     }

@@ -8,6 +8,7 @@ import { createAttendanceLeaveRequest } from "../src/features/attendance/service
 import { createProject } from "../src/features/projects/service";
 import { createPerson, updatePerson } from "../src/features/people/service";
 import { getWorkspaceOwnerContacts } from "../src/features/profiles/service";
+import { updateSiteVisit } from "../src/features/site-visits/service";
 
 const employee: AuthenticatedSession = { name: "Engineer One", email: "engineer@example.com", role: "employee" };
 const client: AuthenticatedSession = { name: "Client One", email: "client@example.com", role: "client" };
@@ -183,6 +184,46 @@ test("project managers can review team attendance but not their own", () => {
   }
 });
 
+test("project managers can view team fund balances", () => {
+  const allocationsBefore = [...expenseAllocations];
+  try {
+    expenseAllocations.splice(0, expenseAllocations.length,
+      {
+        id: "manager-fund",
+        engineer: "Engineer Two",
+        assigneeRole: "Site Engineer",
+        amount: 1000,
+        assignedAt: "18 Dec 2026",
+        assignedBy: owner.name,
+        spentAmount: 250,
+        remainingAmount: 750
+      },
+      {
+        id: "manager-own-fund",
+        engineer: projectManager.name,
+        assigneeRole: "Project Manager",
+        amount: 500,
+        assignedAt: "18 Dec 2026",
+        assignedBy: owner.name,
+        spentAmount: 100,
+        remainingAmount: 400
+      }
+    );
+
+    const visibleAllocations = scopeApiResponse("/api/expenses/allocations", expenseAllocations, projectManager) as (typeof expenseAllocations)[number][];
+    assert.deepEqual(visibleAllocations.map((allocation) => allocation.id), ["manager-fund", "manager-own-fund"]);
+    assert.deepEqual(visibleAllocations.map((allocation) => ({
+      spent: allocation.spentAmount,
+      remaining: allocation.remainingAmount
+    })), [
+      { spent: 0, remaining: 1000 },
+      { spent: 0, remaining: 500 }
+    ]);
+  } finally {
+    expenseAllocations.splice(0, expenseAllocations.length, ...allocationsBefore);
+  }
+});
+
 test("project managers can see all site visits and check in or out as themselves", () => {
   const projectsBefore = [...projects];
   const peopleBefore = [...people];
@@ -198,13 +239,14 @@ test("project managers can see all site visits and check in or out as themselves
     );
     siteVisits.splice(0, siteVisits.length,
       { id: "visit-manager", project: "Alpha", site: "Alpha site", engineer: projectManager.name, date: "2026-12-12", status: "Scheduled" },
-      { id: "visit-engineer", project: "Beta", site: "Beta site", engineer: employee.name, date: "2026-12-12", status: "Scheduled" }
+      { id: "visit-engineer", project: "Beta", site: "Beta site", engineer: employee.name, date: "2026-12-12", status: "Scheduled" },
+      { id: "visit-manager-site", project: "Remote site", site: "North entrance", siteOnly: true, engineer: projectManager.name, date: "2026-12-12", status: "Checked in" }
     );
 
     assert.equal(authorizeApiRequest(request("GET", "/api/site-visits"), projectManager).allowed, true);
     assert.deepEqual(
       (scopeApiResponse("/api/site-visits", siteVisits, projectManager) as typeof siteVisits).map((visit) => visit.id),
-      ["visit-manager", "visit-engineer"]
+      ["visit-manager", "visit-engineer", "visit-manager-site"]
     );
     assert.deepEqual(
       (scopeApiResponse("/api/site-visits", siteVisits, projectManager, { engineer: employee.name }) as typeof siteVisits)
@@ -215,10 +257,20 @@ test("project managers can see all site visits and check in or out as themselves
     const checkInBody = { action: "check-in", engineer: employee.name, project: "Alpha" };
     assert.equal(authorizeApiRequest(request("POST", "/api/site-visits", checkInBody), projectManager).allowed, true);
     assert.equal(checkInBody.engineer, projectManager.name);
+    const newSiteBody = {
+      action: "check-in",
+      engineer: employee.name,
+      project: "Remote site",
+      site: "North entrance",
+      createSite: true
+    };
+    assert.equal(authorizeApiRequest(request("POST", "/api/site-visits", newSiteBody), projectManager).allowed, true);
+    assert.equal(newSiteBody.engineer, projectManager.name);
 
     const checkOutBody = { action: "check-out", engineer: employee.name };
     assert.equal(authorizeApiRequest(request("PATCH", "/api/site-visits/visit-manager", checkOutBody), projectManager).allowed, true);
     assert.equal(checkOutBody.engineer, projectManager.name);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/site-visits/visit-manager-site", { action: "check-out" }), projectManager).allowed, true);
     assert.equal(authorizeApiRequest(request("PATCH", "/api/site-visits/visit-engineer", { action: "check-in" }), projectManager).allowed, false);
 
     assert.equal(scopeWorkspaceUpdate({
@@ -228,6 +280,125 @@ test("project managers can see all site visits and check in or out as themselves
   } finally {
     projects.splice(0, projects.length, ...projectsBefore);
     people.splice(0, people.length, ...peopleBefore);
+    siteVisits.splice(0, siteVisits.length, ...visitsBefore);
+  }
+});
+
+test("engineers can create and manage standalone site visits as themselves", () => {
+  const projectsBefore = [...projects];
+  const peopleBefore = [...people];
+  const visitsBefore = [...siteVisits];
+  try {
+    projects.splice(0, projects.length,
+      project("p1", "Alpha", employee.name, client.name),
+      project("p2", "Beta", "Another Engineer", "Another Client")
+    );
+    people.splice(0, people.length, {
+      id: "engineer-site-visit",
+      name: employee.name,
+      email: employee.email,
+      role: "Site Engineer",
+      project: "Alpha"
+    });
+    siteVisits.splice(0, siteVisits.length,
+      { id: "standalone-engineer-visit", project: "Remote site", site: "North entrance", siteOnly: true, engineer: employee.name, date: "2026-12-12", status: "Checked in" }
+    );
+
+    const newSiteBody = {
+      action: "check-in",
+      engineer: "Forged Name",
+      project: "Remote site",
+      site: "North entrance",
+      createSite: true
+    };
+    assert.equal(authorizeApiRequest(request("POST", "/api/site-visits", newSiteBody), employee).allowed, true);
+    assert.equal(newSiteBody.engineer, employee.name);
+    assert.deepEqual(
+      (scopeApiResponse("/api/site-visits", siteVisits, employee) as typeof siteVisits).map((visit) => visit.id),
+      ["standalone-engineer-visit"]
+    );
+    const checkOutBody = { action: "check-out", engineer: "Forged Name" };
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/site-visits/standalone-engineer-visit", checkOutBody), employee).allowed, true);
+    assert.equal(checkOutBody.engineer, employee.name);
+  } finally {
+    projects.splice(0, projects.length, ...projectsBefore);
+    people.splice(0, people.length, ...peopleBefore);
+    siteVisits.splice(0, siteVisits.length, ...visitsBefore);
+  }
+});
+
+test("site visit checkout rejects an invalid optional work photo without completing the visit", async () => {
+  const visitsBefore = [...siteVisits];
+  try {
+    siteVisits.splice(0, siteVisits.length, {
+      id: "work-photo-visit",
+      project: "Alpha",
+      site: "Alpha site",
+      engineer: employee.name,
+      date: "2026-12-18",
+      status: "Checked in",
+      checkIn: {
+        image: "data:image/jpeg;base64,/9j/AA==",
+        capturedAt: "2026-12-18T10:00:00.000Z",
+        latitude: 12.9,
+        longitude: 77.6,
+        accuracy: 10
+      }
+    });
+
+    const response = await updateSiteVisit("work-photo-visit", {
+      action: "check-out",
+      engineer: employee.name,
+      proof: {
+        image: "data:image/jpeg;base64,/9j/AA==",
+        capturedAt: "2026-12-18T11:00:00.000Z",
+        latitude: 12.9,
+        longitude: 77.6,
+        accuracy: 10
+      },
+      workDescription: "Completed the foundation work.",
+      workImage: "not-an-image"
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error, "A valid work photo is required.");
+    assert.equal(siteVisits[0].status, "Checked in");
+  } finally {
+    siteVisits.splice(0, siteVisits.length, ...visitsBefore);
+  }
+});
+
+test("owners can start site visits and only update visits belonging to themselves", () => {
+  const projectsBefore = [...projects];
+  const visitsBefore = [...siteVisits];
+  try {
+    projects.splice(0, projects.length,
+      project("p1", "Alpha", employee.name, client.name),
+      project("p2", "Beta", "Another Engineer", "Another Client")
+    );
+    siteVisits.splice(0, siteVisits.length,
+      { id: "owner-visit", project: "Alpha", site: "Alpha site", engineer: owner.name, date: "2026-12-12", status: "Checked in" },
+      { id: "engineer-visit", project: "Beta", site: "Beta site", engineer: employee.name, date: "2026-12-12", status: "Scheduled" }
+    );
+
+    const checkInBody = { action: "check-in", engineer: employee.name, project: "Alpha" };
+    assert.equal(authorizeApiRequest(request("POST", "/api/site-visits", checkInBody), owner).allowed, true);
+    assert.equal(checkInBody.engineer, owner.name);
+
+    const newSiteBody = { action: "check-in", engineer: employee.name, project: "Remote site", site: "North entrance", createSite: true };
+    assert.equal(authorizeApiRequest(request("POST", "/api/site-visits", newSiteBody), owner).allowed, true);
+    assert.equal(newSiteBody.engineer, owner.name);
+
+    const scheduleBody = { project: "Alpha", engineer: employee.name, date: "2026-12-12" };
+    assert.equal(authorizeApiRequest(request("POST", "/api/site-visits", scheduleBody), owner).allowed, false);
+    assert.equal(authorizeApiRequest(request("POST", "/api/site-visits", { action: "check-in", createProject: true }), owner).allowed, false);
+
+    const checkOutBody = { action: "check-out", engineer: employee.name };
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/site-visits/owner-visit", checkOutBody), owner).allowed, true);
+    assert.equal(checkOutBody.engineer, owner.name);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/site-visits/engineer-visit", { action: "check-in" }), owner).allowed, false);
+  } finally {
+    projects.splice(0, projects.length, ...projectsBefore);
     siteVisits.splice(0, siteVisits.length, ...visitsBefore);
   }
 });

@@ -132,7 +132,8 @@ test("allocated funds are reduced only by logged project expenses", async () => 
     }, async () => "https://images.example.test/expense.jpg");
     assert.equal(logResult.status, 201);
     assert.equal(listExpenseAllocations("Expense Test Engineer")[0].remainingAmount, 600);
-    const loggedRecord = logResult.body.record as { id: string };
+    const loggedRecord = logResult.body.record as { id: string; createdAt?: string };
+    assert.ok(loggedRecord.createdAt && Number.isFinite(Date.parse(loggedRecord.createdAt)));
     const approvalResult = await updateExpense(loggedRecord.id, { status: "Approved" });
     assert.equal(approvalResult.status, 400);
     assert.equal((approvalResult.body as { error: string }).error, "Logged expenses are recorded immediately and do not require approval.");

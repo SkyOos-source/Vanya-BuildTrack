@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import type { Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Expense, ExpenseAllocation, Feedback, Material, MaterialAllocation, MaterialCategory, MaterialRequest, MaterialUsageLog, Payment, PaymentRequest, Person, Project, Quote, RecordModalType, Role, RoleId, SiteVisit, SiteVisitProof, Activity, NotificationItem } from "./types";
 import { clearAuthTokens, emptyDashboardData, navigation, pageFromPath, pagePath, readSession, roleId, roleName, rolePath } from "./data";
 import { apiFetch, connectWorkspaceEvents } from "./api";
-import { compressImageFile, currentMonthKey, formatCurrency, googleReviewUrl, initials, siteVisitDateParts, withRetryGuidance } from "./utils";
+import { compressImageFile, currentMonthKey, formatCurrency, formatRelativeTime, googleReviewUrl, initials, isLoggedExpense, withRetryGuidance } from "./utils";
 import { BuildingIcon, RecordModal } from "./components";
 import { getProjectEngineers } from "./project-assignments";
 import OwnerDashboard from "../owner/dashboard/page";
@@ -144,6 +144,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   const [personCreationRole, setPersonCreationRole] = useState<"Site Engineer" | "Client" | "Project Manager">("Site Engineer");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationNow, setNotificationNow] = useState(() => Date.now());
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [attendanceReviewNotifications, setAttendanceReviewNotifications] = useState<NotificationItem[]>([]);
@@ -819,85 +820,168 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   }), [data.projects, filter, search]);
 
   const notifications = useMemo<NotificationItem[]>(() => {
-    if (role === "Owner") {
-      return [
-        ...data.activities.filter((activity) => activity.kind === "progress").map((activity) => ({
-          title: "Work update received",
-          detail: `${activity.actor} · ${activity.project} · ${activity.description || activity.action}`,
-          time: activity.time,
-          icon: "▥",
-          page: "Work Progress"
-        })),
-        ...data.expenses.filter((expense) => expense.status.toLowerCase().includes("pending")).map((expense) => ({
-          title: "Expense needs review",
-          detail: `${expense.description} · ${formatCurrency(expense.amount)}`,
-          time: expense.date,
-          icon: "＄",
-          page: "Expenses"
-        })),
-        ...data.materials.filter((material) => material.submittedBy && material.submittedBy !== userName).map((material) => ({
-          title: "Material update from engineer",
-          detail: `${material.material} · ${material.category || "Company stock"} · ${material.submittedBy}`,
-          time: material.lastUpdated,
-          icon: "◈",
-          page: "Materials"
-        })),
-        ...data.materialRequests.filter((request) => request.status === "Pending review").map((request) => ({
-          title: "Material request needs review",
-          detail: `${request.material} · ${request.quantity} · ${request.project} · ${request.requestedBy}`,
-          time: request.requestedAt,
-          icon: "◈",
-          page: "Materials"
-        })),
-        ...data.quotes.map((quote) => ({
-          title: "Quotation available",
-          detail: `${quote.title} · ${quote.project}`,
-          time: quote.date,
-          icon: "▤",
-          page: "Quotations"
-        }))
-      ].slice(0, 8);
-    }
-    if (role === "Employee") {
-      return [
-        ...data.siteVisits.filter((visit) => visit.status !== "Completed" && visit.status !== "Cancelled" && visit.engineer === userName).map((visit) => ({
-          title: visit.status === "Checked in" ? "Site visit in progress" : "Upcoming site visit",
-          detail: `${visit.project} · ${visit.site}`,
-          time: siteVisitDateParts(visit.date).label,
-          icon: "⌖",
-          page: "Site Visits"
-        })),
-        ...data.activities.filter((activity) => activity.kind === "progress" && activity.actor === userName).map((activity) => ({
-          title: "Site progress update",
-          detail: `${activity.actor} · ${activity.project}`,
-          time: activity.time,
-          icon: "▥",
-          page: "Progress Updates"
-        })),
-        ...attendanceReviewNotifications
-      ].slice(0, 8);
-    }
     const clientProjectNames = new Set([
       ...data.projects.filter((project) => project.client === userName).map((project) => project.name),
       ...data.people.filter((person) => person.role === "Client" && person.name === userName).map((person) => person.project)
     ]);
-    return [
-      ...data.activities.filter((activity) => clientProjectNames.has(activity.project)).map((activity) => ({
-        title: activity.kind === "progress" ? "Work update from your project" : "Project update",
+    const isManagement = role === "Owner" || role === "ProjectManager";
+    const isOwnName = (name: string) => name.toLowerCase() === userName.toLowerCase();
+    const expenseNotifications = data.expenses
+      .filter((expense) => isManagement || role === "Employee" && isOwnName(expense.submittedBy))
+      .map((expense) => ({
+        title: isLoggedExpense(expense)
+          ? "Expense logged"
+          : expense.status.toLowerCase().includes("pending")
+            ? "Fund request needs review"
+            : `Fund request ${expense.status.toLowerCase()}`,
+        detail: `${expense.submittedBy} · ${expense.description} · ${formatCurrency(expense.amount)}`,
+        time: expense.status.toLowerCase().includes("pending") || isLoggedExpense(expense)
+          ? expense.createdAt ?? expense.date
+          : expense.updatedAt ?? expense.createdAt ?? expense.date,
+        icon: "＄",
+        page: "Expenses"
+      }));
+    const allocationNotifications = data.expenseAllocations
+      .filter((allocation) => isManagement || role === "Employee" && isOwnName(allocation.engineer))
+      .map((allocation) => ({
+        title: "Funds assigned",
+        detail: `${allocation.engineer} · ${formatCurrency(allocation.amount)}${allocation.project ? ` · ${allocation.project}` : ""}`,
+        time: allocation.createdAt ?? allocation.assignedAt,
+        icon: "＄",
+        page: "Expenses"
+      }));
+    const materialRequestNotifications = data.materialRequests
+      .filter((request) => isManagement || role === "Employee" && isOwnName(request.requestedBy))
+      .map((request) => ({
+        title: request.status === "Pending review"
+          ? "Material request needs review"
+          : `Material request ${request.status.toLowerCase()}`,
+        detail: `${request.material} · ${request.quantity} · ${request.project} · ${request.requestedBy}`,
+        time: request.reviewedAt ?? request.requestedAt,
+        icon: "◈",
+        page: "Materials"
+      }));
+    const materialAllocationNotifications = data.materialAllocations
+      .filter((allocation) => isManagement || role === "Employee" && isOwnName(allocation.engineer))
+      .map((allocation) => ({
+        title: "Material assigned",
+        detail: `${allocation.material} · ${allocation.quantity} ${allocation.unit} · ${allocation.project} · ${allocation.engineer}`,
+        time: allocation.createdAt ?? allocation.assignedAt,
+        icon: "◈",
+        page: "Materials"
+      }));
+    const materialUsageNotifications = data.materialUsageLogs
+      .filter((log) => isManagement || role === "Employee" && isOwnName(log.engineer))
+      .map((log) => ({
+        title: "Material usage logged",
+        detail: `${log.material} · ${log.quantity} ${log.unit} · ${log.project} · ${log.engineer}`,
+        time: log.loggedAt,
+        icon: "◈",
+        page: "Materials"
+      }));
+    const inventoryNotifications = data.materials
+      .filter((material) => isManagement
+        ? !material.submittedBy || !isOwnName(material.submittedBy)
+        : role === "Employee" && Boolean(material.submittedBy && isOwnName(material.submittedBy)))
+      .map((material) => ({
+        title: "Material stock updated",
+        detail: `${material.material} · ${material.category || "Company stock"}${material.submittedBy ? ` · ${material.submittedBy}` : ""}`,
+        time: material.updatedAt ?? material.lastUpdated,
+        icon: "◈",
+        page: "Materials"
+      }));
+    const materialCategoryNotifications = data.materialCategories.map((category) => ({
+      title: "Material category added",
+      detail: `${category.name}${category.createdBy ? ` · ${category.createdBy}` : ""}`,
+      time: category.createdAt,
+      icon: "◈",
+      page: "Materials"
+    }));
+    const activityNotifications = data.activities
+      .filter((activity) => activity.kind === "progress" &&
+        (isManagement || role === "Employee" && isOwnName(activity.actor) ||
+          role === "Client" && clientProjectNames.has(activity.project)))
+      .map((activity) => ({
+        title: role === "Client" ? "Work update from your project" : role === "Employee" ? "Site progress update" : "Work update received",
         detail: `${activity.actor} · ${activity.project} · ${activity.description || activity.action}`,
-        time: activity.time,
-        icon: activity.kind === "progress" ? "▥" : "◷",
-        page: activity.kind === "progress" ? "Work Progress" : "Timeline"
-      })),
-      ...data.quotes.filter((quote) => quote.client === userName || clientProjectNames.has(quote.project)).map((quote) => ({
-        title: "New quotation available",
+        time: activity.createdAt ?? activity.time,
+        icon: "▥",
+        page: role === "Employee" ? "Progress Updates" : "Work Progress"
+      }));
+    const siteVisitNotifications = data.siteVisits
+      .filter((visit) => visit.status !== "Cancelled" &&
+        (isManagement || role === "Employee" && isOwnName(visit.engineer)))
+      .map((visit) => ({
+        title: visit.checkOut ? "Site visit completed" : visit.checkIn ? "Site visit check-in" : "Upcoming site visit",
+        detail: `${visit.engineer} · ${visit.project} · ${visit.site}`,
+        time: visit.checkOut?.capturedAt ?? visit.checkIn?.capturedAt ?? visit.createdAt ?? visit.date,
+        icon: "⌖",
+        page: "Site Visits"
+      }));
+    const attendanceNotifications = data.attendance
+      .filter((record) => isManagement || role === "Employee" && isOwnName(record.engineer))
+      .filter((record) => record.checkIn || record.checkOut)
+      .map((record) => ({
+        title: record.checkOut ? "Attendance check-out recorded" : "Attendance check-in recorded",
+        detail: `${record.engineer}${record.project ? ` · ${record.project}` : ""}`,
+        time: record.checkOut?.capturedAt ?? record.checkIn?.capturedAt ?? record.date ?? record.present,
+        icon: "◷",
+        page: "Attendance"
+      }));
+    const paymentNotifications = data.payments
+      .filter((payment) => isManagement || role === "Client" && clientProjectNames.has(payment.project))
+      .map((payment) => ({
+        title: "Payment recorded",
+        detail: `${payment.project} · ${formatCurrency(payment.amount)} · ${payment.recordedBy}`,
+        time: payment.createdAt ?? payment.date,
+        icon: "＄",
+        page: "Payments"
+      }));
+    const paymentRequestNotifications = data.paymentRequests
+      .filter((request) => isManagement || role === "Client" && clientProjectNames.has(request.project))
+      .map((request) => ({
+        title: request.status === "Pending" ? "Payment request received" : `Payment request ${request.status.toLowerCase()}`,
+        detail: `${request.project} · ${formatCurrency(request.amount)} · ${request.requestedBy}`,
+        time: request.updatedAt ?? request.requestedAt,
+        icon: "＄",
+        page: "Payments"
+      }));
+    const quoteNotifications = data.quotes
+      .filter((quote) => isManagement || role === "Client" && (quote.client === userName || clientProjectNames.has(quote.project)))
+      .map((quote) => ({
+        title: role === "Client" ? "New quotation available" : "Quotation created",
         detail: `${quote.title} · ${quote.project}`,
-        time: quote.date,
+        time: quote.createdAt ?? quote.date,
         icon: "▤",
         page: "Quotations"
-      })),
-    ].slice(0, 8);
-  }, [attendanceReviewNotifications, userName, data.activities, data.expenses, data.materialRequests, data.materials, data.people, data.projects, data.quotes, data.siteVisits, role]);
+      }));
+    const notificationItems = [
+      ...expenseNotifications,
+      ...allocationNotifications,
+      ...materialRequestNotifications,
+      ...materialAllocationNotifications,
+      ...materialUsageNotifications,
+      ...inventoryNotifications,
+      ...materialCategoryNotifications,
+      ...activityNotifications,
+      ...siteVisitNotifications,
+      ...attendanceNotifications,
+      ...paymentNotifications,
+      ...paymentRequestNotifications,
+      ...quoteNotifications,
+      ...(role === "Employee" || role === "ProjectManager" ? attendanceReviewNotifications : [])
+    ];
+    return notificationItems
+      .sort((left, right) => (Date.parse(right.time) || 0) - (Date.parse(left.time) || 0))
+      .slice(0, 8);
+  }, [attendanceReviewNotifications, userName, data.activities, data.attendance, data.expenses, data.expenseAllocations, data.materialAllocations, data.materialCategories, data.materialRequests, data.materialUsageLogs, data.materials, data.paymentRequests, data.payments, data.people, data.projects, data.quotes, data.siteVisits, role]);
+
+  useEffect(() => {
+    if (!notificationsOpen) return;
+    setNotificationNow(Date.now());
+    const timer = window.setInterval(() => setNotificationNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [notificationsOpen]);
 
   useEffect(() => {
     if (!notificationsOpen) return;
@@ -1275,14 +1359,20 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     }
   };
 
-  const updateVisit = async (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => {
+  const updateVisit = async (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof, work?: { description?: string; image?: string }) => {
     const release = acquireMutation(`site-visit:${visit.id}`);
     if (!release) return;
     try {
       const response = await apiFetch(`/api/site-visits/${visit.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, engineer: currentUser, proof })
+        body: JSON.stringify({
+          action,
+          engineer: currentUser,
+          proof,
+          workDescription: work?.description,
+          workImage: work?.image
+        })
       });
       const responseText = await response.text();
       let result: { record?: SiteVisit; error?: string } = {};
@@ -1308,7 +1398,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     }
   };
 
-  const checkInVisit = async (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => {
+  const checkInVisit = async (project: string, site: string, createSite: boolean, proof: SiteVisitProof) => {
     const release = acquireMutation(`site-visit-check-in:${currentUser}:${project}`);
     if (!release) return;
     try {
@@ -1319,9 +1409,8 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           action: "check-in",
           engineer: currentUser,
           project,
-          name: createProject ? project : undefined,
           site,
-          createProject,
+          createSite,
           date: localDateKey(new Date()),
           proof
         })
@@ -1803,7 +1892,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
             ? <div className="notification-list">{notifications.map((item, index) => (
               <button className="notification-item" key={`${item.title}-${item.detail}-${index}`} onClick={() => { setNotificationsOpen(false); navigateToPage(item.page); }}>
                 <span className="notification-item-icon">{item.icon}</span>
-                <span className="notification-item-copy"><strong>{item.title}</strong><span>{item.detail}</span><small>{item.time}</small></span>
+                <span className="notification-item-copy"><strong>{item.title}</strong><span>{item.detail}</span><small>{formatRelativeTime(item.time, notificationNow)}</small></span>
                 <span className="notification-arrow">›</span>
               </button>
             ))}</div>

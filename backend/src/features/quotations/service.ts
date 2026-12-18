@@ -43,6 +43,7 @@ export async function createQuotation(body: any) {
     ...(client ? { clientEmail: client.email.toLowerCase() } : {}),
     amount,
     date: today(),
+    createdAt: new Date().toISOString(),
     status: "Available",
     ...(uploadedAttachment ? { attachment: uploadedAttachment } : {})
   };

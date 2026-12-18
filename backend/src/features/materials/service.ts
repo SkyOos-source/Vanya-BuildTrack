@@ -102,6 +102,7 @@ function buildAllocation(body: any, project: string, material: string, quantity:
     unit,
     usedQuantity: 0,
     assignedAt: new Date().toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }),
+    createdAt: new Date().toISOString(),
     assignedBy: readText(body?.assignedBy) ?? "Owner",
     ...(requestId ? { requestId } : {})
   };
@@ -130,6 +131,7 @@ export function createMaterialAllocation(body: any) {
   if (!allocation) return failure(400, "Select an engineer assigned to the selected project.");
   inventory.stock = formatQuantity((availableThousandths - assignedThousandths) / 1000, available.unit);
   inventory.lastUpdated = new Date().toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+  inventory.updatedAt = new Date().toISOString();
   materialAllocations.unshift(allocation);
   return result({ record: { ...allocation, remainingQuantity: remainingQuantity(allocation) }, material: inventory }, 201);
 }
@@ -160,7 +162,7 @@ export function createMaterialUsage(body: any) {
     engineer,
     loggedBy: readText(body?.loggedBy) ?? engineer,
     note: readText(body?.note) ?? undefined,
-    loggedAt: new Date().toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })
+    loggedAt: new Date().toISOString()
   };
   allocation.usedQuantity = (quantityToThousandths(allocation.usedQuantity) + quantityToThousandths(quantity)) / 1000;
   materialUsageLogs.unshift(log);
@@ -189,7 +191,7 @@ export function createMaterialRequest(body: any) {
     quantity: `${parsedQuantity.quantity}${parsedQuantity.unit ? ` ${parsedQuantity.unit}` : ""}`,
     requestedBy,
     note: readText(body?.note) ?? undefined,
-    requestedAt: new Date().toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }),
+    requestedAt: new Date().toISOString(),
     status: "Pending review"
   };
   materialRequests.unshift(request);
@@ -232,6 +234,7 @@ export function updateMaterialRequest(id: string, body: any) {
     if (!inventory) return failure(500, "The approved material could not be recorded in inventory.");
     inventory.stock = formatQuantity(0, parsedQuantity.unit);
     inventory.lastUpdated = new Date().toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+    inventory.updatedAt = new Date().toISOString();
     return result({ record: request, material: inventory, materialCategory });
   }
   if (request.status !== "Pending review") return failure(400, "Only pending material requests can be reviewed.");
@@ -286,10 +289,11 @@ export function updateMaterialRequest(id: string, body: any) {
       available.unit
     );
     inventory.lastUpdated = new Date().toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+    inventory.updatedAt = new Date().toISOString();
     materialAllocations.unshift(allocation);
     request.status = status;
     request.reviewedBy = reviewedBy;
-    request.reviewedAt = new Date().toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+    request.reviewedAt = new Date().toISOString();
     return result({
       record: request,
       allocation: { ...allocation, remainingQuantity: remainingQuantity(allocation) },
@@ -300,7 +304,7 @@ export function updateMaterialRequest(id: string, body: any) {
   }
   request.status = status;
   request.reviewedBy = readText(body?.reviewedBy) ?? "Owner";
-  request.reviewedAt = new Date().toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+  request.reviewedAt = new Date().toISOString();
   return result({ record: request });
 }
 
@@ -314,6 +318,7 @@ export function createMaterial(body: any) {
     return failure(400, "Select an existing category and enter a positive quantity with no more than three decimal places.");
   }
   const received = `${receivedQuantity.quantity}${receivedQuantity.unit ? ` ${receivedQuantity.unit}` : ""}`;
+  const updatedAt = new Date().toISOString();
   const existing = materials.find((item) =>
     (item.category ?? item.material).toLowerCase() === selectedCategory.name.toLowerCase()
   );
@@ -329,6 +334,7 @@ export function createMaterial(body: any) {
     existing.received = totalReceived;
     existing.stock = totalStock;
     existing.lastUpdated = now;
+    existing.updatedAt = updatedAt;
     existing.submittedBy = readText(body?.submittedBy) ?? existing.submittedBy;
     return result({ record: existing });
   }
@@ -340,6 +346,7 @@ export function createMaterial(body: any) {
     used: "0",
     stock: received,
     lastUpdated: now,
+    updatedAt,
     submittedBy: readText(body?.submittedBy) ?? undefined
   };
   materials.unshift(material);
@@ -357,7 +364,7 @@ export function createMaterialCategory(body: any) {
   const category = {
     id: nextId("material-category"),
     name,
-    createdAt: new Date().toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }),
+    createdAt: new Date().toISOString(),
     createdBy: readText(body?.createdBy) ?? undefined
   };
   materialCategories.unshift(category);

@@ -30,6 +30,7 @@ export type Quote = {
   clientEmail?: string;
   amount: number;
   date: string;
+  createdAt?: string;
   status: string;
   attachment?: string;
 };
@@ -41,6 +42,8 @@ export type Expense = {
   description: string;
   amount: number;
   date: string;
+  createdAt?: string;
+  updatedAt?: string;
   submittedBy: string;
   status: string;
   attachment?: string;
@@ -58,6 +61,7 @@ export type Payment = {
   recordedBy: string;
   recordedByRole: "Owner" | "Project Manager" | "Client";
   date: string;
+  createdAt?: string;
   note?: string;
   proofImage?: string;
 };
@@ -70,6 +74,7 @@ export type PaymentRequest = {
   requestedByEmail: string;
   requestedByRole?: "Owner" | "Project Manager";
   requestedAt: string;
+  updatedAt?: string;
   dueDate?: string;
   note?: string;
   status: "Pending" | "Paid" | "Cancelled";
@@ -83,6 +88,7 @@ export type ExpenseAllocation = {
   project?: string;
   amount: number;
   assignedAt: string;
+  createdAt?: string;
   assignedBy: string;
   receipt?: string;
 };
@@ -91,10 +97,14 @@ export type SiteVisit = {
   id: string;
   project: string;
   site: string;
+  siteOnly?: boolean;
   engineer: string;
   date: string;
+  createdAt?: string;
   status: string;
   purpose?: string;
+  workDescription?: string;
+  workImage?: string;
   checkIn?: SiteVisitProof;
   checkOut?: SiteVisitProof;
 };
@@ -117,8 +127,8 @@ export type Activity = {
 };
 export type OwnerAuditLog = { id: string; ownerName: string; ownerEmail: string; action: string; resource: string; target?: string; createdAt: string };
 export type MaterialCategory = { id: string; name: string; createdAt: string; createdBy?: string };
-export type Material = { id: string; material: string; category?: string; project?: string; received: string; used: string; stock: string; lastUpdated: string; submittedBy?: string };
-export type MaterialAllocation = { id: string; material: string; project: string; engineer: string; quantity: number; unit: string; usedQuantity: number; assignedAt: string; assignedBy: string; requestId?: string };
+export type Material = { id: string; material: string; category?: string; project?: string; received: string; used: string; stock: string; lastUpdated: string; updatedAt?: string; submittedBy?: string };
+export type MaterialAllocation = { id: string; material: string; project: string; engineer: string; quantity: number; unit: string; usedQuantity: number; assignedAt: string; createdAt?: string; assignedBy: string; requestId?: string };
 export type MaterialUsageLog = { id: string; allocationId: string; material: string; project: string; quantity: number; unit: string; engineer: string; loggedBy?: string; note?: string; loggedAt: string };
 export type MaterialRequest = { id: string; material: string; project: string; quantity: string; requestedBy: string; note?: string; requestedAt: string; status: string; reviewedBy?: string; reviewedAt?: string };
 export type WorkRequest = { id: string; project: string; requestedBy: string; requesterEmail: string; description: string; photos: string[]; requestedAt: string; status: "Pending review" | "Approved" | "Declined"; reviewedBy?: string; reviewedByRole?: "Owner" | "Project Manager" | "Site Engineer"; reviewedAt?: string };

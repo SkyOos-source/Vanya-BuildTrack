@@ -56,7 +56,8 @@ test("progress and site visit pages filter before applying offsets", () => {
       date: "2026-12-02",
       timezoneOffset: -330
     }).map((item) => item.id), ["progress-two"]);
-    assert.deepEqual(listSiteVisits({ offset: 1, limit: 1, project: "Assigned" }).map((item) => item.id), ["visit-two"]);
+    assert.deepEqual(listSiteVisits({ offset: 0, limit: 1, project: "Assigned" }).map((item) => item.id), ["visit-two"]);
+    assert.deepEqual(listSiteVisits({ offset: 1, limit: 1, project: "Assigned" }).map((item) => item.id), ["visit-one"]);
 
     const session: AuthenticatedSession = {
       name: "Engineer One",
@@ -69,7 +70,7 @@ test("progress and site visit pages filter before applying offsets", () => {
     );
     assert.deepEqual(
       (scopeApiResponse("/api/site-visits", siteVisits, session, { offset: "1", limit: "1" }) as { id: string }[]).map((item) => item.id),
-      ["visit-two"]
+      ["visit-one"]
     );
   } finally {
     restoreStoreSnapshot(original);

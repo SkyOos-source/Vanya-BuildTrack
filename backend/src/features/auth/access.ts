@@ -137,17 +137,10 @@ function assignedProjectNames(session: AuthenticatedSession) {
   return new Set(assignedProjects.filter((project) => nameCounts.get(project.name.toLowerCase()) === 1).map((project) => project.name));
 }
 
-function scopedExpenseAllocations(session: AuthenticatedSession, projectNames = assignedProjectNames(session)) {
-  const isProjectManager = session.role === "project_manager";
+function scopedExpenseAllocations(session: AuthenticatedSession) {
   return expenseAllocations
     .filter((allocation) => {
-      if (isProjectManager) {
-        const assignedToSelf = allocation.assigneeRole === "Project Manager" &&
-          sameName(allocation.engineer, session.name);
-        const assignedBySelf = sameName(allocation.assignedBy, session.name);
-        return (assignedToSelf || assignedBySelf) &&
-          (!allocation.project || projectNames.has(allocation.project));
-      }
+      if (session.role === "project_manager") return true;
       return sameName(allocation.engineer, session.name) &&
         (allocation.assigneeRole ?? "Site Engineer") === "Site Engineer";
     })
@@ -183,7 +176,19 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
 
   if (session.role === "owner") {
     if (method === "POST" && path === "/api/site-visits") {
-      return { allowed: false, status: 403, error: "Owners view engineer site visits and do not schedule them." };
+      if (body.action !== "check-in" || body.createProject === true || body.createProject === "true") {
+        return { allowed: false, status: 403, error: "Owners can check in at existing sites but cannot schedule engineer site visits." };
+      }
+      body.engineer = session.name;
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/site-visits\/[^/]+$/.test(path)) {
+      const visit = siteVisits.find((item) => item.id === path.slice("/api/site-visits/".length));
+      if (!visit || !sameName(visit.engineer, session.name)) {
+        return { allowed: false, status: 403, error: "You can only update your own site visits." };
+      }
+      body.engineer = session.name;
+      return { allowed: true };
     }
     if (method === "POST" && path === "/api/expenses/allocations") body.assignedBy = session.name;
     if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path) && body.status === "Approved") body.assignedBy = session.name;
@@ -331,6 +336,13 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/site-visits") {
+      if (body.createSite === true || body.createSite === "true") {
+        if (body.action !== "check-in" || body.createProject === true || body.createProject === "true") {
+          return { allowed: false, status: 403, error: "A new site can only be added as a site visit." };
+        }
+        body.engineer = session.name;
+        return { allowed: true };
+      }
       if (body.action === "check-in") {
         body.engineer = session.name;
       } else if (body.action !== undefined) {
@@ -344,7 +356,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
     }
     if (method === "PATCH" && /^\/api\/site-visits\/[^/]+$/.test(path)) {
       const visit = siteVisits.find((item) => item.id === path.slice("/api/site-visits/".length));
-      if (!visit || !sameName(visit.engineer, session.name) || !projectNames.has(visit.project)) {
+      if (!visit || !sameName(visit.engineer, session.name) || (!visit.siteOnly && !projectNames.has(visit.project))) {
         return { allowed: false, status: 403, error: "You can only update site visits assigned to you." };
       }
       body.engineer = session.name;
@@ -460,6 +472,13 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/site-visits") {
+      if (body.createSite === true || body.createSite === "true") {
+        if (body.action !== "check-in" || body.createProject === true || body.createProject === "true") {
+          return { allowed: false, status: 403, error: "A new site can only be added as a site visit." };
+        }
+        body.engineer = session.name;
+        return { allowed: true };
+      }
       if (body.action !== "check-in") {
         return { allowed: false, status: 403, error: "Site engineers can check in directly but cannot schedule owner visits." };
       }
@@ -527,7 +546,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
     if (method === "PATCH" && /^\/api\/site-visits\/[^/]+$/.test(path)) {
       const id = path.slice("/api/site-visits/".length);
       const visit = siteVisits.find((item) => item.id === id);
-      if (!visit || !sameName(visit.engineer, session.name) || !projectNames.has(visit.project)) {
+      if (!visit || !sameName(visit.engineer, session.name) || (!visit.siteOnly && !projectNames.has(visit.project))) {
         return { allowed: false, status: 403, error: "You can only update site visits assigned to you." };
       }
       body.engineer = session.name;
@@ -662,7 +681,7 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
       : [],
     payments: filterProjects(data.payments),
     paymentRequests: isEmployee ? [] : filterProjects(data.paymentRequests),
-    expenseAllocations: isEmployee || isProjectManager ? scopedExpenseAllocations(session, projectNames) : [],
+    expenseAllocations: isEmployee || isProjectManager ? scopedExpenseAllocations(session) : [],
     siteVisits: isEmployee ? siteVisits.filter((visit) => projectNames.has(visit.project) && sameName(visit.engineer, ownName)) : [],
     activities: filterActivities(data.activities),
     materials: isEmployee ? filterProjects(data.materials) : isProjectManager ? data.materials : [],
@@ -748,7 +767,7 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
   }
   if (pathname === "/api/expenses/allocations") {
     return session.role === "employee" || session.role === "project_manager"
-      ? scopedExpenseAllocations(session, projectNames)
+      ? scopedExpenseAllocations(session)
       : body;
   }
   if (pathname === "/api/expenses" && session.role === "project_manager") return body;
@@ -776,11 +795,13 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
     const date = typeof query?.date === "string" ? query.date : "";
     const visibleVisits = siteVisits.filter((visit) =>
       (session.role === "project_manager" || sameName(visit.engineer, session.name)) &&
-      projectNames.has(visit.project) &&
+      (visit.siteOnly
+        ? sameName(visit.engineer, session.name)
+        : projectNames.has(visit.project)) &&
       (!engineer || engineer === "All" || visit.engineer === engineer) &&
       (!project || project === "All" || visit.project === project || visit.site === project) &&
       (!date || visit.date === date)
-    ).slice().sort((left, right) => left.date.localeCompare(right.date));
+    ).slice().sort((left, right) => right.date.localeCompare(left.date));
     if (query?.offset === undefined && query?.limit === undefined) return visibleVisits;
     const offset = Number(query.offset);
     const limit = Number(query.limit);

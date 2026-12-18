@@ -3,7 +3,7 @@ import { nextId, people, projects, readCompressedImage, readProject, readText, t
 import { siteVisits } from "./data";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
-import { commonRecordFields, optionalBooleanInput, optionalTextInput, validateWithYup } from "../../security/validation";
+import { commonRecordFields, optionalBooleanInput, optionalPayloadInput, optionalTextInput, validateWithYup } from "../../security/validation";
 
 const siteVisitBodySchema = yup.object({
   ...commonRecordFields,
@@ -15,7 +15,12 @@ const siteVisitBodySchema = yup.object({
   site: optionalTextInput,
   date: optionalTextInput,
   description: optionalTextInput,
+  workDescription: optionalTextInput.test("site-visit-work-description", "Work notes must be 2,000 characters or fewer.", (value) =>
+    typeof value !== "string" || value.length <= 2_000
+  ),
+  workImage: optionalPayloadInput,
   createProject: optionalBooleanInput,
+  createSite: optionalBooleanInput,
   name: optionalTextInput,
   proof: yup.mixed().test("site-visit-proof", "Site visit proof must be an object.", (value) =>
     value === undefined || value !== null && typeof value === "object" && !Array.isArray(value) &&
@@ -36,9 +41,7 @@ export function listSiteVisits(options: { offset?: number; limit?: number; engin
       (!options.date || visit.date === options.date)
     )
     .slice()
-    .sort((left, right) => left.date.localeCompare(right.date));
-  if (options.offset === undefined && options.limit === undefined &&
-    !options.engineer && !options.project && !options.date) return siteVisits;
+    .sort((left, right) => right.date.localeCompare(left.date));
   const offset = options.offset ?? 0;
   return options.limit === undefined
     ? filteredVisits.slice(offset)
@@ -86,9 +89,18 @@ export async function createSiteVisit(body: any) {
   const action = body?.action;
   if (action === "check-in") {
     const engineer = readText(body?.engineer);
+    let projectName = readText(body?.project);
+    let siteName = readText(body?.site);
+    const createSiteOnly = body?.createSite === true || body?.createSite === "true";
+    if (createSiteOnly && (body?.createProject === true || body?.createProject === "true")) {
+      return failure(400, "A new site visit cannot also create a project.");
+    }
+    if (createSiteOnly && !projectName) return failure(400, "A new site name is required.");
     const proof = readSiteVisitProof(body?.proof);
     if (!engineer) return failure(400, "Engineer name is required.");
     if (!proof) return failure(400, "A valid site photo and capture time are required.");
+    const activeVisit = siteVisits.find((item) => item.engineer === engineer && item.status === "Checked in");
+    if (activeVisit) return failure(409, "Check out of the current site before starting another visit.");
     let uploadedProof: typeof proof = proof;
     try {
       uploadedProof = { ...proof, image: await uploadBase64Image(proof.image, "site-visits") };
@@ -96,11 +108,26 @@ export async function createSiteVisit(body: any) {
       return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Site visit photo could not be uploaded.");
     }
 
-    const activeVisit = siteVisits.find((item) => item.engineer === engineer && item.status === "Checked in");
-    if (activeVisit) return failure(409, "Check out of the current site before starting another visit.");
-
-    let projectName = readText(body?.project);
-    let siteName = readText(body?.site);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(readText(body?.date) ?? "")
+      ? readText(body?.date)!
+      : new Date().toISOString().slice(0, 10);
+    if (createSiteOnly) {
+      if (!projectName) return failure(400, "A new site name is required.");
+      const visit = {
+        id: nextId("visit"),
+        project: projectName,
+        site: siteName ?? projectName,
+        siteOnly: true,
+        engineer,
+        date,
+        createdAt: new Date().toISOString(),
+        purpose: readText(body?.description) ?? undefined,
+        status: "Checked in",
+        checkIn: uploadedProof
+      };
+      siteVisits.unshift(visit);
+      return result({ record: visit }, 201);
+    }
     if (body?.createProject === true || body?.createProject === "true") {
       const newProjectName = readText(body?.name);
       if (!newProjectName) return failure(400, "A new project/site name is required.");
@@ -127,15 +154,13 @@ export async function createSiteVisit(body: any) {
     const selectedProject = projects.find((item) => item.name === projectName);
     if (!selectedProject) return failure(400, "Choose a valid project/site.");
 
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(readText(body?.date) ?? "")
-      ? readText(body?.date)!
-      : new Date().toISOString().slice(0, 10);
     const visit = {
       id: nextId("visit"),
       project: selectedProject.name,
       site: selectedProject.site,
       engineer,
       date,
+      createdAt: new Date().toISOString(),
       purpose: readText(body?.description) ?? undefined,
       status: "Checked in",
       checkIn: uploadedProof
@@ -162,6 +187,7 @@ export async function createSiteVisit(body: any) {
     site: selectedProject.site,
     engineer,
     date,
+    createdAt: new Date().toISOString(),
     purpose: readText(body?.description) ?? undefined,
     status: "Scheduled"
   };
@@ -178,16 +204,24 @@ export async function updateSiteVisit(id: string, body: any) {
   const action = body?.action;
   const engineer = readText(body?.engineer);
   const proof = readSiteVisitProof(body?.proof);
+  const workDescription = readText(body?.workDescription);
+  const workImage = body?.workImage ? readCompressedImage(body.workImage) : null;
   if (!engineer || engineer !== visit.engineer) return failure(403, "This site visit is assigned to another engineer.");
   if (action !== "check-in" && action !== "check-out") {
     return failure(400, "Choose check-in or check-out for this site visit.");
   }
   if (!proof) return failure(400, "A valid site photo and capture time are required.");
+  if (body?.workImage && !workImage) return failure(400, "A valid work photo is required.");
+  if (action === "check-in" && (workDescription || workImage)) {
+    return failure(400, "Work notes and photos can only be added at check-out.");
+  }
   let uploadedProof: typeof proof = proof;
+  let uploadedWorkImage: string | undefined;
   try {
     uploadedProof = { ...proof, image: await uploadBase64Image(proof.image, "site-visits") };
+    if (workImage) uploadedWorkImage = await uploadBase64Image(workImage, "site-visit-work");
   } catch (error) {
-    return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Site visit photo could not be uploaded.");
+    return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Site visit photo or work photo could not be uploaded.");
   }
   if (action === "check-in") {
     if (visit.status !== "Scheduled") return failure(409, "This visit is no longer scheduled for check-in.");
@@ -200,6 +234,8 @@ export async function updateSiteVisit(id: string, body: any) {
     if (Date.parse(proof.capturedAt) <= Date.parse(visit.checkIn.capturedAt)) {
       return failure(400, "The check-out photo must be captured after check-in.");
     }
+    visit.workDescription = workDescription ?? undefined;
+    visit.workImage = uploadedWorkImage;
     visit.checkOut = uploadedProof;
     visit.status = "Completed";
   }

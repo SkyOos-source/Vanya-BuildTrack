@@ -77,6 +77,7 @@ export function cancelPaymentRequest(id: string) {
   if (!request) return failure(404, "Payment request not found.");
   if (request.status !== "Pending") return failure(409, "This payment request is no longer pending.");
   request.status = "Cancelled";
+  request.updatedAt = new Date().toISOString();
   publishWorkspaceUpdate({ resource: "paymentRequests", project: request.project });
   return result({ record: request });
 }

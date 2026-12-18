@@ -292,10 +292,43 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const visibleExpenseAllocations = role === "Employee"
     ? data.expenseAllocations.filter((allocation) => sameAssignmentName(allocation.engineer, currentUser) &&
       (allocation.assigneeRole ?? "Site Engineer") === "Site Engineer")
-    : role === "ProjectManager"
-      ? data.expenseAllocations.filter((allocation) =>
-        isPersonalProjectManagerAllocation(allocation) || sameAssignmentName(allocation.assignedBy, currentUser))
-      : data.expenseAllocations;
+    : data.expenseAllocations;
+  const teamFundSummaryMap = new Map<string, {
+    name: string;
+    role: "Site Engineer" | "Project Manager";
+    assigned: number;
+    spent: number;
+    remaining: number;
+  }>();
+  for (const person of data.people) {
+    if (person.role !== "Site Engineer" && person.role !== "Project Manager") continue;
+    const key = `${person.role}:${person.name.toLowerCase()}`;
+    if (!teamFundSummaryMap.has(key)) {
+      teamFundSummaryMap.set(key, { name: person.name, role: person.role, assigned: 0, spent: 0, remaining: 0 });
+    }
+  }
+  for (const allocation of visibleExpenseAllocations) {
+    const allocationRole = allocation.assigneeRole ?? "Site Engineer";
+    const key = `${allocationRole}:${allocation.engineer.toLowerCase()}`;
+    const assignedAmount = Number.isFinite(allocation.amount) ? allocation.amount : 0;
+    const spentAmount = Number.isFinite(allocation.spentAmount) ? allocation.spentAmount : 0;
+    const remainingAmount = Number.isFinite(allocation.remainingAmount)
+      ? allocation.remainingAmount
+      : assignedAmount - spentAmount;
+    const summary = teamFundSummaryMap.get(key) ?? {
+      name: allocation.engineer,
+      role: allocationRole,
+      assigned: 0,
+      spent: 0,
+      remaining: 0
+    };
+    summary.assigned += assignedAmount;
+    summary.spent += spentAmount;
+    summary.remaining += remainingAmount;
+    teamFundSummaryMap.set(key, summary);
+  }
+  const teamFundSummaries = Array.from(teamFundSummaryMap.values())
+    .sort((left, right) => left.name.localeCompare(right.name) || left.role.localeCompare(right.role));
   const personalExpenseAllocations = role === "ProjectManager"
     ? visibleExpenseAllocations.filter(isPersonalProjectManagerAllocation)
     : visibleExpenseAllocations;
@@ -653,10 +686,28 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       <div className="financial-summary-top">
         <div><span>Total funds</span><strong>{formatCurrency(totalAssignedFunds)}</strong></div>
         <div className="engineer-expense-summary-spent"><span>Spent (logged expenses)</span><strong>{formatCurrency(totalLoggedExpenses)}</strong></div>
-        <div className="financial-summary-profit"><span>Remaining funds</span><strong>{remainingFunds >= 0 ? `+${formatCurrency(remainingFunds)}` : `-${formatCurrency(Math.abs(remainingFunds))}`}</strong></div>
+        <div className="financial-summary-profit"><span>Remaining funds</span><strong className={remainingFunds > 0 ? "fund-balance-positive" : remainingFunds < 0 ? "fund-balance-negative" : "fund-balance-zero"}>{remainingFunds > 0 ? `+${formatCurrency(remainingFunds)}` : formatCurrency(remainingFunds)}</strong></div>
       </div>
     </section>}
     {role !== "Client" && page === "Expenses" && <>
+      {(role === "Owner" || role === "ProjectManager") && <section className="panel feature-panel">
+        <div className="list-toolbar"><div><span className="panel-kicker">TEAM FUND OVERVIEW</span><h2 className="list-title">Team member funds</h2></div></div>
+        {teamFundSummaries.length ? <div className="team-fund-summary-list" role="table" aria-label="Team member fund balances">
+          <div className="team-fund-summary-row team-fund-summary-heading" role="row">
+            <span role="columnheader">Team member</span><span role="columnheader">Funds assigned</span>
+            <span role="columnheader">Spent</span><span role="columnheader">Remaining</span>
+          </div>
+          {teamFundSummaries.map((summary) => <div className="team-fund-summary-row" role="row" key={`${summary.role}:${summary.name}`}>
+            <strong role="cell">{summary.name}<small>{summary.role}</small></strong>
+            <span role="cell">{formatCurrency(summary.assigned)}</span>
+            <span role="cell">{formatCurrency(summary.spent)}</span>
+            <strong
+              className={`team-fund-remaining ${summary.remaining > 0 ? "team-fund-positive" : summary.remaining < 0 ? "team-fund-negative" : "team-fund-zero"}`}
+              role="cell"
+            >{summary.remaining > 0 ? `+${formatCurrency(summary.remaining)}` : formatCurrency(summary.remaining)}</strong>
+          </div>)}
+        </div> : <div className="inline-empty">No team members are available.</div>}
+      </section>}
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">ASSIGNED SPENDING</span><h2 className="list-title">{role === "Owner" ? "Team member fund allocations" : role === "ProjectManager" ? "Funds assigned by you or to you" : "Your assigned funds"}</h2></div>
           <div className="toolbar-actions">
@@ -717,7 +768,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           <button className="button button-outline" onClick={() => onCreate("material-category")}>＋ Add category</button>
         </div></div>
         {data.materialCategories.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Category</th><th>Created by</th><th>Created</th></tr></thead><tbody>
-          {materialCategoryPageRecords.map((category) => <tr key={category.id}><td>{category.name}</td><td>{category.createdBy || "—"}</td><td>{category.createdAt}</td></tr>)}
+          {materialCategoryPageRecords.map((category) => <tr key={category.id}><td>{category.name}</td><td>{category.createdBy || "—"}</td><td>{new Date(category.createdAt).toLocaleString()}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No material categories have been created yet.</p>}
         <RecordPagination page={currentMaterialCategoryPage} totalItems={data.materialCategories.length} pageSize={recordsPerPage} onPageChange={setMaterialCategoryPage} />
       </section>}

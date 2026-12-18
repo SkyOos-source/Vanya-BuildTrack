@@ -227,6 +227,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .engineer-expense-summary .financial-summary-top > div:nth-child(3) > span::before { background: #9dc79d; }
 .engineer-expense-summary .financial-summary-top > div > strong { color: #38322d; font-size: 23px; letter-spacing: -.5px; }
 .engineer-expense-summary .financial-summary-top .financial-summary-profit strong { color: var(--orange-dark); }
+.engineer-expense-summary .financial-summary-top .financial-summary-profit strong.fund-balance-positive { color: #287a3d; }
+.engineer-expense-summary .financial-summary-top .financial-summary-profit strong.fund-balance-negative { color: #c0392b; }
+.engineer-expense-summary .financial-summary-top .financial-summary-profit strong.fund-balance-zero { color: #1f1f1f; }
 .engineer-expense-summary .engineer-expense-summary-spent { text-align: center; }
 .financial-summary-track { overflow: hidden; height: 6px; border-radius: 10px; background: #514b46; }
 .financial-summary-track span { display: block; height: 100%; border-radius: inherit; background: var(--palette-highlight); }
@@ -468,6 +471,16 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .project-details-list article > div { display: grid; flex: 1; min-width: 0; gap: 4px; }
 .project-details-list article > div strong, .project-details-list article > strong { color: #49433e; font-size: 10px; }
 .project-details-list article > div span { color: #89827b; font-size: 9px; }
+.team-fund-summary-list { display: grid; overflow-x: auto; }
+.team-fund-summary-row { display: grid; grid-template-columns: minmax(150px, 1.5fr) repeat(3, minmax(100px, 1fr)); align-items: center; gap: 12px; padding: 11px 8px; border-top: 1px solid #f0eeeb; color: #49433e; font-size: 10px; }
+.team-fund-summary-row { min-width: 570px; }
+.team-fund-summary-heading { border-top: 0; color: #81776f; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+.team-fund-summary-row > strong { display: grid; gap: 3px; font-size: 10px; }
+.team-fund-summary-row > strong small { color: #89827b; font-size: 9px; font-weight: 400; }
+.team-fund-summary-row > .team-fund-remaining { display: block; font-weight: 800; }
+.team-fund-summary-row > .team-fund-positive { color: #287a3d; }
+.team-fund-summary-row > .team-fund-negative { color: #c0392b; }
+.team-fund-summary-row > .team-fund-zero { color: #1f1f1f; }
 .project-payment-total { display: block; margin-top: 5px; color: #89827b; font-size: 9px; }
 .project-payment-row { justify-content: space-between; }
 .project-details-list .project-payment-row > .expense-attachments { display: flex; flex: 0 0 auto; margin: 0; }
@@ -635,6 +648,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
  .site-visit-capture-dialog > label { display: grid; gap: 7px; color: #514b45; font-size: 10px; font-weight: 700; }
  .site-visit-capture-dialog > label select,
  .site-visit-capture-dialog > label input { width: 100%; min-height: 42px; box-sizing: border-box; padding: 9px 11px; border: 1px solid #e7e1da; border-radius: 7px; background: #fff; color: #48423c; font: 600 11px "Manrope", sans-serif; }
+  .site-visit-work-fields { display: grid; gap: 12px; }
+  .site-visit-work-fields > label { display: grid; gap: 7px; color: #514b45; font-size: 10px; font-weight: 700; }
+  .site-visit-work-fields textarea { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid #e7e1da; border-radius: 7px; color: #48423c; font: 500 11px "Manrope", sans-serif; resize: vertical; }
  .site-visit-capture-dialog > label select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 4.5 3.5 3 3.5-3' fill='none' stroke='%238d7665' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 34px; }
  .site-visit-capture-dialog .attendance-preview-heading { padding-bottom: 12px; border-bottom: 1px solid #eee8e1; }
  .site-visit-capture-dialog .attendance-preview-heading > div { display: grid; gap: 4px; }
