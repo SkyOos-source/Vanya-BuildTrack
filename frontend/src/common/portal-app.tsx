@@ -1303,6 +1303,41 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     }
   };
 
+  const restoreSiteMaterials = async (project: string, material: string, unit: string) => {
+    const release = acquireMutation(`material-restore:${project}:${material}:${unit}`);
+    if (!release) return;
+    try {
+      const response = await apiFetch("/api/material-allocations/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project, material, unit })
+      });
+      const result = await response.json() as {
+        records?: MaterialAllocation[];
+        material?: Material;
+        restoredQuantity?: string;
+        error?: string;
+      };
+      if (!response.ok || !Array.isArray(result.records) || !result.material) {
+        throw new Error(result.error || `Material restore failed (${response.status})`);
+      }
+      const restoredAllocations = new Map(result.records.map((allocation) => [allocation.id, allocation]));
+      setData((current) => ({
+        ...current,
+        materialAllocations: current.materialAllocations.map((allocation) =>
+          restoredAllocations.get(allocation.id) ?? allocation
+        ),
+        materials: current.materials.map((item) => item.id === result.material!.id ? result.material! : item)
+      }));
+      showToast(`${result.restoredQuantity ?? material} returned from ${project} to company inventory.`);
+    } catch (error) {
+      console.error("Unable to restore site material:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not restore site material."));
+    } finally {
+      release();
+    }
+  };
+
   const updateMaterialRequest = async (
     request: MaterialRequest,
     status: "Approved" | "Declined",
@@ -1878,8 +1913,8 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
               ? <div className="panel inline-empty" role="alert">{dashboardDataLoadError} <button className="text-link" onClick={() => setDashboardDataRetry((retry) => retry + 1)}>Retry</button></div>
               : <OwnerFinancialReport data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onBack={() => navigateToPage("Dashboard")} />)}
           {page !== "Dashboard" && role === "Owner" && page === "Projects & Sites" && <OwnerProjectsPage {...featurePageProps} />}
-          {page !== "Dashboard" && role === "Owner" && page === "Materials" && <OwnerMaterialsPage {...featurePageProps} />}
-          {page !== "Dashboard" && page !== "Profile" && !(role === "Owner" && (page === "Projects & Sites" || page === "Materials" || page === "Financial Overview")) && <FeaturePage {...featurePageProps} page={page} role={role} />}
+          {page !== "Dashboard" && (role === "Owner" || role === "ProjectManager") && page === "Materials" && <OwnerMaterialsPage {...featurePageProps} canRequest={role === "ProjectManager"} onRestoreSiteMaterials={restoreSiteMaterials} />}
+          {page !== "Dashboard" && page !== "Profile" && !(role === "Owner" && (page === "Projects & Sites" || page === "Materials" || page === "Financial Overview")) && !(role === "ProjectManager" && page === "Materials") && <FeaturePage {...featurePageProps} page={page} role={role} />}
 
           <footer className="footer"><span>© 2026 Vanya BuildTrack</span><span>Built for the people who build.</span><nav className="footer-legal" aria-label="Legal"><Link to="/privacy-policy">Privacy</Link><Link to="/data-usage">Data Usage</Link></nav><span className="footer-status"><i /> All systems operational</span></footer>
         </div>

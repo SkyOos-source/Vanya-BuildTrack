@@ -16,6 +16,7 @@ export class ProgressController extends ApiController {
     @Query() offset?: number,
     @Query() limit?: number,
     @Query() project?: string,
+    @Query() member?: string,
     @Query() date?: string,
     @Query() timezoneOffset?: number
   ): Activity[] {
@@ -25,7 +26,7 @@ export class ProgressController extends ApiController {
       timezoneOffset !== undefined && (!Number.isInteger(timezoneOffset) || timezoneOffset < -840 || timezoneOffset > 840)) {
       return this.respond(failure(400, "Provide a non-negative integer offset, a limit between 1 and 100, and a valid timezone offset."));
     }
-    return listProgress({ offset, limit, project, date, timezoneOffset });
+    return listProgress({ offset, limit, project, member, date, timezoneOffset });
   }
 
   @Get("{id}/photos/{photoIndex}/download")

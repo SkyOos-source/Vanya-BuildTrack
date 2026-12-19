@@ -391,6 +391,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .feature-page { min-height: 530px; }
 .engineer-materials-feature-page, .owner-materials-page, .project-manager-materials-feature-page { display: grid; align-content: start; gap: 14px; }
 .material-request-history { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.material-request-history .table-subtext { display: block; margin-top: 5px; }
 .expenses-feature-page { display: grid; align-content: start; gap: 14px; }
 .payment-feature-page { display: grid; align-content: start; gap: 14px; }
 .assigned-expenses-feature-page { grid-template-columns: minmax(0, 1fr); }
@@ -603,6 +604,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .client-work-progress-row:hover .update-body strong, .client-work-progress-row:focus-visible .update-body strong { color: var(--orange-dark); }
 .client-work-progress-row:focus-visible { outline: 2px solid rgba(233, 79, 11, .45); outline-offset: 2px; }
 .client-work-progress-meta { display: block; margin-top: 6px; color: #a09992; font-size: 8px; }
+.client-work-progress-meta strong { color: #6f6861; font-weight: 800; }
+.client-progress-gallery-caption small strong { color: #443e38; font-weight: 800; }
 .client-work-progress-thumbnail { display: block; width: min(100%, 300px); max-height: 150px; margin-top: 10px; border-radius: 5px; object-fit: cover; }
 .client-work-progress-photo-button { display: block; max-width: min(100%, 300px); padding: 0; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
 .client-work-progress-photo-button:focus-visible { outline: 2px solid rgba(233, 79, 11, .65); outline-offset: 3px; }
@@ -912,6 +915,14 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .assignment-checkbox-group > small { color: #817a73; font-size: 9px; line-height: 1.5; }
 .delete-confirm-dialog > p { margin: -5px 0 18px; color: #716b65; font-size: 11px; line-height: 1.6; }
 .modal-card input, .modal-card select { min-height: 37px; }
+.material-category-searchable { position: relative; }
+.material-category-searchable input[type="search"] { background: #fff; }
+.material-category-options { position: absolute; z-index: 4; top: calc(100% + 4px); left: 0; width: 100%; max-height: 180px; overflow-y: auto; border: 1px solid #ddd5cb; border-radius: 6px; background: #fff; box-shadow: 0 8px 20px rgba(43, 35, 28, .12); }
+.material-category-options button { width: 100%; min-height: 36px; padding: 8px 10px; border: 0; border-bottom: 1px solid #f2eee8; background: #fff; color: #48423c; text-align: left; cursor: pointer; font: 500 10px "Manrope", sans-serif; }
+.material-category-options button:last-child { border-bottom: 0; }
+.material-category-options button:hover,
+.material-category-options button.selected { background: var(--orange-soft); color: var(--orange-dark); }
+.material-category-no-match { display: block; padding: 10px; color: #817a73; font-size: 10px; }
 .modal-card input[type="file"] { padding: 7px; }
 .quotation-pdf-button { margin-left: auto; }
 .pdf-preview-scrim { position: fixed; z-index: 60; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(31, 27, 24, .62); backdrop-filter: blur(3px); }

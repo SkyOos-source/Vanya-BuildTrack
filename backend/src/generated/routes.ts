@@ -104,7 +104,7 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "MaterialRequest": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"reviewedAt":{"dataType":"string"},"reviewedBy":{"dataType":"string"},"status":{"dataType":"string","required":true},"requestedAt":{"dataType":"string","required":true},"note":{"dataType":"string"},"requestedBy":{"dataType":"string","required":true},"quantity":{"dataType":"string","required":true},"project":{"dataType":"string","required":true},"material":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"reviewedAt":{"dataType":"string"},"reviewedBy":{"dataType":"string"},"status":{"dataType":"string","required":true},"requestedAt":{"dataType":"string","required":true},"note":{"dataType":"string"},"requestedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Site Engineer"]},{"dataType":"enum","enums":["Project Manager"]}]},"requestedBy":{"dataType":"string","required":true},"quantity":{"dataType":"string","required":true},"project":{"dataType":"string","required":true},"material":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "MaterialUsageLog": {
@@ -639,6 +639,7 @@ export function RegisterRoutes(app: Router) {
                 offset: {"in":"query","name":"offset","dataType":"double"},
                 limit: {"in":"query","name":"limit","dataType":"double"},
                 project: {"in":"query","name":"project","dataType":"string"},
+                member: {"in":"query","name":"member","dataType":"string"},
                 date: {"in":"query","name":"date","dataType":"string"},
                 timezoneOffset: {"in":"query","name":"timezoneOffset","dataType":"double"},
         };
@@ -1380,6 +1381,36 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'create',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMaterialAllocationsController_restore: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"dataType":"any"},
+        };
+        app.post('/api/material-allocations/restore',
+            ...(fetchMiddlewares<RequestHandler>(MaterialAllocationsController)),
+            ...(fetchMiddlewares<RequestHandler>(MaterialAllocationsController.prototype.restore)),
+
+            async function MaterialAllocationsController_restore(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMaterialAllocationsController_restore, request, response });
+
+                const controller = new MaterialAllocationsController();
+
+              await templateService.apiHandler({
+                methodName: 'restore',
                 controller,
                 response,
                 next,

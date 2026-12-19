@@ -136,17 +136,16 @@ test("owners can assign multiple engineers to a site", async () => {
     const assignment = createMaterialAllocation({
       project: site.name,
       material: "Cement",
-      engineer: engineers[1].name,
       quantity: 2
     });
     assert.equal(assignment.status, 201);
-    assert.equal(assignment.body.record.engineer, engineers[1].name);
+    assert.equal(assignment.body.record.engineer, "Shared site stock");
+    assert.equal(assignment.body.record.shared, true);
     assert.equal(createMaterialAllocation({
       project: site.name,
       material: "Cement",
-      engineer: "Unassigned Engineer",
       quantity: 1
-    }).status, 400);
+    }).status, 201);
 
     const changed = await updateProject(site.id, {
       engineers: [engineers[1].name],

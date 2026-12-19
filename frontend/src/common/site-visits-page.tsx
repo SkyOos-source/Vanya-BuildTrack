@@ -230,9 +230,12 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     setError("");
     try {
       const { file, capturedAt } = await captureCameraPhoto(video, "site-visit");
-      const position = await getCurrentPosition();
+      const [position, image] = await Promise.all([
+        getCurrentPosition(),
+        compressImageFile(file)
+      ]);
       const proof = {
-        image: await compressImageFile(file),
+        image,
         capturedAt,
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,

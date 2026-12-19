@@ -504,7 +504,7 @@ test("clients can reload assigned payment requests and receive their realtime up
       project: "Alpha"
     });
 
-    test("project managers can manage material workflows only for assigned projects", () => {
+    test("project managers can manage workspace-wide material workflows", () => {
       const projectsBefore = [...projects];
       const peopleBefore = [...people];
       const allocationsBefore = [...materialAllocations];
@@ -532,13 +532,27 @@ test("clients can reload assigned payment requests and receive their realtime up
         );
         materialRequests.splice(0, materialRequests.length,
           { id: "r1", material: "Cement", project: "Alpha", quantity: "2 bags", requestedBy: employee.name, requestedAt: "Today", status: "Pending review" },
-          { id: "r2", material: "Sand", project: "Beta", quantity: "2 bags", requestedBy: "Another Engineer", requestedAt: "Today", status: "Pending review" }
+          { id: "r2", material: "Sand", project: "Beta", quantity: "2 bags", requestedBy: "Another Engineer", requestedAt: "Today", status: "Pending review" },
+          { id: "r3", material: "Cement", project: "Alpha", quantity: "2 bags", requestedBy: projectManager.name, requestedByRole: "Project Manager", requestedAt: "Today", status: "Pending review" }
         );
 
         assert.equal(authorizeApiRequest(request("GET", "/api/material-requests"), projectManager).allowed, true);
-        assert.deepEqual((scopeApiResponse("/api/material-requests", materialRequests, projectManager) as typeof materialRequests).map((item) => item.id), ["r1", "r2"]);
+        assert.deepEqual((scopeApiResponse("/api/material-requests", materialRequests, projectManager) as typeof materialRequests).map((item) => item.id), ["r1", "r2", "r3"]);
         assert.deepEqual((scopeApiResponse("/api/material-allocations", materialAllocations, projectManager) as typeof materialAllocations).map((item) => item.id), ["m1", "m2"]);
         assert.deepEqual((scopeApiResponse("/api/material-usage", materialUsageLogs, projectManager) as typeof materialUsageLogs).map((item) => item.id), ["u1", "u2"]);
+
+        const requestBody = { project: "Beta", requestedBy: "Forged", requestedByRole: "Site Engineer" };
+        assert.equal(authorizeApiRequest(request("POST", "/api/material-requests", requestBody), projectManager).allowed, true);
+        assert.equal(requestBody.requestedBy, projectManager.name);
+        assert.equal(requestBody.requestedByRole, "Project Manager");
+        const restoreBody = { project: "Beta", material: "Sand", unit: "bags" };
+        assert.equal(authorizeApiRequest(request("POST", "/api/material-allocations/restore", restoreBody), projectManager).allowed, true);
+        assert.equal(restoreBody.restoredBy, projectManager.name);
+        const reviewBody = { status: "Approved", reviewedBy: "Forged", assignedBy: "Forged" };
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-requests/r1", reviewBody), projectManager).allowed, true);
+        assert.equal(reviewBody.reviewedBy, projectManager.name);
+        assert.equal(reviewBody.assignedBy, projectManager.name);
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-requests/r3", { status: "Approved" }), projectManager).allowed, false);
 
         const categoryBody = { name: "Roofing", createdBy: "Forged" };
         assert.equal(authorizeApiRequest(request("POST", "/api/material-categories", categoryBody), projectManager).allowed, true);
@@ -559,7 +573,7 @@ test("clients can reload assigned payment requests and receive their realtime up
         assert.equal(materialBody.submittedBy, projectManager.name);
 
         const scopedDashboard = scopeApiResponse("/api/dashboard", { materialRequests }, projectManager) as { materialRequests: typeof materialRequests };
-        assert.deepEqual(scopedDashboard.materialRequests.map((item) => item.id), ["r1", "r2"]);
+        assert.deepEqual(scopedDashboard.materialRequests.map((item) => item.id), ["r1", "r2", "r3"]);
       } finally {
         projects.splice(0, projects.length, ...projectsBefore);
         people.splice(0, people.length, ...peopleBefore);
@@ -770,15 +784,24 @@ test("engineers can only log usage against their own material assignments", () =
     });
     materialAllocations.splice(0, materialAllocations.length,
       { id: "material-a1", material: "Cement", project: "Alpha", engineer: employee.name, quantity: 10, unit: "bags", usedQuantity: 0, assignedAt: "16 Nov 2026", assignedBy: owner.name },
+      { id: "material-shared1", material: "Sand", project: "Alpha", engineer: "Shared site stock", shared: true, quantity: 10, unit: "bags", usedQuantity: 0, assignedAt: "16 Nov 2026", assignedBy: owner.name },
       { id: "material-b1", material: "Sand", project: "Beta", engineer: "Another Engineer", quantity: 10, unit: "bags", usedQuantity: 0, assignedAt: "16 Nov 2026", assignedBy: owner.name }
     );
 
+    assert.deepEqual(
+      (scopeApiResponse("/api/material-allocations", materialAllocations, employee) as typeof materialAllocations).map((item) => item.id),
+      ["material-a1", "material-shared1"]
+    );
     assert.equal(authorizeApiRequest(request("POST", "/api/material-allocations", { project: "Alpha" }), employee).allowed, false);
     assert.equal(authorizeApiRequest(request("POST", "/api/materials", { project: "Alpha" }), employee).allowed, false);
     assert.equal(authorizeApiRequest(request("POST", "/api/material-usage", { project: "Alpha", allocationId: "material-b1" }), employee).allowed, false);
+    assert.equal(authorizeApiRequest(request("POST", "/api/material-allocations/restore", { project: "Alpha", material: "Cement", unit: "bags" }), employee).allowed, false);
     const validLog = { project: "Alpha", allocationId: "material-a1", engineer: "Forged Name" };
     assert.equal(authorizeApiRequest(request("POST", "/api/material-usage", validLog), employee).allowed, true);
     assert.equal(validLog.engineer, employee.name);
+    const sharedLog = { project: "Alpha", allocationId: "material-shared1", engineer: "Forged Name" };
+    assert.equal(authorizeApiRequest(request("POST", "/api/material-usage", sharedLog), employee).allowed, true);
+    assert.equal(sharedLog.engineer, employee.name);
     const ownerLog: Record<string, unknown> = { project: "Alpha", allocationId: "material-a1", engineer: employee.name };
     assert.equal(authorizeApiRequest(request("POST", "/api/material-usage", ownerLog), owner).allowed, true);
     assert.equal(ownerLog.loggedBy, owner.name);

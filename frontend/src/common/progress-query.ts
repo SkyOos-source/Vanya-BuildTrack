@@ -5,6 +5,7 @@ export function buildWorkProgressQuery(options: {
   limit: number;
   project: string;
   date: string;
+  member: string;
   timezoneOffset: number;
 }): URLSearchParams {
   const params = new URLSearchParams({
@@ -14,6 +15,7 @@ export function buildWorkProgressQuery(options: {
     timezoneOffset: String(options.timezoneOffset)
   });
   if (options.date) params.set("date", options.date);
+  if (options.member !== "All") params.set("member", options.member);
   return params;
 }
 

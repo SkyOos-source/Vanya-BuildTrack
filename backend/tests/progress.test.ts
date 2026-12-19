@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { activities, projects, type Project } from "../src/data/store";
-import { createProgress } from "../src/features/progress/service";
+import { createProgress, listProgress } from "../src/features/progress/service";
 
 test("100% progress updates require and retain a completion summary", async () => {
   const photo = "data:image/jpeg;base64,/9j/4AAQ";
@@ -75,6 +75,43 @@ test("the first progress update moves a planning project to in progress", async 
     assert.equal(project.progress, 5);
   } finally {
     projects.splice(0, projects.length, ...previousProjects);
+    activities.splice(0, activities.length, ...previousActivities);
+  }
+});
+
+test("progress updates retain the authenticated uploader name", async () => {
+  const previousActivities = [...activities];
+
+  try {
+    const saved = await createProgress({
+      description: "Foundation shuttering completed",
+      project: "North Site",
+      stage: "Progress",
+      submittedBy: "Engineer One",
+      attachment: "data:image/jpeg;base64,/9j/4AAQ"
+    }, async () => "https://images.example.test/progress-photo.jpg");
+
+    assert.equal(saved.status, 201);
+    assert.equal((saved.body as { record: { actor: string } }).record.actor, "Engineer One");
+  } finally {
+    activities.splice(0, activities.length, ...previousActivities);
+  }
+});
+
+test("work progress can be filtered by team member", () => {
+  const previousActivities = [...activities];
+
+  try {
+    activities.unshift(
+      { id: "MEMBER-1", actor: "Engineer One", action: "submitted a progress update", project: "North Site", time: "Just now", kind: "progress" },
+      { id: "MEMBER-2", actor: "Engineer Two", action: "submitted a progress update", project: "North Site", time: "Just now", kind: "progress" }
+    );
+
+    assert.deepEqual(
+      listProgress({ member: "Engineer One" }).map((item) => item.id),
+      ["MEMBER-1"]
+    );
+  } finally {
     activities.splice(0, activities.length, ...previousActivities);
   }
 });

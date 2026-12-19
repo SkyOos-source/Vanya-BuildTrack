@@ -1,24 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { materialAllocations, materialCategories, materialRequests, materialUsageLogs, materials, people, projects, restoreStoreSnapshot, snapshotStore } from "../src/data/store";
-import { createMaterial, createMaterialAllocation, createMaterialCategory, createMaterialRequest, createMaterialUsage, listMaterialAllocations, updateMaterialRequest } from "../src/features/materials/service";
+import { createMaterial, createMaterialAllocation, createMaterialCategory, createMaterialRequest, createMaterialUsage, listMaterialAllocations, restoreSiteMaterial, updateMaterialRequest } from "../src/features/materials/service";
 
-test("engineers can consume assigned material and approved requests create additional assignments", () => {
+test("engineers can consume site material and approved requests create site stock", () => {
   const original = snapshotStore();
   try {
-    people.push({
-      id: "material-test-engineer",
-      name: "Material Test Engineer",
-      role: "Site Engineer",
-      project: "Material Test Project",
-      email: "material-test@example.com"
-    });
+    people.push(
+      {
+        id: "material-test-engineer",
+        name: "Material Test Engineer",
+        role: "Site Engineer",
+        project: "Material Test Project",
+        email: "material-test@example.com"
+      },
+      {
+        id: "material-test-engineer-2",
+        name: "Another Engineer",
+        role: "Site Engineer",
+        project: "Material Test Project",
+        email: "another-engineer@example.com"
+      }
+    );
+
     projects.push({
       id: "material-test-project",
       name: "Material Test Project",
       site: "Test site",
       client: "Test client",
       engineer: "Material Test Engineer",
+      engineers: ["Material Test Engineer", "Another Engineer"],
       status: "Active",
       progress: 0,
       budget: 0,
@@ -58,8 +69,9 @@ test("engineers can consume assigned material and approved requests create addit
       assignedBy: "Test Owner"
     });
     assert.equal(assigned.status, 201);
-    const allocation = assigned.body.record as { id: string; engineer: string; remainingQuantity: number };
-    assert.equal(allocation.engineer, "Material Test Engineer");
+    const allocation = assigned.body.record as { id: string; engineer: string; shared: boolean; remainingQuantity: number };
+    assert.equal(allocation.engineer, "Shared site stock");
+    assert.equal(allocation.shared, true);
     assert.equal(allocation.remainingQuantity, 10);
     assert.equal(assigned.body.record.unit, "bags");
     assert.equal(materials[0].stock, "5 bags");
@@ -77,8 +89,15 @@ test("engineers can consume assigned material and approved requests create addit
     assert.equal(logged.body.allocation.remainingQuantity, 6);
     assert.equal(logged.body.record.loggedBy, "Test Owner");
     assert.equal(createMaterialUsage({ allocationId: allocation.id, engineer: "Material Test Engineer", quantity: 7 }).status, 400);
-    assert.equal(createMaterialUsage({ allocationId: allocation.id, engineer: "Another Engineer", quantity: 1 }).status, 400);
-    assert.equal(listMaterialAllocations().find((item) => item.id === allocation.id)?.remainingQuantity, 6);
+    const secondEngineerUsage = createMaterialUsage({
+      allocationId: allocation.id,
+      engineer: "Another Engineer",
+      quantity: 1
+    });
+    assert.equal(secondEngineerUsage.status, 201);
+    assert.equal(secondEngineerUsage.body.allocation.remainingQuantity, 5);
+    assert.equal(createMaterialUsage({ allocationId: allocation.id, engineer: "Unassigned Engineer", quantity: 1 }).status, 400);
+    assert.equal(listMaterialAllocations().find((item) => item.id === allocation.id)?.remainingQuantity, 5);
 
     assert.equal(createMaterialRequest({
       material: "Unlisted category",
@@ -153,12 +172,103 @@ test("engineers can consume assigned material and approved requests create addit
     assert.equal(materialAllocations.length, 5);
     assert.equal(materialCategories.length, 4);
     assert.equal(materials.length, 4);
-    assert.equal(materialUsageLogs.length, 1);
+    assert.equal(materialUsageLogs.length, 2);
     assert.equal(materialRequests.length, 5);
     const legacySnapshot = JSON.parse(original) as Record<string, unknown>;
     delete legacySnapshot.materialCategories;
     restoreStoreSnapshot(JSON.stringify(legacySnapshot));
     assert.equal(materialCategories.length, 0);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("project-manager requests create shared site allocations usable by assigned engineers", () => {
+  const original = snapshotStore();
+  try {
+    people.push(
+      { id: "shared-site-engineer", name: "Shared Site Engineer", role: "Site Engineer", project: "Shared Site", email: "shared-engineer@example.com" },
+      { id: "shared-site-manager", name: "Shared Site Manager", role: "Project Manager", project: "Shared Site", email: "shared-manager@example.com" }
+    );
+    projects.push({
+      id: "shared-site-project",
+      name: "Shared Site",
+      site: "Shared site location",
+      client: "Shared site client",
+      engineer: "Shared Site Engineer",
+      projectManager: "Shared Site Manager",
+      status: "Active",
+      progress: 0,
+      budget: 0,
+      spent: 0,
+      dueDate: "To be confirmed",
+      image: ""
+    });
+    createMaterialCategory({ name: "Shared Site Cement" });
+    createMaterial({ category: "Shared Site Cement", received: "20 bags" });
+
+    const request = createMaterialRequest({
+      material: "Shared Site Cement",
+      project: "Shared Site",
+      quantity: "5 bags",
+      requestedBy: "Shared Site Manager",
+      requestedByRole: "Project Manager"
+    });
+    assert.equal(request.status, 201);
+
+    const approved = updateMaterialRequest(request.body.record.id, {
+      status: "Approved",
+      reviewedBy: "Owner",
+      assignedBy: "Owner"
+    });
+    assert.equal(approved.status, 200);
+    const allocation = approved.body.allocation as { id: string; shared?: boolean; remainingQuantity: number };
+    assert.equal(allocation.shared, true);
+    assert.equal(allocation.remainingQuantity, 5);
+    assert.equal(approved.body.requesterEmail, "shared-manager@example.com");
+
+    const usage = createMaterialUsage({
+      allocationId: allocation.id,
+      engineer: "Shared Site Engineer",
+      loggedBy: "Shared Site Engineer",
+      quantity: 2
+    });
+    assert.equal(usage.status, 201);
+    assert.equal(usage.body.allocation.remainingQuantity, 3);
+    assert.equal(createMaterialUsage({
+      allocationId: allocation.id,
+      engineer: "Unassigned Engineer",
+      quantity: 1
+    }).status, 400);
+    const additionalSiteAllocation = createMaterialAllocation({
+      project: "Shared Site",
+      material: "Shared Site Cement",
+      quantity: 2,
+      assignedBy: "Owner"
+    });
+    assert.equal(additionalSiteAllocation.status, 201);
+    const restored = restoreSiteMaterial({
+      project: "Shared Site",
+      material: "Shared Site Cement",
+      unit: "bags",
+      restoredBy: "Shared Site Manager"
+    });
+    assert.equal(restored.status, 200);
+    assert.equal(restored.body.restoredQuantity, "5 bags");
+    assert.equal(restored.body.material.stock, "18 bags");
+    assert.equal(restored.body.records.length, 2);
+    assert.equal(restored.body.records.find((record) => record.id === allocation.id)?.returnedQuantity, 3);
+    assert.equal(restored.body.records.every((record) => record.remainingQuantity === 0), true);
+    assert.equal(restoreSiteMaterial({
+      project: "Shared Site",
+      material: "Shared Site Cement",
+      unit: "bags"
+    }).status, 409);
+    assert.equal(createMaterialUsage({
+      allocationId: allocation.id,
+      engineer: "Shared Site Engineer",
+      quantity: 1
+    }).status, 400);
   } finally {
     restoreStoreSnapshot(original);
   }

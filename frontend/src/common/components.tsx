@@ -131,6 +131,60 @@ function getAvailableMaterialQuantity(stock: string) {
   return quantity ? Number(quantity) : 0;
 }
 
+function SearchableSelect({ name, value, options, onChange, placeholder, disabled = false }: {
+  name: string;
+  value: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+  placeholder: string;
+  disabled?: boolean;
+}) {
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+  const selectedLabel = options.find((option) => option.value === value)?.label ?? "";
+  const filteredOptions = options.filter((option) => option.label.toLowerCase().includes(search.trim().toLowerCase()));
+
+  return <div className="material-category-searchable" onBlur={(event) => {
+    if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }}>
+    <input
+      type="search"
+      role="combobox"
+      aria-label={`Search ${name}`}
+      aria-expanded={open}
+      aria-autocomplete="list"
+      value={open ? search : selectedLabel}
+      onFocus={() => { setSearch(""); setOpen(true); }}
+      onChange={(event) => { setSearch(event.currentTarget.value); setOpen(true); }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setOpen(false);
+        if (event.key === "Enter" && open && filteredOptions[0]) {
+          event.preventDefault();
+          onChange(filteredOptions[0].value);
+          setOpen(false);
+        }
+      }}
+      placeholder={placeholder}
+      disabled={disabled}
+      autoComplete="off"
+    />
+    {open && !disabled && <div className="material-category-options" role="listbox" aria-label={`${name} options`}>
+      {filteredOptions.length
+        ? filteredOptions.map((option) => <button
+          type="button"
+          role="option"
+          aria-selected={value === option.value}
+          className={value === option.value ? "selected" : ""}
+          key={option.value}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => { onChange(option.value); setOpen(false); }}
+        >{option.label}</button>)
+        : <span className="material-category-no-match">No matching options</span>}
+    </div>}
+    <input type="hidden" name={name} value={value} />
+  </div>;
+}
+
 export function RecordModal({ modal, role, currentUser, isSubmitting, initialPersonRole = "Site Engineer", initialProject, initialPaymentRequest, projects, projectsLoading, projectsLoadError, people, peopleLoading, peopleLoadError, materials, materialCategories, expenseAllocations, materialAllocations, onAddMaterialCategory, onClose, onSubmit }: { modal: RecordModalType; role: Role; currentUser: string; isSubmitting: boolean; initialPersonRole?: "Site Engineer" | "Client" | "Project Manager"; initialProject?: Project; initialPaymentRequest?: PaymentRequest; projects: Project[]; projectsLoading: boolean; projectsLoadError: string; people: Person[]; peopleLoading: boolean; peopleLoadError: string; materials: Material[]; materialCategories: MaterialCategory[]; expenseAllocations: ExpenseAllocation[]; materialAllocations: MaterialAllocation[]; onAddMaterialCategory: (name: string) => Promise<MaterialCategory>; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const [personRole, setPersonRole] = useState<"Site Engineer" | "Client" | "Project Manager">(initialPersonRole);
   const [allocationRole, setAllocationRole] = useState<"Site Engineer" | "Project Manager">("Site Engineer");
@@ -153,17 +207,18 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
   const [visitEngineer, setVisitEngineer] = useState(defaultVisitEngineer);
   const [selectedProject, setSelectedProject] = useState(initialProject?.name ?? projects[0]?.name ?? "");
   const [selectedProjectEngineers, setSelectedProjectEngineers] = useState(initialProject ? getProjectEngineers(initialProject) : []);
-  const projectForMaterialAllocation = projects.find((project) => project.name === selectedProject);
-  const materialEngineerNames = projectForMaterialAllocation ? getProjectEngineers(projectForMaterialAllocation) : [];
-  const materialAssignees = people.filter((person) =>
-    person.role === "Site Engineer" && materialEngineerNames.some((name) => name.toLowerCase() === person.name.toLowerCase())
-  );
   const [progressValue, setProgressValue] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"Cash" | "Online">("Cash");
   const [clientProject, setClientProject] = useState("");
   const [selectedMaterialAllocation, setSelectedMaterialAllocation] = useState(selectableMaterialAllocations[0]?.id ?? "");
-  const [selectedMaterialEngineer, setSelectedMaterialEngineer] = useState("");
   const [selectedStockMaterial, setSelectedStockMaterial] = useState(selectableMaterials[0]?.material ?? "");
+  const [selectedStockCategory, setSelectedStockCategory] = useState(materialCategories[0]?.name ?? "");
+  const [showStockCategoryForm, setShowStockCategoryForm] = useState(
+    materialCategories.length === 0 && (role === "Owner" || role === "ProjectManager")
+  );
+  const [newStockCategory, setNewStockCategory] = useState("");
+  const [stockCategoryError, setStockCategoryError] = useState("");
+  const [creatingStockCategory, setCreatingStockCategory] = useState(false);
   const [selectedRequestCategory, setSelectedRequestCategory] = useState(materialCategories[0]?.name ?? "");
   const [showRequestCategoryForm, setShowRequestCategoryForm] = useState(materialCategories.length === 0);
   const [newRequestCategory, setNewRequestCategory] = useState("");
@@ -219,11 +274,6 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
     }
   }, [selectableMaterialAllocations, selectedMaterialAllocation]);
   useEffect(() => {
-    if (modal === "material-allocation" && !materialAssignees.some((person) => person.name === selectedMaterialEngineer)) {
-      setSelectedMaterialEngineer(materialAssignees[0]?.name ?? "");
-    }
-  }, [modal, materialAssignees, selectedMaterialEngineer]);
-  useEffect(() => {
     if (!selectableMaterials.some((material) => material.material === selectedStockMaterial)) {
       setSelectedStockMaterial(selectableMaterials[0]?.material ?? "");
     }
@@ -233,6 +283,11 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
       setSelectedRequestCategory(materialCategories[0]?.name ?? "");
     }
   }, [materialCategories, selectedRequestCategory]);
+  useEffect(() => {
+    if (!materialCategories.some((category) => category.name === selectedStockCategory)) {
+      setSelectedStockCategory(materialCategories[0]?.name ?? "");
+    }
+  }, [materialCategories, selectedStockCategory]);
   useEffect(() => {
     const video = progressCameraVideoRef.current;
     if (progressCameraOpen && progressCameraStream && video) {
@@ -315,6 +370,7 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
     try {
       const category = await onAddMaterialCategory(name);
       setSelectedRequestCategory(category.name);
+      setSelectedStockCategory(category.name);
       setNewRequestCategory("");
       setShowRequestCategoryForm(false);
     } catch (error) {
@@ -323,12 +379,31 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
       setCreatingRequestCategory(false);
     }
   };
+  const addStockCategory = async () => {
+    const name = newStockCategory.trim();
+    if (!name) {
+      setStockCategoryError("Enter a category name.");
+      return;
+    }
+    setCreatingStockCategory(true);
+    setStockCategoryError("");
+    try {
+      const category = await onAddMaterialCategory(name);
+      setSelectedStockCategory(category.name);
+      setNewStockCategory("");
+      setShowStockCategoryForm(false);
+    } catch (error) {
+      setStockCategoryError(error instanceof Error ? error.message : "Could not add the category.");
+    } finally {
+      setCreatingStockCategory(false);
+    }
+  };
   const title = modal === "project" ? (initialProject ? "Edit project" : "Create a project") : modal === "quote" ? "New quotation" : modal === "progress" ? "Daily progress update" : modal === "payment" ? "Record a project payment" : modal === "payment-request" ? "Send payment request" : modal === "expense" ? "Request extra funds" : modal === "expense-log" ? "Log an expense" : modal === "expense-allocation" ? role === "Employee" ? "Add funds to yourself" : "Assign project expense funds" : modal === "visit" ? "Schedule a site visit" : modal === "material" ? "Record company materials" : modal === "material-category" ? "Add material category" : modal === "material-allocation" ? "Assign materials to a site" : modal === "material-log" ? "Log material use" : modal === "material-request" ? "Request materials" : personRole === "Client" ? "Invite client" : "Add team member";
   const label = modal === "project" ? "Project name" : modal === "quote" ? "Quotation title" : modal === "progress" ? "What did you complete today?" : modal === "expense" || modal === "expense-log" ? "Expense description" : modal === "visit" ? "Visit purpose" : modal === "material-category" ? "Category name" : modal === "material" || modal === "material-request" ? "Material" : "Full name";
   return <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!isSubmitting && event.target === event.currentTarget) onClose(); }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-heading"><div><span className="panel-kicker">BUILDTRACK WORKSPACE</span><h2 id="modal-title">{title}</h2></div><button className="icon-button modal-close" aria-label="Close dialog" disabled={isSubmitting} onClick={onClose}>×</button></div><form onSubmit={onSubmit}>
     {modal === "expense-log" && <label>Receipt photos (1–5 required)<input name="attachments" type="file" accept="image/*" multiple required disabled={isSubmitting} /><small>Upload at least one receipt image and no more than five.</small></label>}
     {!["material", "material-allocation", "material-log", "material-request", "person", "expense-allocation", "expense", "expense-log", "payment", "payment-request"].includes(modal) && <label>{modal === "project" ? "Project Name" : label}<input name={modal === "quote" ? "title" : modal === "progress" || modal === "visit" ? "description" : "name"} defaultValue={modal === "project" ? initialProject?.name : undefined} required placeholder={modal === "project" ? "e.g. Lakeside Residence" : modal === "quote" ? "e.g. Add-on work — kitchen island" : modal === "progress" ? "Describe work completed at site..." : modal === "visit" ? "e.g. Foundation inspection" : "e.g. M25 concrete"}/></label>}
-    {(modal === "material-allocation" || modal === "material-request" || modal === "quote" || modal === "expense-log" || modal === "payment" || modal === "payment-request" || modal === "progress" || modal === "visit") && <label>{modal === "material-allocation" ? "Site / project" : "Project"}<select name="project" required disabled={projectsLoading || projects.length === 0} value={modal === "visit" ? visitProject : selectedProject || projects[0]?.name || ""} onChange={(event) => {
+    {(modal === "material-allocation" || modal === "material-request" || modal === "quote" || modal === "expense-log" || modal === "payment" || modal === "payment-request" || modal === "progress" || modal === "visit") && <label>{modal === "material-allocation" || modal === "material-request" && role === "ProjectManager" ? "Site / project" : "Project"}<select name="project" required disabled={projectsLoading || projects.length === 0} value={modal === "visit" ? visitProject : selectedProject || projects[0]?.name || ""} onChange={(event) => {
       if (modal !== "visit") {
         setSelectedProject(event.currentTarget.value);
         return;
@@ -373,10 +448,10 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
     </>}
     {modal === "quote" && <label>Upload quotation<input name="quotationFile" type="file" accept="application/pdf,.pdf" /></label>}
     {modal === "person" && <><input type="hidden" name="role" value={personRole} />{personRole !== "Client" && <label>Role<select name="displayRole" value={personRole} onChange={(event) => setPersonRole(event.currentTarget.value as "Site Engineer" | "Project Manager")}><option value="Site Engineer">Site Engineer</option><option value="Project Manager">Project Manager</option></select></label>}<label>Full name<input name="name" required /></label><label>Email<input name="email" type="email" required /></label><label>Phone number<div className="phone-input-prefix"><span>+91</span><input name="phone" type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} placeholder="98765 43210" required /></div></label><label>{personRole === "Client" ? "Client password" : "Temporary password"}<PasswordInput name="password" autoComplete="new-password" minLength={8} required /><small>At least 8 characters. Share it securely with the account holder.</small></label>{personRole === "Client" && <label>Assign project<select name="project" required disabled={projectsLoading || projects.length === 0} value={clientProject} onChange={(event) => setClientProject(event.currentTarget.value)}><option value="" disabled>{projects.length === 0 ? projectOptionMessage : "Select a project"}</option>{projects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select>{projectsLoadError && !projectsLoading && <small role="alert">{projectsLoadError}</small>}</label>}</>}
-    {modal === "material" && <><label>Category<select name="category" required disabled={materialCategories.length === 0}><option value="">{materialCategories.length ? "Select a category" : "Add a category first"}</option>{materialCategories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}</select>{materialCategories.length === 0 && <small>Add a material category before recording stock.</small>}</label><label>Quantity to add<input name="received" required placeholder="e.g. 12 bags or 2.5 m³" /></label></>}
-    {modal === "material-allocation" && <><label>Engineer<select name="engineer" required disabled={materialAssignees.length === 0} value={selectedMaterialEngineer} onChange={(event) => setSelectedMaterialEngineer(event.currentTarget.value)}><option value="" disabled>{materialAssignees.length ? "Select an assigned engineer" : "No engineer assigned to this site"}</option>{materialAssignees.map((person) => <option key={person.id} value={person.name}>{person.name}</option>)}</select></label><label>Material<select name="material" required disabled={selectableMaterials.length === 0} value={selectedStockMaterial} onChange={(event) => setSelectedStockMaterial(event.currentTarget.value)}><option value="" disabled>{selectableMaterials.length ? "Select company material" : "No company materials in stock"}</option>{selectableMaterials.map((material) => <option key={material.id} value={material.material}>{material.material} · {material.stock} available</option>)}</select>{selectableMaterials.length === 0 && <small>Record company materials before assigning them to a site.</small>}</label><label>Quantity<input name="quantity" type="number" min="0.001" step="0.001" max={getAvailableMaterialQuantity(selectableMaterials.find((material) => material.material === selectedStockMaterial)?.stock ?? "0") || undefined} required placeholder="e.g. 12" /></label></>}
-    {modal === "material-request" && <><label>Material category<select name="material" required value={selectedRequestCategory} onChange={(event) => setSelectedRequestCategory(event.currentTarget.value)} disabled={materialCategories.length === 0}><option value="" disabled>{materialCategories.length ? "Select a material category" : "Add a category to continue"}</option>{materialCategories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}</select></label><div className="material-request-category-create"><button className="button button-outline" type="button" onClick={() => { setShowRequestCategoryForm((show) => !show); setRequestCategoryError(""); }}>{showRequestCategoryForm ? "Cancel adding category" : "＋ Add category"}</button>{showRequestCategoryForm && <div className="material-request-category-form"><label>New category name<input value={newRequestCategory} onChange={(event) => setNewRequestCategory(event.currentTarget.value)} placeholder="e.g. Cement" /></label><button className="button button-outline" type="button" disabled={creatingRequestCategory} onClick={() => void addRequestCategory()}>{creatingRequestCategory ? "Adding…" : "Save category"}</button>{requestCategoryError && <small role="alert">{requestCategoryError}</small>}</div>}</div><label>Requested quantity<input name="quantity" required placeholder="e.g. 12 m³" /></label><label>Reason or site need<textarea name="note" rows={3} placeholder="Optional details for the owner" /></label></>}
-    {modal === "material-log" && <><label>Assigned material<select name="allocationId" required value={selectedMaterialAllocation} onChange={(event) => setSelectedMaterialAllocation(event.currentTarget.value)}><option value="" disabled>{selectableMaterialAllocations.length ? "Select an assignment" : "No remaining materials assigned"}</option>{selectableMaterialAllocations.map((allocation) => <option key={allocation.id} value={allocation.id}>{allocation.material} · {allocation.project}{role === "Owner" || role === "ProjectManager" ? ` · ${allocation.engineer}` : ""} · {allocation.remainingQuantity} {allocation.unit} remaining</option>)}</select>{selectableMaterialAllocations.length === 0 && <small>{role === "Employee" ? "Ask the owner to assign materials or request more." : "Assign materials to a site before logging usage."}</small>}</label><label>Quantity used<input name="quantity" type="number" min="0.001" step="0.001" max={selectableMaterialAllocations.find((item) => item.id === selectedMaterialAllocation)?.remainingQuantity} required placeholder="e.g. 2" /></label><label>Note<textarea name="note" rows={2} placeholder="Optional usage details" /></label></>}
+    {modal === "material" && <><label>Category<SearchableSelect name="category" value={selectedStockCategory} options={materialCategories.map((category) => ({ value: category.name, label: category.name }))} onChange={setSelectedStockCategory} placeholder={materialCategories.length ? "Search material categories" : "Add a category first"} disabled={materialCategories.length === 0} />{materialCategories.length === 0 && <small>Add a material category before recording stock.</small>}</label>{(role === "Owner" || role === "ProjectManager") && <div className="material-request-category-create"><button className="button button-outline" type="button" onClick={() => { setShowStockCategoryForm((show) => !show); setStockCategoryError(""); }}>{showStockCategoryForm ? "Cancel adding category" : "＋ Add category"}</button>{showStockCategoryForm && <div className="material-request-category-form"><label>New category name<input value={newStockCategory} onChange={(event) => setNewStockCategory(event.currentTarget.value)} placeholder="e.g. Cement" /></label><button className="button button-outline" type="button" disabled={creatingStockCategory} onClick={() => void addStockCategory()}>{creatingStockCategory ? "Adding…" : "Save category"}</button>{stockCategoryError && <small role="alert">{stockCategoryError}</small>}</div>}</div>}<label>Quantity to add<input name="received" required placeholder="e.g. 12 bags or 2.5 m³" /></label></>}
+    {modal === "material-allocation" && <><label>Material<select name="material" required disabled={selectableMaterials.length === 0} value={selectedStockMaterial} onChange={(event) => setSelectedStockMaterial(event.currentTarget.value)}><option value="" disabled>{selectableMaterials.length ? "Select company material" : "No company materials in stock"}</option>{selectableMaterials.map((material) => <option key={material.id} value={material.material}>{material.material} · {material.stock} available</option>)}</select>{selectableMaterials.length === 0 && <small>Record company materials before assigning them to a site.</small>}</label><label>Quantity<input name="quantity" type="number" min="0.001" step="0.001" max={getAvailableMaterialQuantity(selectableMaterials.find((material) => material.material === selectedStockMaterial)?.stock ?? "0") || undefined} required placeholder="e.g. 12" /></label></>}
+    {modal === "material-request" && <><label>Material category<SearchableSelect name="material" value={selectedRequestCategory} options={materialCategories.map((category) => ({ value: category.name, label: category.name }))} onChange={setSelectedRequestCategory} placeholder={materialCategories.length ? "Search material categories" : "Add a category to continue"} disabled={materialCategories.length === 0} /></label><div className="material-request-category-create"><button className="button button-outline" type="button" onClick={() => { setShowRequestCategoryForm((show) => !show); setRequestCategoryError(""); }}>{showRequestCategoryForm ? "Cancel adding category" : "＋ Add category"}</button>{showRequestCategoryForm && <div className="material-request-category-form"><label>New category name<input value={newRequestCategory} onChange={(event) => setNewRequestCategory(event.currentTarget.value)} placeholder="e.g. Cement" /></label><button className="button button-outline" type="button" disabled={creatingRequestCategory} onClick={() => void addRequestCategory()}>{creatingRequestCategory ? "Adding…" : "Save category"}</button>{requestCategoryError && <small role="alert">{requestCategoryError}</small>}</div>}</div><label>Requested quantity<input name="quantity" required placeholder="e.g. 12 m³" /></label><label>Reason or site need<textarea name="note" rows={3} placeholder="Optional details for the owner" /></label></>}
+    {modal === "material-log" && <><label>Assigned material<select name="allocationId" required value={selectedMaterialAllocation} onChange={(event) => setSelectedMaterialAllocation(event.currentTarget.value)}><option value="" disabled>{selectableMaterialAllocations.length ? "Select an assignment" : "No remaining materials assigned"}</option>{selectableMaterialAllocations.map((allocation) => <option key={allocation.id} value={allocation.id}>{allocation.material} · {allocation.project} · {allocation.remainingQuantity} {allocation.unit} remaining</option>)}</select>{selectableMaterialAllocations.length === 0 && <small>{role === "Employee" ? "Ask the owner to assign materials or request more." : "Assign materials to a site before logging usage."}</small>}</label><label>Quantity used<input name="quantity" type="number" min="0.001" step="0.001" max={selectableMaterialAllocations.find((item) => item.id === selectedMaterialAllocation)?.remainingQuantity} required placeholder="e.g. 2" /></label><label>Note<textarea name="note" rows={2} placeholder="Optional usage details" /></label></>}
     {(modal === "quote" || modal === "expense" || modal === "expense-log" || modal === "payment" || modal === "payment-request") && <label>Amount (INR){modal === "payment" && initialPaymentRequest && <input type="hidden" name="requestId" value={initialPaymentRequest.id} />}<input name="amount" type="number" min="0.01" step="0.01" required placeholder="0" value={modal === "payment" && initialPaymentRequest ? initialPaymentRequest.amount : undefined} readOnly={modal === "payment" && Boolean(initialPaymentRequest)} /></label>}
     {modal === "payment-request" && <><label>Due date (optional)<input name="dueDate" type="date" /></label><label>Message to client<textarea name="note" rows={3} maxLength={500} placeholder="e.g. Second instalment for structure work" /></label></>}
     {modal === "payment" && <><label>Payment method<select name="method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.currentTarget.value === "Online" ? "Online" : "Cash")}><option value="Cash">Cash</option><option value="Online">Online</option></select></label>{paymentMethod === "Online" && <label>Payment proof image<input name="proofImage" type="file" accept="image/*" required /><small>Upload a screenshot or photo of the online payment confirmation.</small></label>}<label>Note (optional)<input name="note" maxLength={500} placeholder="e.g. First instalment" /></label></>}

@@ -218,8 +218,12 @@ export async function updateSiteVisit(id: string, body: any) {
   let uploadedProof: typeof proof = proof;
   let uploadedWorkImage: string | undefined;
   try {
-    uploadedProof = { ...proof, image: await uploadBase64Image(proof.image, "site-visits") };
-    if (workImage) uploadedWorkImage = await uploadBase64Image(workImage, "site-visit-work");
+    const [proofImage, workPhoto] = await Promise.all([
+      uploadBase64Image(proof.image, "site-visits"),
+      workImage ? uploadBase64Image(workImage, "site-visit-work") : Promise.resolve(undefined)
+    ]);
+    uploadedProof = { ...proof, image: proofImage };
+    uploadedWorkImage = workPhoto;
   } catch (error) {
     return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Site visit photo or work photo could not be uploaded.");
   }

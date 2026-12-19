@@ -34,6 +34,20 @@ function attendanceReviewTargets(requester: string) {
   ];
 }
 
+function materialRequestReviewTargets(requester: string) {
+  return [
+    { role: "owner" as const, url: "/admin/materials" },
+    ...people
+      .filter((person) => person.role === "Project Manager" && person.name.toLowerCase() !== requester.toLowerCase())
+      .map((person) => ({
+        role: "project_manager" as const,
+        userName: person.name,
+        userEmail: person.email,
+        url: "/project_manager/materials"
+      }))
+  ];
+}
+
 const configuredCorsOrigins = (process.env.CORS_ORIGINS ?? "")
   .split(",")
   .map((origin) => origin.trim())
@@ -227,13 +241,16 @@ app.use((request, response, next) => {
       } else if (request.method === "POST" && request.path === "/api/material-categories") {
         publishWorkspaceUpdate({ resource: "materialCategories" });
       } else if (request.method === "POST" && request.path === "/api/material-requests") {
+        const requester = typeof record?.requestedBy === "string" ? record.requestedBy : "";
         publishWorkspaceUpdate({
           resource: "materialRequests",
           ...(typeof record?.project === "string" ? { project: record.project } : {}),
           push: {
             title: "Vanya BuildTrack",
-            body: "Material request received. An engineer submitted a request for your review.",
-            targets: [{ role: "owner", url: "/admin/materials" }]
+            body: record?.requestedByRole === "Project Manager"
+              ? "A project manager submitted a site material request for review."
+              : "An engineer submitted a material request for review.",
+            targets: materialRequestReviewTargets(requester)
           }
         });
       } else if (request.method === "POST" && request.path === "/api/attendance") {
@@ -398,6 +415,17 @@ app.use((request, response, next) => {
           publishWorkspaceUpdate({ resource: "materials" });
         }
       }
+      if (request.method === "POST" && request.path === "/api/material-allocations/restore") {
+        const payload = body as { records?: MaterialAllocation[] } | null;
+        for (const allocation of payload?.records ?? []) {
+          publishWorkspaceUpdate({
+            resource: "materialAllocations",
+            project: allocation.project,
+            materialAllocation: allocation
+          });
+        }
+        publishWorkspaceUpdate({ resource: "materials" });
+      }
       if (request.method === "POST" && request.path === "/api/material-usage") {
         const log = (body as { record?: { engineer?: string; project?: string } } | null)?.record;
         if (log?.engineer) publishWorkspaceUpdate({ resource: "materialUsage", project: log.project, engineer: log.engineer });
@@ -428,7 +456,7 @@ app.use((request, response, next) => {
         }
       }
       if (request.method === "PATCH" && /^\/api\/material-requests\/[^/]+$/.test(request.path)) {
-        const payload = body as { record?: { project: string; requestedBy: string; status: string; material: string; quantity: string }; allocation?: MaterialAllocation; material?: import("./data/store").Material; materialCategory?: import("./data/store").MaterialCategory; engineerEmail?: string } | null;
+        const payload = body as { record?: { project: string; requestedBy: string; requestedByRole?: "Site Engineer" | "Project Manager"; status: string; material: string; quantity: string }; allocation?: MaterialAllocation; material?: import("./data/store").Material; materialCategory?: import("./data/store").MaterialCategory; requesterEmail?: string } | null;
         const requestRecord = payload?.record;
         if (requestRecord) {
           publishWorkspaceUpdate({
@@ -441,10 +469,10 @@ app.use((request, response, next) => {
                 ? `${requestRecord.quantity} of ${requestRecord.material} was assigned to ${requestRecord.project}.`
                 : `Your request for ${requestRecord.material} at ${requestRecord.project} was declined.`,
               targets: [{
-                role: "employee",
+                role: requestRecord.requestedByRole === "Project Manager" ? "project_manager" : "employee",
                 userName: requestRecord.requestedBy,
-                ...(payload.engineerEmail ? { userEmail: payload.engineerEmail } : {}),
-                url: "/engineer/materials"
+                ...(payload.requesterEmail ? { userEmail: payload.requesterEmail } : {}),
+                url: requestRecord.requestedByRole === "Project Manager" ? "/project_manager/materials" : "/engineer/materials"
               }]
             }
           });

@@ -51,6 +51,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [expenseApprovalBusy, setExpenseApprovalBusy] = useState(false);
   const [workProgressDate, setWorkProgressDate] = useState("");
   const [workProgressProject, setWorkProgressProject] = useState("All");
+  const [workProgressMember, setWorkProgressMember] = useState("All");
   const [workProgressPageItems, setWorkProgressPageItems] = useState<Activity[]>([]);
   const [hasMoreWorkProgress, setHasMoreWorkProgress] = useState(true);
   const [loadingWorkProgress, setLoadingWorkProgress] = useState(false);
@@ -148,7 +149,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   };
   const materialAssignmentRows = [
     ...data.materialAllocations
-      .filter((item) => (role !== "Employee" || item.engineer === currentUser) &&
+      .filter((item) => (role !== "Employee" || item.engineer === currentUser || item.shared === true) &&
         (materialProjectFilter === "All" || item.project === materialProjectFilter))
       .map((item) => ({
         id: item.id,
@@ -435,7 +436,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   }, [page]);
   useEffect(() => {
     setProgressUpdateCount(recordsPerPage);
-  }, [workProgressDate, workProgressProject, page, recordsPerPage]);
+  }, [workProgressDate, workProgressMember, workProgressProject, page, recordsPerPage]);
   useEffect(() => {
     setTimelineCount(recordsPerPage);
   }, [timelineProject, page, recordsPerPage]);
@@ -457,6 +458,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         limit: workProgressPageSize,
         project: workProgressProject,
         date: workProgressDate,
+        member: workProgressMember,
         timezoneOffset: new Date().getTimezoneOffset()
       });
       const response = await apiFetch(`/api/progress?${params}`, { signal: controller.signal });
@@ -479,7 +481,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         setLoadingWorkProgress(false);
       }
     }
-  }, [workProgressDate, workProgressProject, workProgressPageSize]);
+  }, [workProgressDate, workProgressMember, workProgressProject, workProgressPageSize]);
   useEffect(() => {
     if (page !== "Work Progress") return;
     workProgressRequestRef.current?.abort();
@@ -509,6 +511,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     new Set(scopedProjects.map((project) => project.name))
   ).filter((item) =>
     (workProgressProject === "All" || item.project === workProgressProject) &&
+    (workProgressMember === "All" || sameAssignmentName(item.actor, workProgressMember)) &&
     (!workProgressDate || localDateKey(item.createdAt) === workProgressDate)
   );
   const progressUpdateViewItems = engineerUpdates.slice(0, progressUpdateCount);
@@ -556,9 +559,10 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const activeWorkProgressPhoto = selectedWorkProgressPhotos[workProgressPhotoIndex];
   const renderProgressRow = (item: Activity) => {
     const firstPhoto = item.attachments?.[0] || item.attachment;
+    const uploadedTime = item.createdAt ? new Date(item.createdAt).toLocaleString() : item.time;
     return <div className="progress-update-row client-work-progress-row" key={item.id}>
       <span className="update-date"><strong>{item.createdAt ? new Date(item.createdAt).getDate() : "—"}</strong><small>{item.createdAt ? new Date(item.createdAt).toLocaleDateString(undefined, { month: "short" }).toUpperCase() : ""}</small></span>
-      <span className="update-body"><strong>{item.description || item.action}</strong><span className="client-work-progress-meta">{item.project} · {item.stage ?? "Progress"} · {item.createdAt ? new Date(item.createdAt).toLocaleString() : item.time}</span>{firstPhoto && <button className="client-work-progress-photo-button" type="button" aria-label={`Open progress photos for ${item.project}`} onClick={() => { setSelectedWorkProgress(item); setWorkProgressPhotoIndex(0); }}><img className="client-work-progress-thumbnail" src={firstPhoto} alt={`Progress photo for ${item.project}`} /></button>}</span>
+      <span className="update-body"><strong>{item.description || item.action}</strong><span className="client-work-progress-meta">{item.project} · {item.stage ?? "Progress"} · Uploaded by <strong>{item.actor}</strong> · <strong>{uploadedTime}</strong></span>{firstPhoto && <button className="client-work-progress-photo-button" type="button" aria-label={`Open progress photos for ${item.project}`} onClick={() => { setSelectedWorkProgress(item); setWorkProgressPhotoIndex(0); }}><img className="client-work-progress-thumbnail" src={firstPhoto} alt={`Progress photo for ${item.project}`} /></button>}</span>
     </div>;
   };
 
@@ -864,7 +868,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       </>}
     </section>}
     {page === "Work Progress" && (role === "Client" || role === "Owner" || role === "ProjectManager") && <section className="panel feature-panel">
-      <div className="list-toolbar work-progress-toolbar"><div><span className="panel-kicker">{role === "Client" ? "FROM YOUR PROJECT TEAM" : "SITE TEAM UPDATES"}</span><h2 className="list-title">Work progress</h2><p className="feature-subtitle">{role === "Client" ? "Updates and photos shared by your project team." : "Review site updates and share work completed at your projects."}</p></div><div className="toolbar-actions work-progress-toolbar-actions"><div className="work-progress-filters"><select className="select-button" aria-label="Filter work progress by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter work progress by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div>{role !== "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("progress")}>＋ Submit work update</button>}</div></div>
+      <div className="list-toolbar work-progress-toolbar"><div><span className="panel-kicker">{role === "Client" ? "FROM YOUR PROJECT TEAM" : "SITE TEAM UPDATES"}</span><h2 className="list-title">Work progress</h2><p className="feature-subtitle">{role === "Client" ? "Updates and photos shared by your project team." : "Review site updates and share work completed at your projects."}</p></div><div className="toolbar-actions work-progress-toolbar-actions"><div className="work-progress-filters"><select className="select-button" aria-label="Filter work progress by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select>{role !== "Client" && <select className="select-button" aria-label="Filter work progress by team member" value={workProgressMember} onChange={(event) => { setWorkProgressMember(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All team members</option>{expenseTeamMembers.map((name) => <option key={name} value={name}>{name}</option>)}</select>}<div className="work-progress-date-filter"><DateInput aria-label="Filter work progress by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div>{role !== "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("progress")}>＋ Submit work update</button>}</div></div>
       {workProgressPageItems.length > 0
         ? <div className="progress-update-list">{workProgressPageItems.map(renderProgressRow)}</div>
         : loadingWorkProgress
@@ -889,7 +893,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         </div>
         <div className="client-progress-gallery-caption">
           <span>{activeWorkProgressPhoto?.description || activeWorkProgressPhoto?.action || selectedWorkProgress.description || selectedWorkProgress.action}</span>
-          <small>{selectedWorkProgressPhotos.length ? `Image ${workProgressPhotoIndex + 1} of ${selectedWorkProgressPhotos.length}` : selectedWorkProgress.project}</small>
+          <small>Uploaded by <strong>{selectedWorkProgress.actor}</strong> · <strong>{selectedWorkProgress.createdAt ? new Date(selectedWorkProgress.createdAt).toLocaleString() : selectedWorkProgress.time}</strong>{selectedWorkProgressPhotos.length ? ` · Image ${workProgressPhotoIndex + 1} of ${selectedWorkProgressPhotos.length}` : ` · ${selectedWorkProgress.project}`}</small>
         </div>
       </section>
     </div>}

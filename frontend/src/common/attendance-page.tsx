@@ -469,8 +469,10 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     setError("");
     try {
       const { file, capturedAt } = await captureCameraPhoto(video, "attendance");
-      const position = await getCurrentPosition();
-      const image = await compressImageFile(file);
+      const [position, image] = await Promise.all([
+        getCurrentPosition(),
+        compressImageFile(file)
+      ]);
       await onSubmit(action, today, {
         image,
         capturedAt,

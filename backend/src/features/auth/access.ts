@@ -193,6 +193,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
     if (method === "POST" && path === "/api/expenses/allocations") body.assignedBy = session.name;
     if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path) && body.status === "Approved") body.assignedBy = session.name;
     if (method === "POST" && path === "/api/material-allocations") body.assignedBy = session.name;
+    if (method === "POST" && path === "/api/material-allocations/restore") body.restoredBy = session.name;
     if (method === "POST" && path === "/api/material-usage") body.loggedBy = session.name;
     if (method === "POST" && path === "/api/progress") {
       body.actor = session.name;
@@ -306,6 +307,31 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
         return { allowed: false, status: 403, error: "You can only assign materials to your assigned projects." };
       }
       body.assignedBy = session.name;
+      return { allowed: true };
+    }
+    if (method === "POST" && path === "/api/material-allocations/restore") {
+      if (!belongsToAssignedProject(session, body.project)) {
+        return { allowed: false, status: 403, error: "You can only restore materials from your assigned projects." };
+      }
+      body.restoredBy = session.name;
+      return { allowed: true };
+    }
+    if (method === "POST" && path === "/api/material-requests") {
+      if (!belongsToAssignedProject(session, body.project)) {
+        return { allowed: false, status: 403, error: "You can only request materials for your assigned projects." };
+      }
+      body.requestedBy = session.name;
+      body.requestedByRole = "Project Manager";
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/material-requests\/[^/]+$/.test(path)) {
+      const request = materialRequests.find((item) => item.id === path.slice("/api/material-requests/".length));
+      if (!request || !projectNames.has(request.project) ||
+        (sameName(request.requestedBy, session.name) && body.recordMissingMaterial !== true)) {
+        return { allowed: false, status: 403, error: "You can only review material requests from other team members for your projects." };
+      }
+      body.reviewedBy = session.name;
+      if (body.status === "Approved") body.assignedBy = session.name;
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/material-usage") {
@@ -519,7 +545,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
         body.requestedBy = session.name;
       } else if (path === "/api/material-usage") {
         const allocation = materialAllocations.find((item) => item.id === body.allocationId &&
-          sameName(item.engineer, session.name) && projectNames.has(item.project));
+          (sameName(item.engineer, session.name) || item.shared === true) && projectNames.has(item.project));
         if (!allocation) {
           return { allowed: false, status: 403, error: "You can only log usage against your own material assignments." };
         }
@@ -687,7 +713,9 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
     materials: isEmployee ? filterProjects(data.materials) : isProjectManager ? data.materials : [],
     materialAllocations: (isEmployee || isProjectManager)
       ? (Array.isArray(data.materialAllocations) ? data.materialAllocations as typeof materialAllocations : [])
-        .filter((allocation) => isProjectManager ? projectNames.has(allocation.project) : sameName(allocation.engineer, session.name) && projectNames.has(allocation.project))
+        .filter((allocation) => isProjectManager
+          ? projectNames.has(allocation.project)
+          : projectNames.has(allocation.project) && (sameName(allocation.engineer, session.name) || allocation.shared === true))
       : [],
     materialUsageLogs: (isEmployee || isProjectManager)
       ? (Array.isArray(data.materialUsageLogs) ? data.materialUsageLogs as typeof materialUsageLogs : [])
@@ -829,7 +857,8 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
   if (pathname === "/api/material-allocations") {
     return session.role === "employee"
       ? body.filter((allocation) => allocation && typeof allocation === "object" &&
-        sameName((allocation as { engineer?: unknown }).engineer, session.name) &&
+        (sameName((allocation as { engineer?: unknown }).engineer, session.name) ||
+          (allocation as { shared?: unknown }).shared === true) &&
         matchesProject(allocation as { project?: unknown }, projectNames))
       : session.role === "project_manager"
         ? body.filter((allocation) => allocation && typeof allocation === "object" &&
@@ -915,7 +944,8 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
       (update.allocation.assigneeRole ?? "Site Engineer") === "Site Engineer" &&
       sameName(update.allocation.engineer, session.name)) return update;
     if (update.resource === "materialAllocations" && update.materialAllocation &&
-      sameName(update.materialAllocation.engineer, session.name)) return update;
+      (sameName(update.materialAllocation.engineer, session.name) ||
+        update.materialAllocation.shared === true && assignedProjectNames(session).has(update.materialAllocation.project))) return update;
     if (update.resource === "materialUsage" && update.engineer &&
       sameName(update.engineer, session.name)) return update;
     if (update.resource === "siteVisits" && update.visit && sameName(update.visit.engineer, session.name) &&

@@ -1,6 +1,6 @@
 import { Body, Get, Patch, Path, Post, Route } from "tsoa";
 import { ApiController } from "../shared";
-import { createMaterial, createMaterialAllocation, createMaterialCategory, createMaterialRequest, createMaterialUsage, listMaterialAllocations, listMaterialCategories, listMaterialRequests, listMaterialUsage, listMaterials, updateMaterialRequest } from "./service";
+import { createMaterial, createMaterialAllocation, createMaterialCategory, createMaterialRequest, createMaterialUsage, listMaterialAllocations, listMaterialCategories, listMaterialRequests, listMaterialUsage, listMaterials, restoreSiteMaterial, updateMaterialRequest } from "./service";
 
 @Route("api/materials")
 export class MaterialsController extends ApiController {
@@ -39,6 +39,9 @@ export class MaterialAllocationsController extends ApiController {
 
   @Post()
   public create(@Body() body: any): any { return this.respond(createMaterialAllocation(body)); }
+
+  @Post("restore")
+  public restore(@Body() body: any): any { return this.respond(restoreSiteMaterial(body)); }
 }
 
 @Route("api/material-usage")

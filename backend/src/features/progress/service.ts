@@ -24,9 +24,10 @@ const progressBodySchema = yup.object({
   submittedBy: optionalTextInput
 }).required();
 
-export function listProgress(options: { offset?: number; limit?: number; project?: string; date?: string; timezoneOffset?: number } = {}) {
+export function listProgress(options: { offset?: number; limit?: number; project?: string; member?: string; date?: string; timezoneOffset?: number } = {}) {
   const matchingUpdates = progressUpdates().filter((activity) => {
     if (options.project && options.project !== "All" && activity.project !== options.project) return false;
+    if (options.member && options.member !== "All" && activity.actor.toLowerCase() !== options.member.toLowerCase()) return false;
     if (options.date) {
       if (!activity.createdAt || !Number.isInteger(options.timezoneOffset ?? 0)) return false;
       const timestamp = Date.parse(activity.createdAt);

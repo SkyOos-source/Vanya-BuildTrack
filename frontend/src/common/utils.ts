@@ -91,19 +91,20 @@ export async function reverseGeocode(latitude: number, longitude: number): Promi
 
 const MAX_COMPRESSED_IMAGE_BYTES = 400 * 1024;
 
-export async function captureCameraPhoto(video: HTMLVideoElement, prefix: string): Promise<{ file: File; capturedAt: string }> {
+export async function captureCameraPhoto(video: HTMLVideoElement, prefix: string, maxDimension = 1280): Promise<{ file: File; capturedAt: string }> {
   if (video.videoWidth === 0 || video.videoHeight === 0) {
     throw new Error("Camera is not ready yet. Please wait a moment and try again.");
   }
+  const scale = Math.min(1, maxDimension / Math.max(video.videoWidth, video.videoHeight));
   const canvas = document.createElement("canvas");
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Could not capture the camera image. Please try again.");
   const capturedAt = new Date().toISOString();
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Could not capture the camera image. Please try again.")), "image/jpeg", 0.9);
+    canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Could not capture the camera image. Please try again.")), "image/jpeg", 0.82);
   });
   return { file: new File([blob], `${prefix}-${Date.now()}.jpg`, { type: "image/jpeg" }), capturedAt };
 }
