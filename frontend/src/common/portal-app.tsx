@@ -576,6 +576,10 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         )) {
         showToast(update.push.body);
       }
+      if (role === "Owner" && update.resource === "attendance" &&
+        update.push?.targets.some((target) => target.role === "owner")) {
+        showToast(update.push.body);
+      }
       const resource = update.resource;
       if (resource !== "materials" && resource !== "materialCategories" && resource !== "materialRequests" && resource !== "materialAllocations" && resource !== "materialUsage" && resource !== "expenses" && resource !== "expenseAllocations" && resource !== "progress" && resource !== "quotations" && resource !== "payments" && resource !== "paymentRequests" && resource !== "attendance") {
         console.error("Received an unsupported real-time workspace update:", resource);
@@ -1654,7 +1658,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     }
   };
 
-  const reviewAttendanceLeaveRequest = async (requestId: string, decision: "Approved" | "Declined"): Promise<{ request: AttendanceLeaveRequest; record?: Attendance }> => {
+  const reviewAttendanceLeaveRequest = async (requestId: string, decision: "Approved" | "Declined"): Promise<{ request: AttendanceLeaveRequest; records?: Attendance[]; record?: Attendance }> => {
     const release = acquireMutation(`attendance-leave-review:${requestId}`);
     if (!release) throw new Error("This leave request is already being reviewed.");
     try {
@@ -1663,22 +1667,23 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ decision, reviewedBy: currentUser })
       });
-      const result = await response.json() as { request?: AttendanceLeaveRequest; record?: Attendance; error?: string };
+      const result = await response.json() as { request?: AttendanceLeaveRequest; records?: Attendance[]; record?: Attendance; error?: string };
       if (!response.ok || !result.request) throw new Error(result.error || `Leave request review failed (${response.status}).`);
-      if (result.record) {
+      const records = result.records ?? (result.record ? [result.record] : []);
+      if (records.length) {
         setData((current) => ({
           ...current,
           attendance: [
-            result.record!,
-            ...current.attendance.filter((record) =>
-              record.id !== result.record!.id &&
-              !(record.engineer === result.record!.engineer && record.date === result.record!.date)
-            )
+            ...records,
+            ...current.attendance.filter((record) => !records.some((updated) =>
+              record.id === updated.id ||
+              record.engineer === updated.engineer && record.date === updated.date
+            ))
           ]
         }));
       }
-      showToast(decision === "Approved" ? "Leave request approved. The date is marked Off." : "Leave request declined.");
-      return { request: result.request, ...(result.record ? { record: result.record } : {}) };
+      showToast(decision === "Approved" ? "Leave request approved. The dates are marked Off." : "Leave request declined.");
+      return { request: result.request, ...(records.length ? { records, record: records[0] } : {}) };
     } catch (error) {
       console.error("Unable to review attendance leave request:", error);
       throw error instanceof Error ? error : new Error("Could not review the leave request.");

@@ -12,7 +12,7 @@ type AttendancePageProps = {
   onSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>;
   onRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>;
   onReviewRequest: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>;
-  onReviewLeaveRequest: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>;
+  onReviewLeaveRequest: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; records?: Attendance[]; record?: Attendance }>;
 };
 
 function localDateKey(date: Date) {
@@ -317,12 +317,13 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
         body: JSON.stringify({
           engineer: currentUser,
           date: form.get("date"),
+          endDate: form.get("endDate"),
           reason: form.get("reason")
         })
       });
-      const result = await response.json() as { request?: AttendanceLeaveRequest; error?: string };
+      const result = await response.json() as { request?: AttendanceLeaveRequest; requests?: AttendanceLeaveRequest[]; error?: string };
       if (!response.ok || !result.request) throw new Error(result.error || `Could not submit leave request (${response.status}).`);
-      setLeaveRequests((current) => [result.request!, ...current]);
+      setLeaveRequests((current) => [...(result.requests ?? [result.request!]), ...current]);
       formElement.reset();
     } catch (submitError) {
       console.error("Unable to submit attendance leave request:", submitError);
@@ -555,9 +556,10 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     </section>}
 
     {role !== "Client" && <section className="panel feature-panel attendance-leave-requests-panel">
-      <div className="list-toolbar"><div><span className="panel-kicker">{canReviewTeamRequests ? "TEAM REQUESTS" : "TIME OFF"}</span><h2 className="list-title">{canReviewTeamRequests ? "Team member leave requests" : "Request a day off"}</h2></div></div>
+      <div className="list-toolbar"><div><span className="panel-kicker">{canReviewTeamRequests ? "TEAM REQUESTS" : "TIME OFF"}</span><h2 className="list-title">{canReviewTeamRequests ? "Team member leave requests" : "Request leave"}</h2></div></div>
       {(role === "Employee" || role === "ProjectManager") && <form className="attendance-leave-request-form" onSubmit={(event) => void submitLeaveRequest(event)}>
-        <label>Day off<DateInput name="date" min={today} defaultValue={today} required /></label>
+        <label>From<DateInput name="date" min={today} defaultValue={today} required /></label>
+        <label>To<DateInput name="endDate" min={today} defaultValue={today} required /></label>
         <label>Reason<textarea name="reason" maxLength={500} rows={2} placeholder="Why do you need this day off?" required /></label>
         <button className="button button-primary" type="submit" disabled={leaveRequestBusy}>{leaveRequestBusy ? "Submitting…" : "Submit leave request"}</button>
       </form>}
@@ -567,7 +569,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
           <thead><tr>{canReviewTeamRequests && <th>Team member</th>}<th>Date</th><th>Reason</th><th>Requested</th><th>Status</th>{canReviewTeamRequests && <th>Review</th>}</tr></thead>
           <tbody>{visibleLeaveRequests.map((request) => <tr key={request.id}>
             {canReviewTeamRequests && <td>{request.engineer}</td>}
-            <td>{dateLabel(request.date)}</td>
+            <td>{request.endDate && request.endDate !== request.date ? `${dateLabel(request.date)} - ${dateLabel(request.endDate)}` : dateLabel(request.date)}</td>
             <td>{request.reason}</td>
             <td>{new Date(request.requestedAt).toLocaleString()}</td>
             <td><StatusBadge status={request.status} /></td>

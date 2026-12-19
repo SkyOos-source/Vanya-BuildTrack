@@ -109,10 +109,19 @@
 					"checkIn": {
 						"$ref": "#/components/schemas/SiteVisitProof"
 					},
+					"workImage": {
+						"type": "string"
+					},
+					"workDescription": {
+						"type": "string"
+					},
 					"purpose": {
 						"type": "string"
 					},
 					"status": {
+						"type": "string"
+					},
+					"createdAt": {
 						"type": "string"
 					},
 					"date": {
@@ -120,6 +129,9 @@
 					},
 					"engineer": {
 						"type": "string"
+					},
+					"siteOnly": {
+						"type": "boolean"
 					},
 					"site": {
 						"type": "string"
@@ -320,6 +332,9 @@
 					"note": {
 						"type": "string"
 					},
+					"createdAt": {
+						"type": "string"
+					},
 					"date": {
 						"type": "string"
 					},
@@ -327,6 +342,7 @@
 						"type": "string",
 						"enum": [
 							"Owner",
+							"Project Manager",
 							"Client"
 						]
 					},
@@ -381,8 +397,18 @@
 					"dueDate": {
 						"type": "string"
 					},
+					"updatedAt": {
+						"type": "string"
+					},
 					"requestedAt": {
 						"type": "string"
+					},
+					"requestedByRole": {
+						"type": "string",
+						"enum": [
+							"Owner",
+							"Project Manager"
+						]
 					},
 					"requestedByEmail": {
 						"type": "string"
@@ -415,6 +441,9 @@
 			"Material": {
 				"properties": {
 					"submittedBy": {
+						"type": "string"
+					},
+					"updatedAt": {
 						"type": "string"
 					},
 					"lastUpdated": {
@@ -626,6 +655,12 @@
 					"submittedBy": {
 						"type": "string"
 					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					},
 					"date": {
 						"type": "string"
 					},
@@ -798,6 +833,9 @@
 						"type": "string"
 					},
 					"reason": {
+						"type": "string"
+					},
+					"endDate": {
 						"type": "string"
 					},
 					"date": {
@@ -1152,6 +1190,9 @@
 									"items": {
 										"properties": {
 											"attachment": {
+												"type": "string"
+											},
+											"createdAt": {
 												"type": "string"
 											},
 											"date": {
@@ -2138,6 +2179,9 @@
 											"assignedBy": {
 												"type": "string"
 											},
+											"createdAt": {
+												"type": "string"
+											},
 											"assignedAt": {
 												"type": "string"
 											},
@@ -2403,6 +2447,9 @@
 											"assignedBy": {
 												"type": "string"
 											},
+											"createdAt": {
+												"type": "string"
+											},
 											"assignedAt": {
 												"type": "string"
 											},
@@ -2562,6 +2609,9 @@
 													"assignedBy": {
 														"type": "string"
 													},
+													"createdAt": {
+														"type": "string"
+													},
 													"assignedAt": {
 														"type": "string"
 													},
@@ -2642,6 +2692,9 @@
 													"assignedBy": {
 														"type": "string"
 													},
+													"createdAt": {
+														"type": "string"
+													},
 													"assignedAt": {
 														"type": "string"
 													},
@@ -2709,6 +2762,9 @@
 											"items": {
 												"properties": {
 													"attachment": {
+														"type": "string"
+													},
+													"createdAt": {
 														"type": "string"
 													},
 													"date": {

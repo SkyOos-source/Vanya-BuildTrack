@@ -255,20 +255,23 @@ app.use((request, response, next) => {
           }
         });
       } else if (request.method === "POST" && request.path === "/api/attendance/leave-requests") {
-        const requestRecord = (body as { request?: { engineer?: unknown; date?: unknown } } | null)?.request;
+        const requestRecord = (body as { request?: { engineer?: unknown; date?: unknown; endDate?: unknown } } | null)?.request;
         const requester = typeof requestRecord?.engineer === "string" ? requestRecord.engineer : "A team member";
         const date = typeof requestRecord?.date === "string" ? requestRecord.date : "a scheduled date";
+        const endDate = typeof requestRecord?.endDate === "string" && requestRecord.endDate !== date
+          ? ` to ${requestRecord.endDate}`
+          : "";
         publishWorkspaceUpdate({
           resource: "attendance",
           engineer: requester,
           push: {
             title: "Team member leave requested",
-            body: `${requester} requested leave for ${date}.`,
+            body: `${requester} requested leave from ${date}${endDate}.`,
             targets: attendanceReviewTargets(requester)
           }
         });
       } else if (request.method === "PATCH" && /^\/api\/attendance\/(leave|regularization)-requests\/[^/]+$/.test(request.path)) {
-        const requestRecord = (body as { request?: { engineer?: string; status?: string; date?: string } } | null)?.request;
+        const requestRecord = (body as { request?: { engineer?: string; status?: string; date?: string; endDate?: string } } | null)?.request;
         const isLeaveRequest = request.path.includes("/leave-requests/");
         const engineer = people.find((person) =>
           (person.role === "Site Engineer" || person.role === "Project Manager") &&
@@ -282,7 +285,7 @@ app.use((request, response, next) => {
             push: {
               title: `${isLeaveRequest ? "Leave" : "Attendance"} ${requestRecord.status.toLowerCase()}`,
               body: isLeaveRequest
-                ? `Your leave request for ${requestRecord.date ?? "the requested date"} was ${requestRecord.status.toLowerCase()}.`
+                ? `Your leave request for ${requestRecord.date ?? "the requested date"}${requestRecord.endDate && requestRecord.endDate !== requestRecord.date ? ` to ${requestRecord.endDate}` : ""} was ${requestRecord.status.toLowerCase()}.`
                 : `Your attendance regularization request was ${requestRecord.status.toLowerCase()}.`,
               targets: [{
                 role: isProjectManager ? "project_manager" : "employee",

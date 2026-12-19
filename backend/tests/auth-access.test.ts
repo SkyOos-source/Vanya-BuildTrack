@@ -4,7 +4,7 @@ import type { Request } from "express";
 import { attendance, attendanceLeaveRequests, attendanceRegularizationRequests, expenseAllocations, feedback, materialAllocations, materialRequests, materialUsageLogs, ownerAccounts, ownerProfiles, paymentRequests, people, projects, quotations, siteVisits, type Attendance, type AttendanceLeaveRequest, type AttendanceRegularizationRequest, type Project, type Quote } from "../src/data/store";
 import { authorizeApiRequest, scopeApiResponse, scopeWorkspaceUpdate } from "../src/features/auth/access";
 import type { AuthenticatedSession } from "../src/features/auth/session";
-import { createAttendanceLeaveRequest } from "../src/features/attendance/service";
+import { createAttendanceLeaveRequest, listAttendanceLeaveRequests, reviewAttendanceLeaveRequest } from "../src/features/attendance/service";
 import { createProject } from "../src/features/projects/service";
 import { createPerson, updatePerson } from "../src/features/people/service";
 import { getWorkspaceOwnerContacts } from "../src/features/profiles/service";
@@ -176,6 +176,17 @@ test("project managers can review team attendance but not their own", () => {
     assert.deepEqual(update?.push?.targets, [
       { role: "project_manager", userName: projectManager.name, userEmail: projectManager.email }
     ]);
+    assert.deepEqual(
+      scopeWorkspaceUpdate({
+        resource: "attendance",
+        push: {
+          title: "Attendance request",
+          body: "A team member made an attendance request.",
+          targets: [{ role: "owner", url: "/admin/attendance" }]
+        }
+      }, owner)?.push?.targets,
+      [{ role: "owner", url: "/admin/attendance" }]
+    );
   } finally {
     people.splice(0, people.length, ...peopleBefore);
     attendance.splice(0, attendance.length, ...attendanceBefore);
@@ -921,4 +932,82 @@ test("unassigning a client removes the project from both client and project reco
 
 test("owners retain access across workspace routes", () => {
   assert.equal(authorizeApiRequest(request("POST", "/api/projects"), owner).allowed, true);
+});
+
+test("leave requests can cover a multiple-day range", () => {
+  const peopleBefore = [...people];
+  const attendanceBefore = [...attendance];
+  const leaveRequestsBefore = [...attendanceLeaveRequests];
+  try {
+    people.splice(0, people.length, {
+      id: "range-engineer",
+      name: employee.name,
+      email: employee.email,
+      role: "Site Engineer",
+      project: "Alpha"
+    });
+    attendanceLeaveRequests.splice(0, attendanceLeaveRequests.length);
+
+    const response = createAttendanceLeaveRequest({
+      engineer: employee.name,
+      date: "2099-01-08",
+      endDate: "2099-01-12",
+      reason: "Family trip"
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(attendanceLeaveRequests.length, 1);
+    assert.equal(response.body.request.date, "2099-01-08");
+    assert.equal(response.body.request.endDate, "2099-01-12");
+
+    const approval = reviewAttendanceLeaveRequest(response.body.request.id, { decision: "Approved" }, owner.name);
+    assert.equal(approval.status, 200);
+    assert.equal(approval.body.records.length, 4);
+    assert.deepEqual(approval.body.records.map((record: Attendance) => record.date),
+      ["2099-01-08", "2099-01-09", "2099-01-10", "2099-01-12"]);
+  } finally {
+    people.splice(0, people.length, ...peopleBefore);
+    attendance.splice(0, attendance.length, ...attendanceBefore);
+    attendanceLeaveRequests.splice(0, attendanceLeaveRequests.length, ...leaveRequestsBefore);
+  }
+});
+
+test("legacy per-day leave rows are consolidated into one range request", () => {
+  const peopleBefore = [...people];
+  const attendanceBefore = [...attendance];
+  const leaveRequestsBefore = [...attendanceLeaveRequests];
+  try {
+    people.splice(0, people.length, {
+      id: "legacy-range-engineer",
+      name: employee.name,
+      email: employee.email,
+      role: "Site Engineer",
+      project: "Alpha"
+    });
+    attendanceLeaveRequests.splice(0, attendanceLeaveRequests.length,
+      ...["2099-01-08", "2099-01-09", "2099-01-10", "2099-01-12"].map((date, index) => ({
+        id: `legacy-leave-${index}`,
+        engineer: employee.name,
+        date,
+        endDate: "2099-01-12",
+        reason: "Family trip",
+        requestedAt: "2098-12-01T10:00:00.000Z",
+        status: "Pending review" as const
+      }))
+    );
+
+    const requests = listAttendanceLeaveRequests(employee.name);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].date, "2099-01-08");
+    assert.equal(requests[0].endDate, "2099-01-12");
+    assert.equal(attendanceLeaveRequests.length, 1);
+
+    const approval = reviewAttendanceLeaveRequest(requests[0].id, { decision: "Approved" }, owner.name);
+    assert.equal(approval.status, 200);
+    assert.equal(approval.body.records.length, 4);
+  } finally {
+    people.splice(0, people.length, ...peopleBefore);
+    attendance.splice(0, attendance.length, ...attendanceBefore);
+    attendanceLeaveRequests.splice(0, attendanceLeaveRequests.length, ...leaveRequestsBefore);
+  }
 });

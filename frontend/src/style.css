@@ -1676,11 +1676,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .attendance-leave-form label { display: grid; gap: 4px; color: #514b45; font-size: 10px; }
 .attendance-leave-form input { min-height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: #fff; color: var(--graphite); font: inherit; }
 .attendance-leave-form .button { justify-self: start; min-height: 34px; }
-.attendance-leave-request-form { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(240px, 1.5fr) auto; align-items: end; gap: 10px; margin-bottom: 14px; }
+.attendance-leave-request-form { display: grid; grid-template-columns: repeat(2, minmax(150px, .8fr)) minmax(220px, 1.3fr) auto; align-items: end; gap: 10px; margin-bottom: 14px; }
 .attendance-leave-request-form label { display: grid; gap: 5px; color: #514b45; font-size: 10px; }
 .attendance-leave-request-form input, .attendance-leave-request-form textarea { width: 100%; min-height: 36px; padding: 8px; border: 1px solid var(--border); border-radius: 5px; background: #fff; color: var(--graphite); font: inherit; }
+.attendance-leave-request-form .date-input-wrap { width: 100%; }
 .attendance-leave-request-form textarea { resize: vertical; }
-.attendance-leave-request-form .button { min-height: 36px; white-space: nowrap; }
+.attendance-leave-request-form .button { align-self: end; min-height: 36px; white-space: nowrap; }
 .attendance-leave-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border: 1px solid #f0e7dd; border-radius: 5px; background: #fffaf5; }
 .attendance-leave-item > span { display: grid; gap: 3px; }
 .attendance-leave-item b { color: #514b45; font-size: 9px; }
@@ -1717,6 +1718,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .visit-proof small { overflow-wrap: anywhere; }
 }
 
+@media (max-width: 900px) {
+  .attendance-leave-request-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .attendance-leave-request-form label:nth-last-of-type(1) { grid-column: 1 / -1; }
+  .attendance-leave-request-form .button { grid-column: 2; justify-self: end; }
+}
+
 @media (max-width: 620px) {
   .attendance-today-card { align-items: start; flex-direction: column; padding: 15px; }
   .attendance-today-card .attendance-submit { width: 100%; }
@@ -1729,6 +1736,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .attendance-record-actions .attendance-regularize-button { width: 100%; white-space: normal; }
   .attendance-calendar-heading { align-items: start; flex-direction: column; }
   .attendance-leave-request-form { grid-template-columns: 1fr; }
+  .attendance-leave-request-form .button { grid-column: 1; }
   .attendance-leave-request-form .button,
   .attendance-leave-form .button { width: 100%; }
   .attendance-leave-form .button { justify-self: stretch; }

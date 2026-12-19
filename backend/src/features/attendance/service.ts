@@ -8,6 +8,9 @@ const attendanceBodySchema = yup.object({
   ...commonRecordFields,
   engineer: optionalTextInput,
   date: optionalTextInput,
+  endDate: optionalTextInput,
+  startDate: optionalTextInput,
+  toDate: optionalTextInput,
   reason: optionalTextInput,
   attendanceId: optionalTextInput,
   capturedAt: optionalTextInput,
@@ -42,6 +45,16 @@ function dateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
+function attendanceWorkingDates(startDate: Date, endDate: Date) {
+  const dates: string[] = [];
+  const cursor = new Date(startDate);
+  while (cursor <= endDate) {
+    if (cursor.getUTCDay() !== 0) dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return dates;
+}
+
 function isAttendanceDayComplete(date: string, now = new Date()) {
   return date < dateKey(now);
 }
@@ -65,7 +78,10 @@ function ensureExpectedAttendanceForStaff(now = new Date()) {
       const currentDate = dateKey(date);
       if (!attendance.some((record) => record.engineer === person.name && record.date === currentDate)) {
         const approvedLeave = attendanceLeaveRequests.some((request) =>
-          request.engineer === person.name && request.date === currentDate && request.status === "Approved"
+          request.engineer === person.name &&
+          request.date <= currentDate &&
+          (request.endDate ?? request.date) >= currentDate &&
+          request.status === "Approved"
         );
         attendance.unshift({
           id: `AUTO-${person.id}-${currentDate}`,
@@ -105,40 +121,98 @@ export const listAttendanceLeaves = () => attendanceLeaves;
 export const listAttendanceRegularizationRequests = (engineer?: string) => attendanceRegularizationRequests
   .filter((request) => !engineer || request.engineer === engineer);
 
-export const listAttendanceLeaveRequests = (engineer?: string) => attendanceLeaveRequests
-  .filter((request) => !engineer || request.engineer === engineer)
-  .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt));
+function coalesceLegacyLeaveRequests() {
+  const grouped = new Map<string, AttendanceLeaveRequest[]>();
+  for (const request of attendanceLeaveRequests) {
+    if (!request.endDate) continue;
+    const key = JSON.stringify([
+      request.engineer,
+      request.reason,
+      request.requestedAt,
+      request.endDate,
+      request.status,
+      request.reviewedBy ?? "",
+      request.reviewedAt ?? ""
+    ]);
+    const group = grouped.get(key) ?? [];
+    group.push(request);
+    grouped.set(key, group);
+  }
+
+  const replacements = new Map<AttendanceLeaveRequest, AttendanceLeaveRequest>();
+  for (const group of grouped.values()) {
+    if (group.length < 2) continue;
+    const canonical = [...group].sort((left, right) => left.date.localeCompare(right.date))[0];
+    for (const request of group) replacements.set(request, canonical);
+  }
+  if (!replacements.size) return;
+
+  const normalized: AttendanceLeaveRequest[] = [];
+  const included = new Set<AttendanceLeaveRequest>();
+  for (const request of attendanceLeaveRequests) {
+    const canonical = replacements.get(request) ?? request;
+    if (included.has(canonical)) continue;
+    included.add(canonical);
+    normalized.push(canonical);
+  }
+  attendanceLeaveRequests.splice(0, attendanceLeaveRequests.length, ...normalized);
+}
+
+export const listAttendanceLeaveRequests = (engineer?: string) => {
+  coalesceLegacyLeaveRequests();
+  return attendanceLeaveRequests
+    .filter((request) => !engineer || request.engineer === engineer)
+    .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt));
+};
 
 export function createAttendanceLeaveRequest(body: any) {
+  coalesceLegacyLeaveRequests();
   const invalid = validateAttendanceBody(body);
   if (invalid) return invalid;
   const engineer = readText(body?.engineer);
-  const date = readText(body?.date);
+  const date = readText(body?.date) || readText(body?.startDate);
+  const endDate = readText(body?.endDate) || readText(body?.toDate) || date;
   const reason = readText(body?.reason);
   const parsedDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
+  const parsedEndDate = endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate) ? new Date(`${endDate}T00:00:00Z`) : null;
   if (!engineer || !people.some((person) =>
     (person.role === "Site Engineer" || person.role === "Project Manager") && person.name === engineer
   ) ||
-    !date || !parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date ||
+    !date || !endDate || !parsedDate || !parsedEndDate ||
+    Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date ||
+    Number.isNaN(parsedEndDate.getTime()) || parsedEndDate.toISOString().slice(0, 10) !== endDate ||
     !reason || reason.length > 500) {
-    return failure(400, "A valid team member, leave date, and reason of up to 500 characters are required.");
+    return failure(400, "A valid team member, leave date range, and reason of up to 500 characters are required.");
   }
+  if (endDate < date) return failure(400, "The leave end date cannot be before the start date.");
   if (date < dateKey(new Date())) return failure(400, "Leave requests must be for today or a future date.");
-  if (attendanceLeaves.some((leave) => leave.date === date) || new Date(`${date}T00:00:00`).getDay() === 0) {
-    return failure(409, "This date is already a scheduled non-working day.");
+
+  const dates = attendanceWorkingDates(parsedDate, parsedEndDate);
+  if (!dates.length) return failure(400, "The selected range must include at least one working day.");
+
+  for (const currentDate of dates) {
+    if (attendanceLeaves.some((leave) => leave.date === currentDate) ||
+      new Date(`${currentDate}T00:00:00`).getDay() === 0) {
+      return failure(409, `${currentDate} is already a scheduled non-working day.`);
+    }
+    if (attendance.some((record) => record.engineer === engineer && record.date === currentDate && record.checkIn)) {
+      return failure(409, `Leave cannot be requested for ${currentDate} because a check-in is already recorded.`);
+    }
+    if (attendanceLeaveRequests.some((request) =>
+      request.engineer === engineer &&
+      request.date <= currentDate &&
+      (request.endDate ?? request.date) >= currentDate &&
+      request.status !== "Declined"
+    )) {
+      return failure(409, `A leave request already exists for ${engineer} on ${currentDate}.`);
+    }
   }
-  if (attendance.some((record) => record.engineer === engineer && record.date === date && record.checkIn)) {
-    return failure(409, "Leave cannot be requested for a day with a recorded check-in.");
-  }
-  if (attendanceLeaveRequests.some((request) =>
-    request.engineer === engineer && request.date === date && request.status !== "Declined"
-  )) {
-    return failure(409, "A leave request already exists for this engineer and date.");
-  }
+
   const request: AttendanceLeaveRequest = {
     id: nextId("attendance-leave-request"),
     engineer,
     date,
+    endDate,
     reason,
     requestedAt: new Date().toISOString(),
     status: "Pending review"
@@ -148,6 +222,7 @@ export function createAttendanceLeaveRequest(body: any) {
 }
 
 export function reviewAttendanceLeaveRequest(id: string, body: any, reviewedBy: string) {
+  coalesceLegacyLeaveRequests();
   const invalid = validateAttendanceBody(body);
   if (invalid) return invalid;
   const request = attendanceLeaveRequests.find((item) => item.id === id);
@@ -157,34 +232,47 @@ export function reviewAttendanceLeaveRequest(id: string, body: any, reviewedBy: 
   if (decision !== "Approved" && decision !== "Declined") {
     return failure(400, "Choose an approval decision.");
   }
-  let record: Attendance | undefined;
+  let records: Attendance[] = [];
   if (decision === "Approved") {
-    record = attendance.find((item) => item.engineer === request.engineer && item.date === request.date);
-    if (record?.checkIn) return failure(409, "This leave request cannot be approved because attendance has already been checked in.");
-    if (!record) {
-      const person = people.find((item) =>
-        (item.role === "Site Engineer" || item.role === "Project Manager") && item.name === request.engineer
-      );
-      record = {
+    const requestDates = attendanceWorkingDates(
+      new Date(`${request.date}T00:00:00Z`),
+      new Date(`${request.endDate ?? request.date}T00:00:00Z`)
+    );
+    records = requestDates.map((date) => attendance.find((item) =>
+      item.engineer === request.engineer && item.date === date
+    )).filter((record): record is Attendance => Boolean(record));
+    if (records.some((record) => record.checkIn)) {
+      return failure(409, "This leave request cannot be approved because attendance has already been checked in.");
+    }
+
+    const person = people.find((item) =>
+      (item.role === "Site Engineer" || item.role === "Project Manager") && item.name === request.engineer
+    );
+    records = requestDates.map((date) => {
+      const record = attendance.find((item) => item.engineer === request.engineer && item.date === date);
+      if (record) {
+        record.status = "Off";
+        record.evidence = "Approved staff leave";
+        return record;
+      }
+      const newRecord: Attendance = {
         id: nextId("attendance"),
         engineer: request.engineer,
         present: "—",
         shift: "Full day",
         status: "Off",
         evidence: "Approved staff leave",
-        date: request.date
+        date
       };
-      if (person) record.project = person.project;
-      attendance.unshift(record);
-    } else {
-      record.status = "Off";
-      record.evidence = "Approved staff leave";
-    }
+      if (person) newRecord.project = person.project;
+      attendance.unshift(newRecord);
+      return newRecord;
+    });
   }
   request.status = decision;
   request.reviewedBy = reviewedBy;
   request.reviewedAt = new Date().toISOString();
-  return result({ request, ...(record ? { record } : {}) });
+  return result({ request, ...(records.length ? { records, record: records[0] } : {}) });
 }
 
 export function createAttendanceRegularizationRequest(body: any) {
