@@ -24,6 +24,9 @@ const expenseBodySchema = yup.object({
   ),
   allocationId: optionalTextInput,
   requireAllocation: optionalBooleanInput,
+  paymentMethod: yup.mixed().test("payment-method", "Payment method must be Cash or Online.", (value) =>
+    value === undefined || value === "Cash" || value === "Online"
+  ),
   submittedBy: optionalTextInput,
   assignedBy: optionalTextInput,
   status: yup.mixed().test("expense-status", "Expense status is invalid.", (value) =>
@@ -70,11 +73,15 @@ export async function createExpenseAllocation(body: any) {
   const assigneeRole = body?.assigneeRole ?? "Site Engineer";
   const amount = readPositiveCurrencyAmount(body?.amount);
   const receipt = readCompressedImage(body?.receipt);
+  const paymentMethod = body?.paymentMethod ?? (receipt ? "Online" : "Cash");
   if ((assigneeRole !== "Site Engineer" && assigneeRole !== "Project Manager") || !engineer || amount === null) {
     return failure(400, "Select a team member and enter a positive allocation amount with no more than two decimal places.");
   }
   if (body?.receipt && !receipt) {
     return failure(400, "Upload a valid image receipt.");
+  }
+  if (paymentMethod === "Online" && !receipt) {
+    return failure(400, "Upload a payment image for online fund assignments.");
   }
   const assignee = people.find((person) =>
     person.role === assigneeRole && person.name.toLowerCase() === engineer.toLowerCase()
@@ -100,6 +107,7 @@ export async function createExpenseAllocation(body: any) {
     assigneeRole,
     ...(project ? { project } : {}),
     amount,
+    paymentMethod,
     assignedAt: today(),
     createdAt: new Date().toISOString(),
     assignedBy: readText(body?.assignedBy) ?? "Owner",
@@ -120,11 +128,12 @@ export async function createExpense(body: any, uploadImage: typeof uploadBase64I
     ? body?.attachment ? [body.attachment] : []
     : body.attachments;
   const isLog = body?.entryType === "log";
+  const paymentMethod = isLog ? body?.paymentMethod ?? "Online" : undefined;
   if ((project && !projects.some((item) => item.name === project)) || (isLog && !project)) {
     return failure(400, "Select an existing project for this expense.");
   }
-  if (isLog && Array.isArray(attachmentValues) && attachmentValues.length === 0) {
-    return failure(400, "Attach at least one receipt image before logging an expense.");
+  if (isLog && paymentMethod === "Online" && Array.isArray(attachmentValues) && attachmentValues.length === 0) {
+    return failure(400, "Attach at least one receipt image for online expenses.");
   }
   if (!description || amount === null || !Array.isArray(attachmentValues) || attachmentValues.length > 5) {
     return failure(400, "Expense description and a positive amount with no more than two decimal places are required; up to 5 image attachments are allowed.");
@@ -169,6 +178,7 @@ export async function createExpense(body: any, uploadImage: typeof uploadBase64I
     ...(uploadedAttachments.length ? { attachment: uploadedAttachments[0], attachments: uploadedAttachments } : {}),
     status: isLog ? "Logged" : "Pending review",
     entryType: isLog ? "log" as const : "request" as const,
+    ...(paymentMethod ? { paymentMethod } : {}),
     ...(allocation ? { allocationId: allocation.id } : {})
   };
   expenses.unshift(expense);
@@ -183,6 +193,7 @@ export async function updateExpense(id: string, body: any, uploadImage: typeof u
   if (!expense) return failure(404, "Expense not found.");
   if (body?.status === undefined) {
     const isLog = expense.entryType === "log" || expense.status === "Logged";
+    const paymentMethod = isLog ? body?.paymentMethod ?? expense.paymentMethod ?? "Online" : undefined;
     if (!isLog && (expense.entryType !== "request" || expense.status !== "Pending review")) {
       return failure(400, "Only logged expenses and pending extra-funds requests can be edited.");
     }
@@ -230,13 +241,14 @@ export async function updateExpense(id: string, body: any, uploadImage: typeof u
       (allocation.project && allocation.project !== project && allocation.assigneeRole !== "Project Manager"))) {
       return failure(400, "The expense must remain attached to its assigned project funds.");
     }
-    if (isLog && updatedAttachments.length === 0) {
-      return failure(400, "Attach at least one receipt image before logging an expense.");
+    if (isLog && paymentMethod === "Online" && updatedAttachments.length === 0) {
+      return failure(400, "Attach at least one receipt image for online expenses.");
     }
 
     expense.description = description;
     expense.amount = amount;
     expense.project = project;
+    if (paymentMethod) expense.paymentMethod = paymentMethod;
     expense.updatedAt = new Date().toISOString();
     expense.editedAt = expense.updatedAt;
     if (updatedAttachments.length) {
@@ -265,17 +277,21 @@ export async function updateExpense(id: string, body: any, uploadImage: typeof u
     return failure(400, "Only pending extra-funds requests can be approved.");
   }
   const receipt = readCompressedImage(body?.receipt);
-  if (!receipt) return failure(400, "Upload a valid payment image before approving this extra-funds request.");
+  const paymentMethod = body?.paymentMethod ?? "Online";
+  if (body?.receipt && !receipt) return failure(400, "Upload a valid payment image.");
+  if (paymentMethod === "Online" && !receipt) return failure(400, "Upload a valid payment image for online fund assignments.");
   const assignee = people.find((person) =>
     person.name.toLowerCase() === expense.submittedBy.toLowerCase() &&
     (person.role === "Site Engineer" || person.role === "Project Manager")
   );
   if (!assignee) return failure(400, "The requesting engineer could not be found.");
-  let uploadedReceipt: string;
-  try {
-    uploadedReceipt = await uploadImage(receipt, "expense-allocations");
-  } catch (error) {
-    return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Payment image could not be uploaded.");
+  let uploadedReceipt: string | undefined;
+  if (receipt) {
+    try {
+      uploadedReceipt = await uploadImage(receipt, "expense-allocations");
+    } catch (error) {
+      return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Payment image could not be uploaded.");
+    }
   }
   if (expense.status !== "Pending review") {
     return failure(400, "Only pending extra-funds requests can be approved.");
@@ -286,15 +302,17 @@ export async function updateExpense(id: string, body: any, uploadImage: typeof u
     assigneeRole: assignee.role === "Project Manager" ? "Project Manager" : "Site Engineer",
     ...(expense.project ? { project: expense.project } : {}),
     amount: expense.amount,
+    paymentMethod,
     assignedAt: today(),
     createdAt: new Date().toISOString(),
     assignedBy: readText(body?.assignedBy) ?? "Owner",
-    receipt: uploadedReceipt
+    ...(uploadedReceipt ? { receipt: uploadedReceipt } : {})
   };
   expense.status = status;
+  expense.paymentMethod = paymentMethod;
   expense.updatedAt = new Date().toISOString();
   expense.allocationId = allocation.id;
-  expense.approvalReceipt = uploadedReceipt;
+  if (uploadedReceipt) expense.approvalReceipt = uploadedReceipt;
   expenseAllocations.unshift(allocation);
   return result({ record: expense, allocation: allocationTotals(allocation) });
 }

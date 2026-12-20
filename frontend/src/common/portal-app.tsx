@@ -1079,11 +1079,15 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       const expenseAttachments = expenseFiles.length
         ? await Promise.all(expenseFiles.map((file) => readFileDataUrl(file)))
         : undefined;
+      const expensePaymentMethod = form.get("paymentMethod") === "Online" ? "Online" : "Cash";
+      if (modal === "expense-log" && expensePaymentMethod === "Online" && !expenseAttachments?.length) {
+        throw new Error("Choose at least one receipt image for an online expense.");
+      }
       const attachment = expenseAttachments?.[0] ?? progressAttachments?.[0];
       const proofImage = modal === "payment" && form.get("method") === "Online" ? await readFileDataUrl(form.get("proofImage")) : undefined;
       const allocationReceipt = modal === "expense-allocation" ? await readFileDataUrl(form.get("receipt")) : undefined;
-      if (modal === "expense-allocation" && !allocationReceipt) {
-        throw new Error("Choose an image for the fund allocation receipt.");
+      if (modal === "expense-allocation" && expensePaymentMethod === "Online" && !allocationReceipt) {
+        throw new Error("Choose an image for the online fund assignment.");
       }
       if (modal === "payment" && form.get("method") === "Online" && !proofImage) {
         throw new Error("Choose an image showing the online payment confirmation.");
@@ -1133,6 +1137,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         createdBy: currentUser,
         loggedBy: currentUser,
         entryType: modal === "expense-log" ? "log" : "request",
+        paymentMethod: modal === "expense-log" || modal === "expense-allocation" ? expensePaymentMethod : undefined,
         method: form.get("method"),
         proofImage,
         receipt: allocationReceipt,
@@ -1276,14 +1281,14 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     }
   };
 
-  const updateExpense = async (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string): Promise<boolean> => {
+  const updateExpense = async (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string, paymentMethod?: "Cash" | "Online"): Promise<boolean> => {
     const release = acquireMutation(`expense:${expense.id}`);
     if (!release) return false;
     try {
       const response = await apiFetch(`/api/expenses/${expense.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, receipt })
+        body: JSON.stringify({ status, receipt, paymentMethod })
       });
       const result = await response.json() as { record?: Expense; allocation?: ExpenseAllocation; error?: string };
       if (!response.ok || !result.record) throw new Error(result.error || `Expense update failed (${response.status})`);

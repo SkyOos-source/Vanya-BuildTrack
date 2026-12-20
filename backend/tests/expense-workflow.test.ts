@@ -29,8 +29,9 @@ test("allocated funds are reduced only by logged project expenses", async () => 
 
     const allocationResult = await createExpenseAllocation({ engineer: "Expense Test Engineer", amount: 1000 });
     assert.equal(allocationResult.status, 201);
-    const allocation = allocationResult.body.record as { id: string; remainingAmount: number };
+    const allocation = allocationResult.body.record as { id: string; remainingAmount: number; paymentMethod: string };
     assert.equal(allocation.remainingAmount, 1000);
+    assert.equal(allocation.paymentMethod, "Cash");
     for (const invalidAmount of [0, -1, 1.234]) {
       assert.equal((await createExpenseAllocation({ engineer: "Expense Test Engineer", amount: invalidAmount })).status, 400);
     }
@@ -55,7 +56,7 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       allocationId: allocation.id
     });
     assert.equal(missingReceipt.status, 400);
-    assert.equal((missingReceipt.body as { error: string }).error, "Attach at least one receipt image before logging an expense.");
+    assert.equal((missingReceipt.body as { error: string }).error, "Attach at least one receipt image for online expenses.");
     for (const invalidAmount of [0, -1, 0.001]) {
       assert.equal((await createExpense({
         project: "Expense Test Project",
@@ -243,7 +244,7 @@ test("approving an extra-funds request requires payment evidence and leaves bala
     assert.ok((editedRequest.body as { record: { updatedAt?: string } }).record.updatedAt);
     const approval = await updateExpense(record.id, { status: "Approved" });
     assert.equal(approval.status, 400);
-    assert.equal((approval.body as { error: string }).error, "Upload a valid payment image before approving this extra-funds request.");
+    assert.equal((approval.body as { error: string }).error, "Upload a valid payment image for online fund assignments.");
     assert.equal(expenses.find((expense) => expense.id === record.id)?.status, "Pending review");
     assert.equal(listExpenseAllocations("Expense Approval Test Engineer").length, 0);
     const approved = await updateExpense(record.id, {
@@ -260,6 +261,90 @@ test("approving an extra-funds request requires payment evidence and leaves bala
     assert.equal(expenses.find((expense) => expense.id === record.id)?.project, undefined);
     assert.equal(listExpenseAllocations("Expense Approval Test Engineer").length, 1);
     assert.equal(listExpenseAllocations("Expense Approval Test Engineer")[0].project, undefined);
+
+    const cashRequest = await createExpense({
+      description: "Cash extra funds",
+      amount: 125,
+      submittedBy: "Expense Approval Test Engineer",
+      entryType: "request"
+    });
+    const cashRequestRecord = cashRequest.body.record as { id: string };
+    const cashApproved = await updateExpense(cashRequestRecord.id, {
+      status: "Approved",
+      paymentMethod: "Cash"
+    });
+    assert.equal(cashApproved.status, 200);
+    const cashAllocation = (cashApproved.body as { allocation: { paymentMethod: string; receipt?: string } }).allocation;
+    assert.equal(cashAllocation.paymentMethod, "Cash");
+    assert.equal(cashAllocation.receipt, undefined);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("cash expenses and fund assignments do not require receipt images", async () => {
+  const original = snapshotStore();
+  try {
+    people.push({
+      id: "cash-expense-test-engineer",
+      name: "Cash Expense Test Engineer",
+      role: "Site Engineer",
+      project: "Cash Expense Test Project",
+      email: "cash-expense-test@example.com"
+    });
+    projects.push({
+      id: "cash-expense-test-project",
+      name: "Cash Expense Test Project",
+      site: "Test site",
+      client: "Test client",
+      engineer: "Cash Expense Test Engineer",
+      status: "Active",
+      progress: 0,
+      budget: 0,
+      spent: 0,
+      dueDate: "To be confirmed",
+      image: "test.jpg"
+    });
+    const allocation = await createExpenseAllocation({
+      engineer: "Cash Expense Test Engineer",
+      amount: 100,
+      paymentMethod: "Cash"
+    });
+    assert.equal(allocation.status, 201);
+    const allocationRecord = allocation.body.record as { id: string; receipt?: string; paymentMethod: string };
+    assert.equal(allocationRecord.paymentMethod, "Cash");
+    assert.equal(allocationRecord.receipt, undefined);
+    assert.equal((await createExpenseAllocation({
+      engineer: "Cash Expense Test Engineer",
+      amount: 50,
+      paymentMethod: "Online"
+    })).status, 400);
+
+    const cashExpense = await createExpense({
+      project: "Cash Expense Test Project",
+      description: "Cash purchase",
+      amount: 25,
+      submittedBy: "Cash Expense Test Engineer",
+      entryType: "log",
+      paymentMethod: "Cash",
+      allocationId: allocationRecord.id
+    });
+    assert.equal(cashExpense.status, 201);
+    assert.equal((cashExpense.body.record as { paymentMethod: string; attachment?: string }).paymentMethod, "Cash");
+    assert.equal((cashExpense.body.record as { attachment?: string }).attachment, undefined);
+    assert.equal(listExpenseAllocations("Cash Expense Test Engineer")[0].remainingAmount, 75);
+
+    const onlineExpense = await createExpense({
+      project: "Cash Expense Test Project",
+      description: "Online purchase without proof",
+      amount: 10,
+      submittedBy: "Cash Expense Test Engineer",
+      entryType: "log",
+      paymentMethod: "Online",
+      allocationId: allocationRecord.id
+    });
+    assert.equal(onlineExpense.status, 400);
+    assert.equal((onlineExpense.body as { error: string }).error, "Attach at least one receipt image for online expenses.");
   } finally {
     restoreStoreSnapshot(original);
   }

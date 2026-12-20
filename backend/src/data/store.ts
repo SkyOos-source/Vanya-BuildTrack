@@ -50,6 +50,7 @@ export type Expense = {
   attachment?: string;
   attachments?: string[];
   entryType?: "request" | "log";
+  paymentMethod?: "Cash" | "Online";
   allocationId?: string;
   approvalReceipt?: string;
 };
@@ -88,6 +89,7 @@ export type ExpenseAllocation = {
   assigneeRole?: "Site Engineer" | "Project Manager";
   project?: string;
   amount: number;
+  paymentMethod?: "Cash" | "Online";
   assignedAt: string;
   createdAt?: string;
   assignedBy: string;

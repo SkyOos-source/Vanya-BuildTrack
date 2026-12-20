@@ -14,7 +14,7 @@ import { ReportsPage } from "./reports-page";
 import { getProjectEngineers, sameAssignmentName } from "./project-assignments";
 import { RecordPagination, useResponsivePageSize } from "./pagination";
 
-export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string) => Promise<boolean>; onExpenseEdit: (expense: Expense, changes: { project: string; description: string; amount: number; attachments?: string[] }) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
+export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string, paymentMethod?: "Cash" | "Online") => Promise<boolean>; onExpenseEdit: (expense: Expense, changes: { project: string; description: string; amount: number; attachments?: string[] }) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
 
 function localDateKey(value?: string) {
   if (!value) return "";
@@ -56,6 +56,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [rating, setRating] = useState(5);
   const [expenseForApproval, setExpenseForApproval] = useState<Expense | null>(null);
   const [expenseApprovalBusy, setExpenseApprovalBusy] = useState(false);
+  const [expenseApprovalMethod, setExpenseApprovalMethod] = useState<"Cash" | "Online">("Online");
   const [expenseForEdit, setExpenseForEdit] = useState<Expense | null>(null);
   const [expenseEditBusy, setExpenseEditBusy] = useState(false);
   const [workProgressDate, setWorkProgressDate] = useState("");
@@ -116,15 +117,17 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const submitExpenseApproval = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!expenseForApproval || expenseApprovalBusy) return;
-    const file = new FormData(event.currentTarget).get("receipt");
-    if (!(file instanceof File) || file.size === 0) {
+    const form = new FormData(event.currentTarget);
+    const file = form.get("receipt");
+    const paymentMethod = form.get("paymentMethod") === "Cash" ? "Cash" : "Online";
+    if (paymentMethod === "Online" && (!(file instanceof File) || file.size === 0)) {
       onToast("Choose a payment image before approving this request.");
       return;
     }
     setExpenseApprovalBusy(true);
     try {
-      const receipt = await compressImageFile(file);
-      if (await onExpenseStatus(expenseForApproval, "Approved", receipt)) setExpenseForApproval(null);
+      const receipt = file instanceof File && file.size > 0 ? await compressImageFile(file) : undefined;
+      if (await onExpenseStatus(expenseForApproval, "Approved", receipt, paymentMethod)) setExpenseForApproval(null);
     } catch (error) {
       onToast(withRetryGuidance(error instanceof Error ? error.message : "Could not prepare the payment image."));
     } finally {
@@ -782,7 +785,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         <div className="list-toolbar"><div><span className="panel-kicker">FUND REQUESTS</span><h2 className="list-title">{role === "Employee" ? "Your fund requests" : "Team member fund requests"}</h2></div>
           {(role === "Employee" || role === "ProjectManager") && <button className="button button-outline" onClick={() => onCreate("expense")}>＋ Request extra funds</button>}
         </div>
-        <ExpenseRows expenses={fundRequestPageRecords} detailed onApprove={role === "Owner" || role === "ProjectManager" ? setExpenseForApproval : undefined} onDecline={role === "Owner" || role === "ProjectManager" ? (expense) => { void onExpenseStatus(expense, "Declined"); } : undefined} onEdit={setExpenseForEdit} canReview={canReviewFundRequest} canEdit={canEditExpense} />
+        <ExpenseRows expenses={fundRequestPageRecords} detailed onApprove={role === "Owner" || role === "ProjectManager" ? (expense) => { setExpenseApprovalMethod("Online"); setExpenseForApproval(expense); } : undefined} onDecline={role === "Owner" || role === "ProjectManager" ? (expense) => { void onExpenseStatus(expense, "Declined"); } : undefined} onEdit={setExpenseForEdit} canReview={canReviewFundRequest} canEdit={canEditExpense} />
         <RecordPagination page={currentFundRequestPage} totalItems={fundRequests.length} pageSize={expenseMaterialPageSize} onPageChange={setFundRequestPage} />
       </section>
       <section className="panel feature-panel">
@@ -999,7 +1002,8 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         <div className="modal-heading"><div><span className="panel-kicker">EXTRA FUNDS REQUEST</span><h2 id="expense-approval-title">Approve {formatCurrency(expenseForApproval.amount)}?</h2></div><button className="icon-button modal-close" type="button" aria-label="Close dialog" disabled={expenseApprovalBusy} onClick={() => setExpenseForApproval(null)}>×</button></div>
         <p>{expenseForApproval.project ? `${expenseForApproval.project} · ` : ""}{expenseForApproval.submittedBy}<br />{expenseForApproval.description}</p>
         <form onSubmit={(event) => void submitExpenseApproval(event)}>
-          <label>Payment image<input name="receipt" type="file" accept="image/*" required disabled={expenseApprovalBusy} /><small>Upload a photo or screenshot of the payment confirmation. These funds will be added to the requester’s assigned balance.</small></label>
+          <label>Payment method<select name="paymentMethod" value={expenseApprovalMethod} onChange={(event) => setExpenseApprovalMethod(event.currentTarget.value === "Cash" ? "Cash" : "Online")} disabled={expenseApprovalBusy}><option value="Cash">Cash</option><option value="Online">Online</option></select></label>
+          <label>Payment image{expenseApprovalMethod === "Online" ? " (required)" : " (optional)"}<input name="receipt" type="file" accept="image/*" required={expenseApprovalMethod === "Online"} disabled={expenseApprovalBusy} /><small>{expenseApprovalMethod === "Online" ? "Upload a screenshot or image of the online payment." : "Receipt image is optional for cash fund assignments."} These funds will be added to the requester’s assigned balance.</small></label>
           <div className="modal-actions"><button className="button button-outline" type="button" disabled={expenseApprovalBusy} onClick={() => setExpenseForApproval(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={expenseApprovalBusy}>{expenseApprovalBusy ? "Uploading…" : "Approve and assign funds"}</button></div>
         </form>
       </section>
