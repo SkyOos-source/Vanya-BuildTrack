@@ -50,6 +50,7 @@ function isAssignedToClient(project: Project, client: Person) {
 
 export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onExpenseEdit, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
   const recordsPerPage = useResponsivePageSize(5, 10);
+  const expenseMaterialPageSize = recordsPerPage;
   const auditLogsPerPage = useResponsivePageSize(10, 20);
   const workProgressPageSize = useResponsivePageSize(5, 10);
   const [rating, setRating] = useState(5);
@@ -216,25 +217,25 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     (role !== "Employee" || log.engineer === currentUser) &&
     (materialLogProjectFilter === "All" || log.project === materialLogProjectFilter)
   );
-  const currentMaterialCategoryPage = Math.min(materialCategoryPage, Math.max(1, Math.ceil(data.materialCategories.length / recordsPerPage)));
-  const currentMaterialPage = Math.min(materialPage, Math.max(1, Math.ceil(data.materials.length / recordsPerPage)));
-  const currentMaterialAssignmentPage = Math.min(materialAssignmentPage, Math.max(1, Math.ceil(materialAssignmentRows.length / recordsPerPage)));
-  const currentMaterialLogPage = Math.min(materialLogPage, Math.max(1, Math.ceil(visibleMaterialLogs.length / recordsPerPage)));
+  const currentMaterialCategoryPage = Math.min(materialCategoryPage, Math.max(1, Math.ceil(data.materialCategories.length / expenseMaterialPageSize)));
+  const currentMaterialPage = Math.min(materialPage, Math.max(1, Math.ceil(data.materials.length / expenseMaterialPageSize)));
+  const currentMaterialAssignmentPage = Math.min(materialAssignmentPage, Math.max(1, Math.ceil(materialAssignmentRows.length / expenseMaterialPageSize)));
+  const currentMaterialLogPage = Math.min(materialLogPage, Math.max(1, Math.ceil(visibleMaterialLogs.length / expenseMaterialPageSize)));
   const materialCategoryPageRecords = data.materialCategories.slice(
-    (currentMaterialCategoryPage - 1) * recordsPerPage,
-    currentMaterialCategoryPage * recordsPerPage
+    (currentMaterialCategoryPage - 1) * expenseMaterialPageSize,
+    currentMaterialCategoryPage * expenseMaterialPageSize
   );
   const materialPageRecords = data.materials.slice(
-    (currentMaterialPage - 1) * recordsPerPage,
-    currentMaterialPage * recordsPerPage
+    (currentMaterialPage - 1) * expenseMaterialPageSize,
+    currentMaterialPage * expenseMaterialPageSize
   );
   const materialAssignmentPageRecords = materialAssignmentRows.slice(
-    (currentMaterialAssignmentPage - 1) * recordsPerPage,
-    currentMaterialAssignmentPage * recordsPerPage
+    (currentMaterialAssignmentPage - 1) * expenseMaterialPageSize,
+    currentMaterialAssignmentPage * expenseMaterialPageSize
   );
   const materialLogPageRecords = visibleMaterialLogs.slice(
-    (currentMaterialLogPage - 1) * recordsPerPage,
-    currentMaterialLogPage * recordsPerPage
+    (currentMaterialLogPage - 1) * expenseMaterialPageSize,
+    currentMaterialLogPage * expenseMaterialPageSize
   );
   const [ownerAuditLogs, setOwnerAuditLogs] = useState<OwnerAuditLog[]>([]);
   const [auditLogsError, setAuditLogsError] = useState("");
@@ -437,20 +438,20 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     if (expenseDateFilter && localDateKey(item.date) !== expenseDateFilter) return false;
     return true;
   });
-  const currentAllocationPage = Math.min(allocationPage, Math.max(1, Math.ceil(filteredExpenseAllocations.length / recordsPerPage)));
-  const currentExpensePage = Math.min(expensePage, Math.max(1, Math.ceil(filteredExpenses.length / recordsPerPage)));
-  const currentFundRequestPage = Math.min(fundRequestPage, Math.max(1, Math.ceil(fundRequests.length / recordsPerPage)));
+  const currentAllocationPage = Math.min(allocationPage, Math.max(1, Math.ceil(filteredExpenseAllocations.length / expenseMaterialPageSize)));
+  const currentExpensePage = Math.min(expensePage, Math.max(1, Math.ceil(filteredExpenses.length / expenseMaterialPageSize)));
+  const currentFundRequestPage = Math.min(fundRequestPage, Math.max(1, Math.ceil(fundRequests.length / expenseMaterialPageSize)));
   const allocationPageRecords = filteredExpenseAllocations.slice(
-    (currentAllocationPage - 1) * recordsPerPage,
-    currentAllocationPage * recordsPerPage
+    (currentAllocationPage - 1) * expenseMaterialPageSize,
+    currentAllocationPage * expenseMaterialPageSize
   );
   const expensePageRecords = filteredExpenses.slice(
-    (currentExpensePage - 1) * recordsPerPage,
-    currentExpensePage * recordsPerPage
+    (currentExpensePage - 1) * expenseMaterialPageSize,
+    currentExpensePage * expenseMaterialPageSize
   );
   const fundRequestPageRecords = fundRequests.slice(
-    (currentFundRequestPage - 1) * recordsPerPage,
-    currentFundRequestPage * recordsPerPage
+    (currentFundRequestPage - 1) * expenseMaterialPageSize,
+    currentFundRequestPage * expenseMaterialPageSize
   );
   useEffect(() => {
     setExpensePage(1);
@@ -775,14 +776,14 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
             : `Assigned ${formatAllocationTimestamp(allocation)}${allocation.project ? ` · ${allocation.project}` : ""}`}</strong><span>{formatCurrency(allocation.spentAmount)} spent · {formatCurrency(allocation.remainingAmount)} remaining</span></div>
           <div><strong>{formatCurrency(allocation.amount)}</strong>{allocation.receipt && <ImageAttachments images={[allocation.receipt]} label={`${allocation.engineer} fund allocation receipt`} />}</div>
         </article>)}</div> : <div className="inline-empty">{role === "Owner" || role === "ProjectManager" ? allocationDateFilter ? "No fund allocations match these filters." : allocationAssigneeFilter === "All" ? "No funds have been assigned to team members yet." : "No funds have been assigned to this team member yet." : "No funds have been assigned to you yet."}</div>}
-        <RecordPagination page={currentAllocationPage} totalItems={filteredExpenseAllocations.length} pageSize={recordsPerPage} onPageChange={setAllocationPage} />
+        <RecordPagination page={currentAllocationPage} totalItems={filteredExpenseAllocations.length} pageSize={expenseMaterialPageSize} onPageChange={setAllocationPage} />
       </section>
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">FUND REQUESTS</span><h2 className="list-title">{role === "Employee" ? "Your fund requests" : "Team member fund requests"}</h2></div>
           {(role === "Employee" || role === "ProjectManager") && <button className="button button-outline" onClick={() => onCreate("expense")}>＋ Request extra funds</button>}
         </div>
         <ExpenseRows expenses={fundRequestPageRecords} detailed onApprove={role === "Owner" || role === "ProjectManager" ? setExpenseForApproval : undefined} onDecline={role === "Owner" || role === "ProjectManager" ? (expense) => { void onExpenseStatus(expense, "Declined"); } : undefined} onEdit={setExpenseForEdit} canReview={canReviewFundRequest} canEdit={canEditExpense} />
-        <RecordPagination page={currentFundRequestPage} totalItems={fundRequests.length} pageSize={recordsPerPage} onPageChange={setFundRequestPage} />
+        <RecordPagination page={currentFundRequestPage} totalItems={fundRequests.length} pageSize={expenseMaterialPageSize} onPageChange={setFundRequestPage} />
       </section>
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">MONEY IN MOTION</span><h2 className="list-title">Expenses & receipts</h2></div>
@@ -799,7 +800,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           </div>
         </div>
         <ExpenseRows expenses={expensePageRecords} detailed onEdit={setExpenseForEdit} canEdit={canEditExpense} />
-        <RecordPagination page={currentExpensePage} totalItems={filteredExpenses.length} pageSize={recordsPerPage} onPageChange={setExpensePage} />
+        <RecordPagination page={currentExpensePage} totalItems={filteredExpenses.length} pageSize={expenseMaterialPageSize} onPageChange={setExpensePage} />
       </section>
     </>}
     {page === "Progress Updates" && <section className="panel feature-panel"><div className="feature-intro"><div><span className="panel-kicker">FIELD REPORTING</span><h2>Progress updates</h2><p>Keep owners and clients up to date with work completed on site.</p></div><button className="button button-primary" onClick={() => onCreate("progress")}>＋ Submit daily update</button></div><div className="list-toolbar"><span className="panel-kicker">ASSIGNED SITE UPDATES</span><div className="toolbar-actions"><select className="select-button" aria-label="Filter progress updates by project" value={workProgressProject} onChange={(event) => { setWorkProgressProject(event.target.value); setSelectedWorkProgress(null); }}><option value="All">All projects</option>{scopedProjects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select><div className="work-progress-date-filter"><DateInput aria-label="Filter progress updates by date" value={workProgressDate} onChange={(event) => { setWorkProgressDate(event.currentTarget.value); setSelectedWorkProgress(null); }} onClear={() => { setWorkProgressDate(""); setSelectedWorkProgress(null); }} /></div></div></div>{engineerUpdates.length > 0
@@ -816,7 +817,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         {data.materialCategories.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Category</th><th>Created by</th><th>Created</th></tr></thead><tbody>
           {materialCategoryPageRecords.map((category) => <tr key={category.id}><td>{category.name}</td><td>{category.createdBy || "—"}</td><td>{new Date(category.createdAt).toLocaleString()}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No material categories have been created yet.</p>}
-        <RecordPagination page={currentMaterialCategoryPage} totalItems={data.materialCategories.length} pageSize={recordsPerPage} onPageChange={setMaterialCategoryPage} />
+        <RecordPagination page={currentMaterialCategoryPage} totalItems={data.materialCategories.length} pageSize={expenseMaterialPageSize} onPageChange={setMaterialCategoryPage} />
       </section>}
       {role === "ProjectManager" && <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">COMPANY MATERIALS</span><h2 className="list-title">Materials available to the company</h2></div><div className="toolbar-actions">
@@ -825,7 +826,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         {data.materials.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Category</th><th>Received</th><th>Used</th><th>In stock</th><th>Last updated</th></tr></thead><tbody>
           {materialPageRecords.map((material) => <tr key={material.id}><td>{material.material}</td><td>{material.category || "—"}</td><td>{material.received}</td><td>{material.used}</td><td>{material.stock}</td><td>{material.lastUpdated}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No company materials have been recorded yet.</p>}
-        <RecordPagination page={currentMaterialPage} totalItems={data.materials.length} pageSize={recordsPerPage} onPageChange={setMaterialPage} />
+        <RecordPagination page={currentMaterialPage} totalItems={data.materials.length} pageSize={expenseMaterialPageSize} onPageChange={setMaterialPage} />
       </section>}
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">ASSIGNED & REQUESTED MATERIALS</span><h2 className="list-title">Assigned and requested materials</h2></div><div className="toolbar-actions">
@@ -837,7 +838,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         {materialAssignmentRows.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Type</th><th>Material</th><th>Project / site</th><th>Quantity / balance</th><th>Submitted by</th><th>Date</th><th>Status</th><th>Note</th></tr></thead><tbody>
           {materialAssignmentPageRecords.map((item) => <tr key={item.id}><td>{item.type}</td><td>{item.material}</td><td>{item.project}</td><td>{item.quantity}</td><td>{item.submittedBy}</td><td>{item.date}</td><td><StatusBadge status={item.status} /></td><td>{item.note || "—"}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No assigned materials or requests match this filter.</p>}
-        <RecordPagination page={currentMaterialAssignmentPage} totalItems={materialAssignmentRows.length} pageSize={recordsPerPage} onPageChange={setMaterialAssignmentPage} />
+        <RecordPagination page={currentMaterialAssignmentPage} totalItems={materialAssignmentRows.length} pageSize={expenseMaterialPageSize} onPageChange={setMaterialAssignmentPage} />
       </section>
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">MATERIAL LOGS</span><h2 className="list-title">Material usage logs</h2></div><div className="toolbar-actions">
@@ -847,7 +848,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         {visibleMaterialLogs.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Project / site</th><th>Used</th><th>Engineer</th><th>Logged</th><th>Note</th></tr></thead><tbody>
           {materialLogPageRecords.map((log) => <tr key={log.id}><td>{log.material}</td><td>{log.project}</td><td>{log.quantity} {log.unit}</td><td>{log.engineer}</td><td>{log.loggedAt}</td><td>{log.note || "—"}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No material usage logs match this filter.</p>}
-        <RecordPagination page={currentMaterialLogPage} totalItems={visibleMaterialLogs.length} pageSize={recordsPerPage} onPageChange={setMaterialLogPage} />
+        <RecordPagination page={currentMaterialLogPage} totalItems={visibleMaterialLogs.length} pageSize={expenseMaterialPageSize} onPageChange={setMaterialLogPage} />
       </section>
     </>}
     {page === "Attendance" && <AttendancePage data={data} role={role} currentUser={currentUser} onSubmit={onAttendanceSubmit} onRegularize={onAttendanceRegularize} onReviewRequest={onAttendanceRequestReview} onReviewLeaveRequest={onAttendanceLeaveReview} />}

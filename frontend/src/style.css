@@ -1423,9 +1423,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .expense-list-detailed .expense-row:has(.expense-edit-icon):not(:has(.expense-record-actions)) .expense-row-status { margin-right: 0; }
   .expense-list-detailed .expense-row:has(.expense-record-actions) .expense-record-actions { grid-column: 2 / span 2; grid-row: 3; justify-self: start; }
   .expense-list-detailed .expense-row .expense-amount { grid-column: 3; grid-row: 2; justify-self: end; }
-  .expense-row:not(.expense-list-detailed .expense-row) { grid-template-columns: 27px minmax(0,1fr) auto; gap: 7px; padding: 6px 0; }
-  .expense-row:not(.expense-list-detailed .expense-row) time { display: none; }
-  .expense-row:not(.expense-list-detailed .expense-row) .status-badge { grid-column: 2; justify-self: start; margin-top: -3px; }
+  .expense-row:not(.expense-list-detailed .expense-row) { min-width: 0; grid-template-columns: 27px minmax(0,1fr) auto; gap: 7px; padding: 6px 0; }
+  .expense-row:not(.expense-list-detailed .expense-row) > .expense-row-time { display: none; }
+  .expense-row:not(.expense-list-detailed .expense-row) .expense-row-status { grid-column: 2; grid-row: 2; justify-self: start; }
+  .expense-row:not(.expense-list-detailed .expense-row) .expense-row-status .status-badge { margin-top: -3px; }
   .expense-row:not(.expense-list-detailed .expense-row) .expense-amount { grid-column: 3; grid-row: 1; }
   .visit-card { grid-template-columns: 51px minmax(0,1fr); gap: 9px; }
   .visit-card-end { grid-column: 2; flex-direction: row; align-items: center; justify-self: end; }
