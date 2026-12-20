@@ -741,7 +741,11 @@ function scopeDashboard(data: Record<string, unknown>, session: AuthenticatedSes
     payments: filterProjects(data.payments),
     paymentRequests: isEmployee ? [] : filterProjects(data.paymentRequests),
     expenseAllocations: isEmployee || isProjectManager ? scopedExpenseAllocations(session) : [],
-    siteVisits: isEmployee ? siteVisits.filter((visit) => projectNames.has(visit.project) && sameName(visit.engineer, ownName)) : [],
+    siteVisits: isEmployee
+      ? siteVisits.filter((visit) => visit.siteOnly
+        ? sameName(visit.engineer, ownName)
+        : projectNames.has(visit.project))
+      : [],
     activities: filterActivities(data.activities),
     materials: isEmployee ? filterProjects(data.materials) : isProjectManager ? data.materials : [],
     materialAllocations: (isEmployee || isProjectManager)
@@ -855,7 +859,6 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
     const project = typeof query?.project === "string" ? query.project : "";
     const date = typeof query?.date === "string" ? query.date : "";
     const visibleVisits = siteVisits.filter((visit) =>
-      (session.role === "project_manager" || sameName(visit.engineer, session.name)) &&
       (visit.siteOnly
         ? sameName(visit.engineer, session.name)
         : projectNames.has(visit.project)) &&
@@ -937,7 +940,12 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
       };
     }
     if (update.resource === "materialCategories" || update.resource === "materials") return update;
-    if (update.resource === "expenses") return { ...update, push: undefined };
+    if (update.resource === "expenses" && (!update.project || assignedProjectNames(session).has(update.project))) {
+      return {
+        ...update,
+        ...(update.push ? { push: { ...update.push, targets: update.push.targets.filter((target) => ownPushTarget(session, target)) } } : {})
+      };
+    }
     if (update.resource === "expenseAllocations" && update.allocation &&
       ((update.allocation.assigneeRole === "Project Manager" &&
         sameName(update.allocation.engineer, session.name)) ||
@@ -959,7 +967,11 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
     const project = update.project ?? update.visit?.project ?? update.materialAllocation?.project;
     if (project && assignedProjectNames(session).has(project) &&
       ["materialAllocations", "materialRequests", "materialUsage", "progress", "payments", "paymentRequests", "siteVisits"].includes(update.resource)) {
-      return { ...update, project, push: undefined };
+      return {
+        ...update,
+        project,
+        ...(update.push ? { push: { ...update.push, targets: update.push.targets.filter((target) => ownPushTarget(session, target)) } } : {})
+      };
     }
     return undefined;
   }
@@ -981,8 +993,10 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
         update.materialAllocation.shared === true && assignedProjectNames(session).has(update.materialAllocation.project))) return update;
     if (update.resource === "materialUsage" && update.engineer &&
       sameName(update.engineer, session.name)) return update;
-    if (update.resource === "siteVisits" && update.visit && sameName(update.visit.engineer, session.name) &&
-      assignedProjectNames(session).has(update.visit.project)) return update;
+    if (update.resource === "siteVisits" && update.visit &&
+      (update.visit.siteOnly
+        ? sameName(update.visit.engineer, session.name)
+        : assignedProjectNames(session).has(update.visit.project))) return update;
     if (update.resource === "workRequests" && update.project && assignedProjectNames(session).has(update.project)) {
       return {
         ...update,

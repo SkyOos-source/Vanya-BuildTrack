@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import { apiFetch } from "./api";
 import type { Project, Role, SiteVisit, SiteVisitProof } from "./types";
 import { DateInput, ImageAttachments, StatusBadge } from "./components";
-import { captureCameraPhoto, compressImageFile, formatElapsedTime, reverseGeocode, siteVisitDateParts, withRetryGuidance } from "./utils";
+import { captureCameraPhoto, compressImageFile, formatElapsedTime, siteVisitDateParts, withRetryGuidance } from "./utils";
 import { useResponsivePageSize } from "./pagination";
 
 export type SiteVisitAction = "check-in" | "check-out";
@@ -64,6 +64,8 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   const [saving, setSaving] = useState(false);
   const [workDescription, setWorkDescription] = useState("");
   const [workImage, setWorkImage] = useState("");
+  const [workPhotoCameraMode, setWorkPhotoCameraMode] = useState(false);
+  const [workPhotoBusy, setWorkPhotoBusy] = useState(false);
   const [teamMemberFilter, setTeamMemberFilter] = useState("All");
   const [projectFilter, setProjectFilter] = useState("All");
   const [visitDateFilter, setVisitDateFilter] = useState(localDateKey(new Date()));
@@ -74,6 +76,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   const [visitLoadError, setVisitLoadError] = useState("");
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const cameraRequestRef = useRef(0);
+  const warmedPositionRef = useRef<{ requestedAt: number; promise: Promise<GeolocationPosition> } | null>(null);
   const proofSubmissionInFlight = useRef(false);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const activeRequestRef = useRef<AbortController | null>(null);
@@ -151,6 +154,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     setError("");
     setCameraOpen(false);
     setCameraReady(false);
+    cameraStream?.getTracks().forEach((track) => track.stop());
     setCameraStream(null);
     if (!navigator.mediaDevices?.getUserMedia) {
       setError("Camera access is unavailable. Open this page over HTTPS and allow camera access.");
@@ -183,6 +187,32 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     setCameraReady(false);
     setCameraLoading(false);
     setCameraStream(null);
+    setWorkPhotoCameraMode(false);
+  };
+
+  const restoreProofCamera = () => {
+    setWorkPhotoCameraMode(false);
+    prefetchPosition();
+    void openCamera("user");
+  };
+
+  const captureWorkPhoto = async () => {
+    const video = cameraVideoRef.current;
+    if (!workPhotoCameraMode || !cameraReady || !video) {
+      setError("The camera is not ready yet. Please wait a moment and try again.");
+      return;
+    }
+    setWorkPhotoBusy(true);
+    setError("");
+    try {
+      const { file } = await captureCameraPhoto(video, "site-visit-work");
+      setWorkImage(await compressImageFile(file));
+      restoreProofCamera();
+    } catch (imageError) {
+      setError(withRetryGuidance(imageError instanceof Error ? imageError.message : "Could not capture the work photo."));
+    } finally {
+      setWorkPhotoBusy(false);
+    }
   };
 
   const selectWorkImage = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -192,9 +222,25 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     setError("");
     try {
       setWorkImage(await compressImageFile(file));
+      if (workPhotoCameraMode) restoreProofCamera();
     } catch (imageError) {
       setError(withRetryGuidance(imageError instanceof Error ? imageError.message : "Could not prepare the work photo."));
+      if (workPhotoCameraMode) restoreProofCamera();
     }
+  };
+
+  const prefetchPosition = () => {
+    const promise = getCurrentPosition();
+    void promise.catch(() => undefined);
+    warmedPositionRef.current = { requestedAt: Date.now(), promise };
+  };
+
+  const getPositionForCapture = () => {
+    const warmed = warmedPositionRef.current;
+    warmedPositionRef.current = null;
+    return warmed && Date.now() - warmed.requestedAt < 30_000
+      ? warmed.promise.catch(() => getCurrentPosition())
+      : getCurrentPosition();
   };
 
   const visitDateKey = (value: string) => {
@@ -205,11 +251,9 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   };
   const availableEngineers = [...new Set(visits.map((visit) => visit.engineer))].sort((left, right) => left.localeCompare(right));
   const availableProjects = [...new Set(visits
-    .filter((visit) => role !== "Employee" || visit.engineer === currentUser)
     .flatMap((visit) => role === "Owner" ? [visit.project, visit.site] : [visit.project]))]
     .sort((left, right) => left.localeCompare(right));
   const visibleVisits = pageVisits
-    .filter((visit) => role !== "Employee" || visit.engineer === currentUser)
     .filter((visit) => (role !== "Owner" && role !== "ProjectManager") || teamMemberFilter === "All" || visit.engineer === teamMemberFilter)
     .filter((visit) => role !== "Owner" || projectFilter === "All" || visit.project === projectFilter || visit.site === projectFilter)
     .filter((visit) => (role !== "Employee" && role !== "ProjectManager") || projectFilter === "All" || visit.project === projectFilter)
@@ -231,7 +275,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
     try {
       const { file, capturedAt } = await captureCameraPhoto(video, "site-visit");
       const [position, image] = await Promise.all([
-        getCurrentPosition(),
+        getPositionForCapture(),
         compressImageFile(file)
       ]);
       const proof = {
@@ -239,8 +283,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
         capturedAt,
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
-        accuracy: position.coords.accuracy,
-        locationName: await reverseGeocode(position.coords.latitude, position.coords.longitude)
+        accuracy: position.coords.accuracy
       };
       if (capture.visit) {
         const work = capture.action === "check-out"
@@ -272,7 +315,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   return <>
     <section className="panel feature-panel">
       <div className="list-toolbar">
-        <div><span className="panel-kicker">{role === "Owner" ? "FIELD ACTIVITY" : role === "ProjectManager" ? "TEAM FIELD ACTIVITY" : "MY FIELD WORK"}</span><h2 className="list-title">{role === "Employee" ? "My site visits" : "Site visits"}</h2></div>
+        <div><span className="panel-kicker">{role === "Owner" ? "FIELD ACTIVITY" : role === "ProjectManager" ? "TEAM FIELD ACTIVITY" : "SITE ACTIVITY"}</span><h2 className="list-title">Site visits</h2></div>
         {(role === "Owner" || role === "Employee" || role === "ProjectManager") && <div className="toolbar-actions">
           {(role === "Owner" || role === "ProjectManager") && <select className="select-button" aria-label="Filter site visits by team member" value={teamMemberFilter} onChange={(event) => setTeamMemberFilter(event.target.value)}>
               <option value="All">All team members</option>
@@ -296,6 +339,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
             setCameraOpen(false);
             setCameraStream(null);
             setCapture({ action: "check-in" });
+            prefetchPosition();
             void openCamera("user");
           }}><span aria-hidden="true">＋</span><span>Check in at site</span></button>}
         </div>}
@@ -311,16 +355,18 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
           <div className="visit-card-date"><span>{date.month}</span><strong>{date.day}</strong><small>{date.label}</small></div>
           <div className="visit-card-content">
             <h3>{visit.project}</h3>
-            <p>⌖ {visit.site} · {role === "Owner" && visit.engineer.toLowerCase() === currentUser.toLowerCase() ? "Visited by you" : role === "Owner" || role === "ProjectManager" ? `Assigned engineer: ${visit.engineer}` : "Assigned to you"}</p>
+            <p>⌖ {visit.site} · {visit.engineer.toLowerCase() === currentUser.toLowerCase() ? "Visited by you" : `Visited by: ${visit.engineer}`}</p>
             {visit.purpose && <div className="visit-purpose">{visit.purpose}</div>}
             {visit.workDescription && <div className="visit-purpose"><strong>Work at check-out:</strong> {visit.workDescription}</div>}
             {visit.workImage && <ImageAttachments images={[visit.workImage]} label="Site visit work" />}
             {visitDuration && <p className="visit-duration">Visit duration: <strong>{visitDuration}</strong></p>}
             {(visit.checkIn || visit.checkOut) && <div className="visit-proofs"><VisitProof proof={visit.checkIn} label="Check-in photo" fallbackLocation={visit.site} onPreview={(proof, label, fallbackLocation) => setPhotoPreview({ proof, label, fallbackLocation })} /><VisitProof proof={visit.checkOut} label="Check-out photo" fallbackLocation={visit.site} onPreview={(proof, label, fallbackLocation) => setPhotoPreview({ proof, label, fallbackLocation })} /></div>}
           </div>
-          {(role === "Employee" || (role === "Owner" || role === "ProjectManager") && visit.engineer.toLowerCase() === currentUser.toLowerCase()) && (visit.status === "Scheduled" || visit.status === "Checked in") && <div className="visit-card-end">
-            {visit.status === "Scheduled" && <button className="button button-primary" onClick={() => { setError(""); setCameraOpen(false); setCameraStream(null); setCapture({ visit, action: "check-in" }); void openCamera("user"); }}>Check in with photo</button>}
-            {visit.status === "Checked in" && <button className="button button-primary" onClick={() => { setError(""); setWorkDescription(""); setWorkImage(""); setCameraOpen(false); setCameraStream(null); setCapture({ visit, action: "check-out" }); void openCamera("user"); }}>Check out with photo</button>}
+          {(role === "Employee" || role === "Owner" || role === "ProjectManager") &&
+            visit.engineer.toLowerCase() === currentUser.toLowerCase() &&
+            (visit.status === "Scheduled" || visit.status === "Checked in") && <div className="visit-card-end">
+            {visit.status === "Scheduled" && <button className="button button-primary" onClick={() => { setError(""); setCameraOpen(false); setCameraStream(null); setCapture({ visit, action: "check-in" }); prefetchPosition(); void openCamera("user"); }}>Check in with photo</button>}
+            {visit.status === "Checked in" && <button className="button button-primary" onClick={() => { setError(""); setWorkDescription(""); setWorkImage(""); setCameraOpen(false); setCameraStream(null); setCapture({ visit, action: "check-out" }); prefetchPosition(); void openCamera("user"); }}>Check out with photo</button>}
           </div>}
         </article>;
         })}</div>
@@ -367,20 +413,25 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
           <div className="work-request-upload">
             <span className="work-request-upload-title">Work photo <small>(optional)</small></span>
             <div className="work-request-upload-actions">
-              <label className="button button-outline">Take a photo<input type="file" accept="image/*" capture="environment" disabled={saving} onChange={(event) => void selectWorkImage(event)} /></label>
-              <label className="button button-outline">Choose from gallery<input type="file" accept="image/*" disabled={saving} onChange={(event) => void selectWorkImage(event)} /></label>
+              <button className="button button-outline" type="button" disabled={saving || workPhotoBusy || cameraLoading || workPhotoCameraMode} onClick={() => {
+                setWorkPhotoCameraMode(true);
+                void openCamera("environment");
+              }}>Take a photo</button>
+              <label className="button button-outline">Choose from gallery<input type="file" accept="image/*" disabled={saving || workPhotoBusy} onChange={(event) => void selectWorkImage(event)} /></label>
             </div>
+            {workPhotoCameraMode && cameraOpen && <button className="button button-primary" type="button" disabled={saving || workPhotoBusy || !cameraReady} onClick={() => void captureWorkPhoto()}>{workPhotoBusy ? "Capturing…" : "Capture work photo"}</button>}
+            {workPhotoCameraMode && <button className="button button-outline" type="button" disabled={saving || workPhotoBusy} onClick={restoreProofCamera}>Cancel camera</button>}
             {workImage && <div className="work-request-photo-preview"><div>
               <img src={workImage} alt="Work photo preview" />
               <button type="button" aria-label="Remove work photo" disabled={saving} onClick={() => setWorkImage("")}>×</button>
             </div></div>}
           </div>
         </div>}
-        {cameraLoading && <p>Opening selfie camera…</p>}
+        {cameraLoading && <p>{workPhotoCameraMode ? "Opening rear camera…" : "Opening selfie camera…"}</p>}
         {cameraOpen && <div className="attendance-live-camera"><video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live camera preview" onLoadedData={() => setCameraReady(true)} /></div>}
-        {!cameraOpen && !cameraLoading && error && <button className="button button-outline attendance-photo-option" type="button" disabled={saving} onClick={() => void openCamera("user")}>Retry selfie camera</button>}
+        {!cameraOpen && !cameraLoading && error && <button className="button button-outline attendance-photo-option" type="button" disabled={saving} onClick={() => void openCamera(workPhotoCameraMode ? "environment" : "user")}>{workPhotoCameraMode ? "Retry rear camera" : "Retry selfie camera"}</button>}
         {error && <p className="attendance-error" role="alert">{error}</p>}
-        <div className="attendance-dialog-actions"><button className="button button-outline" type="button" disabled={saving} onClick={closeCapture}>Cancel</button><button className="button button-primary" type="submit" disabled={saving || !cameraReady}>{saving ? "Capturing & saving…" : capture.action === "check-in" ? "Confirm check-in" : "Confirm check-out"}</button></div>
+        <div className="attendance-dialog-actions"><button className="button button-outline" type="button" disabled={saving || workPhotoBusy} onClick={closeCapture}>Cancel</button><button className="button button-primary" type="submit" disabled={saving || !cameraReady || workPhotoCameraMode}>{saving ? "Capturing & saving…" : capture.action === "check-in" ? "Confirm check-in" : "Confirm check-out"}</button></div>
       </form>
     </div>}
     {photoPreview && <div className="attendance-preview-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPhotoPreview(null); }}>

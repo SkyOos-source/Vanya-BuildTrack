@@ -1,12 +1,23 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import webpush, { type PushSubscription } from "web-push";
-import { pushSubscriptions, saveStore, type AccountRole, type PushSubscriptionRecord } from "./data/store";
+import { people, pushSubscriptions, saveStore, type AccountRole, type PushSubscriptionRecord } from "./data/store";
 
 export type PushTarget = { role: AccountRole; userName?: string; userEmail?: string; url: string };
 export type PushMessage = { title: string; body: string; targets: PushTarget[] };
 
 type VapidConfiguration = { publicKey: string; privateKey: string };
+
+export function projectManagerPushTargets(url: string): PushTarget[] {
+  return people
+    .filter((person) => person.role === "Project Manager")
+    .map((manager) => ({
+      role: "project_manager",
+      userName: manager.name,
+      userEmail: manager.email,
+      url
+    }));
+}
 
 function getVapidConfiguration(): VapidConfiguration {
   const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();

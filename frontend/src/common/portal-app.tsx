@@ -454,7 +454,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
       }
       if (update.resource === "siteVisits") {
         const visit = update.visit;
-        if (!visit || role === "Client" || (role === "Employee" && visit.engineer !== userName)) return;
+        if (!visit || role === "Client") return;
         void (async () => {
           try {
             const response = await apiFetch("/api/site-visits");
@@ -565,8 +565,10 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
         }
         return;
       }
-      if (role === "ProjectManager" && update.resource === "expenseAllocations" &&
-        update.push?.targets.some((target) => target.role === "project_manager" && target.userName === userName)) {
+      if (role === "ProjectManager" && update.resource !== "attendance" && update.push?.targets.some((target) =>
+        target.role === "project_manager" &&
+        (target.userEmail?.toLowerCase() === userEmail.toLowerCase() || target.userName?.toLowerCase() === userName.toLowerCase())
+      )) {
         showToast(update.push.body);
       }
       if (role === "ProjectManager" && update.resource === "attendance" &&
@@ -1967,7 +1969,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
             <div><span className="panel-kicker">{role.toUpperCase()} WORKSPACE</span><h2 id="notification-title">Notifications</h2><p>Updates that need your attention.</p></div>
             <button className="icon-button notification-close" aria-label="Close notifications" onClick={() => setNotificationsOpen(false)}>×</button>
           </header>
-          <div className="push-notification-control"><div><strong>Browser push notifications</strong><span>{pushStatus === "enabled" ? "Enabled on this device." : pushStatus === "checking" ? "Checking browser and server support…" : pushStatus === "unsupported" ? "This browser does not support push notifications." : pushStatus === "unconfigured" ? "Push delivery needs server VAPID configuration." : pushStatus === "denied" ? "Permission is blocked in browser settings." : pushStatus === "error" ? "Could not update push settings. Try again." : role === "Owner" ? "Get quotation approvals, expense and material requests outside the app." : role === "Employee" ? "Get project and work update alerts on this device." : "Get new quotation and work updates for your project outside the app."}</span></div><button className="button button-outline" disabled={pushStatus === "checking" || pushStatus === "unsupported" || pushStatus === "unconfigured" || pushStatus === "denied"} onClick={() => void togglePushNotifications()}>{pushStatus === "enabled" ? "Turn off" : pushStatus === "checking" ? "Checking…" : pushStatus === "unconfigured" ? "Unavailable" : pushStatus === "denied" ? "Blocked" : pushStatus === "error" ? "Try again" : "Enable"}</button></div>
+          <div className="push-notification-control"><div><strong>Browser push notifications</strong><span>{pushStatus === "enabled" ? "Enabled on this device." : pushStatus === "checking" ? "Checking browser and server support…" : pushStatus === "unsupported" ? "This browser does not support push notifications." : pushStatus === "unconfigured" ? "Push delivery needs server VAPID configuration." : pushStatus === "denied" ? "Permission is blocked in browser settings." : pushStatus === "error" ? "Could not update push settings. Try again." : role === "Owner" || role === "ProjectManager" ? "Get project, expense, material and payment updates outside the app." : role === "Employee" ? "Get project and work update alerts on this device." : "Get new quotation and work updates for your project outside the app."}</span></div><button className="button button-outline" disabled={pushStatus === "checking" || pushStatus === "unsupported" || pushStatus === "unconfigured" || pushStatus === "denied"} onClick={() => void togglePushNotifications()}>{pushStatus === "enabled" ? "Turn off" : pushStatus === "checking" ? "Checking…" : pushStatus === "unconfigured" ? "Unavailable" : pushStatus === "denied" ? "Blocked" : pushStatus === "error" ? "Try again" : "Enable"}</button></div>
           {notifications.length > 0
             ? <div className="notification-list">{notifications.map((item, index) => (
               <button className="notification-item" key={`${item.title}-${item.detail}-${index}`} onClick={() => { setNotificationsOpen(false); navigateToPage(item.page); }}>

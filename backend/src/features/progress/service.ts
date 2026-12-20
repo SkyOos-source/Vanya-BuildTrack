@@ -1,5 +1,6 @@
 import * as yup from "yup";
 import { nextId, projects, readAmount, readAttachment, readText } from "../../data/store";
+import { projectManagerPushTargets } from "../../push";
 import { publishWorkspaceUpdate } from "../../realtime";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
@@ -113,6 +114,7 @@ export async function createProgress(body: any, uploadImage: typeof uploadBase64
     body: `${activity.actor} shared a work update for ${project}.`,
     targets: [
       { role: "owner" as const, url: "/admin/work-progress" },
+      ...projectManagerPushTargets("/project_manager/work-progress"),
       ...(assignedProject?.client ? [{ role: "client" as const, userName: assignedProject.client, url: "/client/timeline" }] : [])
     ]
   };

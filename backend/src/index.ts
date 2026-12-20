@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { RegisterRoutes } from "./generated/routes";
 import { findOwnerAccount, getProjectEngineers, getProjectManagers, initializeStore, ownerAuditLogs, people, projects, recordOwnerAction, restoreStoreSnapshot, saveStore, snapshotStore, type Expense, type ExpenseAllocation, type MaterialAllocation, type Payment, type SiteVisit } from "./data/store";
-import { getPushPublicKey, isPushSubscription, pushConfigured, removePushSubscription, savePushSubscription } from "./push";
+import { getPushPublicKey, isPushSubscription, projectManagerPushTargets, pushConfigured, removePushSubscription, savePushSubscription } from "./push";
 import { publishWorkspaceUpdate, subscribeToWorkspaceUpdates } from "./realtime";
 import { authenticateBearerHeader, clearedSessionCookieHeaders, parseCookies, sessionCookieHeaders, validateCsrfCookie, validateCsrfToken } from "./features/auth/session";
 import { isAllowedOrigin } from "./security/origin";
@@ -320,13 +320,18 @@ app.use((request, response, next) => {
           ...(typeof attendanceRecord?.engineer === "string" ? { engineer: attendanceRecord.engineer } : {})
         });
       } else if (request.method === "POST" && request.path === "/api/expenses") {
+        const expense = (body as { record?: Expense } | null)?.record;
         publishWorkspaceUpdate({
           resource: "expenses",
-          ...(record?.status === "Pending review" ? {
+          ...(expense?.project ? { project: expense.project, expense } : {}),
+          ...(expense?.status === "Pending review" ? {
             push: {
               title: "Vanya BuildTrack",
               body: "Expense request received. An engineer submitted an expense request for your review.",
-              targets: [{ role: "owner", url: "/admin/expenses" }]
+              targets: [
+                { role: "owner", url: "/admin/expenses" },
+                ...projectManagerPushTargets("/project_manager/expenses")
+              ]
             }
           } : {})
         });
@@ -443,7 +448,10 @@ app.use((request, response, next) => {
               ? {
                   title: "Payment recorded by client",
                   body: `${payment.recordedBy} recorded an ${payment.method.toLowerCase()} payment for ${payment.project}.`,
-                  targets: [{ role: "owner", url: "/admin/projects-sites" }]
+                  targets: [
+                    { role: "owner", url: "/admin/projects-sites" },
+                    ...projectManagerPushTargets("/project_manager/payments")
+                  ]
                 }
               : client
                 ? {
@@ -538,6 +546,7 @@ app.use((request, response, next) => {
                 site: visit.site,
                 engineer: visit.engineer,
                 date: visit.date,
+                ...(visit.siteOnly ? { siteOnly: true } : {}),
                 purpose: visit.purpose,
                 status: visit.status
               },

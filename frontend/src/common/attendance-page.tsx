@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Attendance, AttendanceLeave, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Role } from "./types";
 import { DateInput, StatusBadge } from "./components";
 import { apiFetch } from "./api";
-import { captureCameraPhoto, compressImageFile, formatElapsedTime, reverseGeocode, withRetryGuidance } from "./utils";
+import { captureCameraPhoto, compressImageFile, formatElapsedTime, withRetryGuidance } from "./utils";
 import { RecordPagination, useResponsivePageSize } from "./pagination";
 
 type AttendancePageProps = {
@@ -164,6 +164,19 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const cameraRequestRef = useRef(0);
   const inFlightActions = useRef(new Set<string>());
+  const warmedPositionRef = useRef<{ requestedAt: number; promise: Promise<GeolocationPosition> } | null>(null);
+  const prefetchPosition = () => {
+    const promise = getCurrentPosition();
+    void promise.catch(() => undefined);
+    warmedPositionRef.current = { requestedAt: Date.now(), promise };
+  };
+  const getPositionForCapture = () => {
+    const warmed = warmedPositionRef.current;
+    warmedPositionRef.current = null;
+    return warmed && Date.now() - warmed.requestedAt < 30_000
+      ? warmed.promise.catch(() => getCurrentPosition())
+      : getCurrentPosition();
+  };
   const acquireAction = (key: string) => {
     if (inFlightActions.current.has(key)) return null;
     inFlightActions.current.add(key);
@@ -196,7 +209,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
 
   useEffect(() => {
     let active = true;
-    const query = role === "Employee" ? `?engineer=${encodeURIComponent(currentUser)}` : "";
+    const query = role !== "Owner" ? `?engineer=${encodeURIComponent(currentUser)}` : "";
     const loadRequests = async () => {
       try {
         const response = await apiFetch(`/api/attendance/regularization-requests${query}`);
@@ -216,7 +229,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
 
   useEffect(() => {
     let active = true;
-    const query = role === "Employee" ? `?engineer=${encodeURIComponent(currentUser)}` : "";
+    const query = role !== "Owner" ? `?engineer=${encodeURIComponent(currentUser)}` : "";
     const loadLeaveRequests = async () => {
       try {
         const response = await apiFetch(`/api/attendance/leave-requests${query}`);
@@ -470,7 +483,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     try {
       const { file, capturedAt } = await captureCameraPhoto(video, "attendance");
       const [position, image] = await Promise.all([
-        getCurrentPosition(),
+        getPositionForCapture(),
         compressImageFile(file)
       ]);
       await onSubmit(action, today, {
@@ -478,8 +491,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
         capturedAt,
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
-        accuracy: position.coords.accuracy,
-        locationName: await reverseGeocode(position.coords.latitude, position.coords.longitude)
+        accuracy: position.coords.accuracy
       });
       setCaptureOpen(false);
       setCameraOpen(false);
@@ -506,10 +518,10 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     displayedLeaveRequestPage * requestsPerPage
   );
   const teamMembers = [...new Set(data.attendance.map((record) => record.engineer))].sort((left, right) => left.localeCompare(right));
-  const canReviewTeamRequests = role === "Owner" || role === "ProjectManager";
-  const canViewTeamCalendar = role === "Owner" || role === "ProjectManager";
+  const canReviewTeamRequests = role === "Owner";
+  const canViewTeamCalendar = role === "Owner";
   const history = data.attendance
-    .filter((record) => role === "Owner" || role === "ProjectManager" || record.engineer === currentUser)
+    .filter((record) => role === "Owner" || record.engineer === currentUser)
     .filter((record) => !historyDate || record.date === historyDate);
 
   return <div className="feature-page attendance-feature-page">
@@ -524,7 +536,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
               ? `You checked in at ${formatTime(currentRecord.checkIn.capturedAt)}. Check out when you finish.`
               : "You haven't checked in yet today."}</span>
         </div>
-        {!currentRecord?.checkOut && <button className="button button-primary attendance-submit" type="button" onClick={() => { setError(""); setCaptureOpen(true); setCameraOpen(false); setCameraStream(null); void openCamera("user"); }}>
+        {!currentRecord?.checkOut && <button className="button button-primary attendance-submit" type="button" onClick={() => { setError(""); setCaptureOpen(true); setCameraOpen(false); setCameraStream(null); prefetchPosition(); void openCamera("user"); }}>
           ◷ {action === "check-in" ? "Check In" : "Check Out"}
         </button>}
       </div>
@@ -686,7 +698,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
         requests={regularizationRequests}
         now={now}
         owner={role === "Owner"}
-        projectManager={role === "ProjectManager"}
+        projectManager={false}
         currentUser={currentUser}
         canRequestOwnRegularization={role === "Employee" || role === "ProjectManager"}
         onPreview={(proof, label) => setPreview({ proof, label })}

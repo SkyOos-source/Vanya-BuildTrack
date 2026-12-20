@@ -195,6 +195,56 @@ test("project managers can review team attendance but not their own", () => {
   }
 });
 
+test("project managers receive owner-style non-attendance updates", () => {
+  const peopleBefore = [...people];
+  const projectsBefore = [...projects];
+  try {
+    people.splice(0, people.length, {
+      id: "notification-manager",
+      name: projectManager.name,
+      email: projectManager.email,
+      role: "Project Manager",
+      project: "Alpha"
+    });
+    projects.splice(0, projects.length, {
+      ...project("notification-project", "Alpha", employee.name, client.name),
+      projectManager: projectManager.name
+    });
+    const targets = [
+      { role: "owner" as const, url: "/admin/expenses" },
+      {
+        role: "project_manager" as const,
+        userName: projectManager.name,
+        userEmail: projectManager.email,
+        url: "/project_manager/expenses"
+      }
+    ];
+
+    const expenseUpdate = scopeWorkspaceUpdate({
+      resource: "expenses",
+      project: "Alpha",
+      push: { title: "Expense request", body: "A request needs review.", targets }
+    }, projectManager);
+    assert.deepEqual(expenseUpdate?.push?.targets, [targets[1]]);
+
+    const progressUpdate = scopeWorkspaceUpdate({
+      resource: "progress",
+      project: "Alpha",
+      push: { title: "Work update", body: "A project update was shared.", targets }
+    }, projectManager);
+    assert.deepEqual(progressUpdate?.push?.targets, [targets[1]]);
+
+    assert.equal(scopeWorkspaceUpdate({
+      resource: "progress",
+      project: "Alpha",
+      push: { title: "Work update", body: "A project update was shared.", targets: [targets[0]] }
+    }, projectManager)?.push?.targets.length, 0);
+  } finally {
+    people.splice(0, people.length, ...peopleBefore);
+    projects.splice(0, projects.length, ...projectsBefore);
+  }
+});
+
 test("project managers can view team fund balances", () => {
   const allocationsBefore = [...expenseAllocations];
   try {
@@ -312,7 +362,10 @@ test("engineers can create and manage standalone site visits as themselves", () 
       project: "Alpha"
     });
     siteVisits.splice(0, siteVisits.length,
-      { id: "standalone-engineer-visit", project: "Remote site", site: "North entrance", siteOnly: true, engineer: employee.name, date: "2026-12-12", status: "Checked in" }
+      { id: "standalone-engineer-visit", project: "Remote site", site: "North entrance", siteOnly: true, engineer: employee.name, date: "2026-12-12", status: "Checked in" },
+      { id: "assigned-project-other-engineer", project: "Alpha", site: "Alpha site", engineer: "Another Engineer", date: "2026-12-12", status: "Checked in" },
+      { id: "unassigned-project-visit", project: "Beta", site: "Beta site", engineer: "Another Engineer", date: "2026-12-12", status: "Checked in" },
+      { id: "other-engineer-standalone", project: "Remote site", site: "North entrance", siteOnly: true, engineer: "Another Engineer", date: "2026-12-12", status: "Checked in" }
     );
 
     const newSiteBody = {
@@ -326,8 +379,21 @@ test("engineers can create and manage standalone site visits as themselves", () 
     assert.equal(newSiteBody.engineer, employee.name);
     assert.deepEqual(
       (scopeApiResponse("/api/site-visits", siteVisits, employee) as typeof siteVisits).map((visit) => visit.id),
-      ["standalone-engineer-visit"]
+      ["standalone-engineer-visit", "assigned-project-other-engineer"]
     );
+    assert.deepEqual(
+      ((scopeApiResponse("/api/dashboard", { siteVisits }, employee) as { siteVisits: typeof siteVisits }).siteVisits)
+        .map((visit) => visit.id),
+      ["standalone-engineer-visit", "assigned-project-other-engineer"]
+    );
+    assert.equal(scopeWorkspaceUpdate({
+      resource: "siteVisits",
+      visit: { id: "assigned-project-other-engineer", project: "Alpha", site: "Alpha site", engineer: "Another Engineer", date: "2026-12-12", status: "Checked in" }
+    }, employee)?.resource, "siteVisits");
+    assert.equal(scopeWorkspaceUpdate({
+      resource: "siteVisits",
+      visit: { id: "unassigned-project-visit", project: "Beta", site: "Beta site", engineer: "Another Engineer", date: "2026-12-12", status: "Checked in" }
+    }, employee), undefined);
     const checkOutBody = { action: "check-out", engineer: "Forged Name" };
     assert.equal(authorizeApiRequest(request("PATCH", "/api/site-visits/standalone-engineer-visit", checkOutBody), employee).allowed, true);
     assert.equal(checkOutBody.engineer, employee.name);
