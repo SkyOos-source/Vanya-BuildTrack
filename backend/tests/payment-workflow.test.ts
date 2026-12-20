@@ -302,14 +302,13 @@ test("payment edits update linked request totals and pending requests are editab
       project: "Payment Edit Two"
     }), owner).allowed, true);
     const managerPaymentEdit: Record<string, unknown> = { project: "Payment Edit Two" };
-    assert.equal(authorizeApiRequest(request("PATCH", "/api/payments/PAY-EDIT", managerPaymentEdit), projectManager).allowed, true);
-    assert.equal(managerPaymentEdit.editedBy, projectManager.name);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/payments/PAY-EDIT", managerPaymentEdit), projectManager).allowed, false);
     assert.equal(authorizeApiRequest(request("PATCH", "/api/payments/PAY-EDIT", {
       project: "Payment Edit Two"
     }), client).allowed, false);
     assert.equal(authorizeApiRequest(request("PATCH", "/api/payment-requests/PAY-REQUEST-PENDING/edit", {
       project: "Payment Edit Two"
-    }), owner).allowed, true);
+    }), owner).allowed, false);
     assert.equal(authorizeApiRequest(request("PATCH", "/api/payment-requests/PAY-REQUEST-PENDING/edit", {
       project: "Payment Edit Two"
     }), client).allowed, false);

@@ -62,14 +62,14 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [paymentForEdit, setPaymentForEdit] = useState<Payment | null>(null);
   const [paymentRequestForEdit, setPaymentRequestForEdit] = useState<PaymentRequest | null>(null);
   const [paymentEditBusy, setPaymentEditBusy] = useState(false);
-  const [paymentEditMethod, setPaymentEditMethod] = useState<"Cash" | "Online">("Cash");
+  const [paymentEditMethod, setPaymentEditMethod] = useState<"Cash" | "Online">("Online");
   const [materialRequestForEdit, setMaterialRequestForEdit] = useState<MaterialRequest | null>(null);
   const [materialLogForEdit, setMaterialLogForEdit] = useState<DashboardData["materialUsageLogs"][number] | null>(null);
   const [materialEditBusy, setMaterialEditBusy] = useState(false);
   const [expenseAllocationForEdit, setExpenseAllocationForEdit] = useState<ExpenseAllocation | null>(null);
   const [materialAllocationForEdit, setMaterialAllocationForEdit] = useState<MaterialAllocation | null>(null);
   const [allocationEditBusy, setAllocationEditBusy] = useState(false);
-  const [expenseAllocationEditMethod, setExpenseAllocationEditMethod] = useState<"Cash" | "Online">("Cash");
+  const [expenseAllocationEditMethod, setExpenseAllocationEditMethod] = useState<"Cash" | "Online">("Online");
   const [workProgressDate, setWorkProgressDate] = useState("");
   const [workProgressProject, setWorkProgressProject] = useState("All");
   const [workProgressMember, setWorkProgressMember] = useState("All");
@@ -330,7 +330,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       .map((item) => ({
         id: item.id,
         allocation: item,
-        canEdit: role === "Owner" || role === "ProjectManager",
+        canEdit: sameAssignmentName(item.assignedBy, currentUser),
         type: "Assigned",
         material: item.material,
         project: item.project,
@@ -359,7 +359,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         allocation: undefined as MaterialAllocation | undefined,
         canEdit: false,
         canEditRequest: request.status === "Pending review" &&
-          (role === "Owner" || sameAssignmentName(request.requestedBy, currentUser))
+          sameAssignmentName(request.requestedBy, currentUser)
       }))
   ]
     .filter((item) => materialActivityStatusFilter === "All" || item.status === materialActivityStatusFilter)
@@ -369,7 +369,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     (materialLogProjectFilter === "All" || log.project === materialLogProjectFilter)
   );
   const canEditMaterialLog = (log: DashboardData["materialUsageLogs"][number]) =>
-    (role === "Owner" || sameAssignmentName(log.loggedBy ?? log.engineer, currentUser)) &&
+    sameAssignmentName(log.loggedBy ?? log.engineer, currentUser) &&
     (data.materialAllocations.find((allocation) => allocation.id === log.allocationId)?.returnedQuantity ?? 0) === 0;
   const currentMaterialCategoryPage = Math.min(materialCategoryPage, Math.max(1, Math.ceil(data.materialCategories.length / expenseMaterialPageSize)));
   const currentMaterialPage = Math.min(materialPage, Math.max(1, Math.ceil(data.materials.length / expenseMaterialPageSize)));
@@ -577,14 +577,16 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const canEditExpense = (expense: Expense) => {
     const editable = isLoggedExpense(expense) || expense.entryType === "request" && expense.status === "Pending review";
     if (!editable) return false;
-    if (role === "Owner") return true;
-    if (role === "Employee") return sameAssignmentName(expense.submittedBy, currentUser);
-    if (role === "ProjectManager") {
-      return sameAssignmentName(expense.submittedBy, currentUser) ||
-        Boolean(expense.project && projects.some((project) => project.name === expense.project));
-    }
-    return false;
+    return sameAssignmentName(expense.submittedBy, currentUser);
   };
+  const canEditExpenseAllocation = (allocation: ExpenseAllocation) =>
+    role === "Employee"
+      ? sameAssignmentName(allocation.assignedBy, currentUser) && sameAssignmentName(allocation.engineer, currentUser)
+      : role === "ProjectManager"
+        ? sameAssignmentName(allocation.assignedBy, currentUser)
+        : role === "Owner"
+          ? sameAssignmentName(allocation.assignedBy, currentUser) || sameAssignmentName(allocation.assignedBy, "Owner")
+          : false;
   const filteredExpenses = visibleExpenses.filter(isLoggedExpense).filter((item) => {
     if (expenseProjectFilter !== "All" && item.project !== expenseProjectFilter) return false;
     if ((role === "Owner" || role === "ProjectManager") && expenseMemberFilter !== "All" &&
@@ -859,7 +861,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           <div className="payment-history-amount"><strong>{formatCurrency(request.amount)}</strong><span>{request.dueDate ? `Due ${request.dueDate}` : "Pending"}</span></div>
           <div className="payment-history-project"><strong>{request.project}</strong><span>{request.requestedAt.slice(0, 10)}{request.note ? ` · ${request.note}` : ""}{request.editedAt && <span className="expense-edited-badge">Edited</span>}</span></div>
           <div className="payment-history-recorder"><strong>{request.requestedBy}</strong><span>Sent by {request.requestedByRole === "Project Manager" ? "project manager" : "owner"}</span></div>
-          {(role === "Owner" || role === "ProjectManager" && sameAssignmentName(request.requestedBy, currentUser)) && <button className="icon-button material-edit-button" type="button" aria-label={`Edit payment request for ${request.project}`} title="Edit payment request" onClick={() => setPaymentRequestForEdit(request)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}
+          {sameAssignmentName(request.requestedBy, currentUser) && <button className="icon-button material-edit-button" type="button" aria-label={`Edit payment request for ${request.project}`} title="Edit payment request" onClick={() => setPaymentRequestForEdit(request)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}
           {role === "Client" && <button className="button button-primary" type="button" onClick={() => onCreate("payment", data.projects.find((project) => project.name === request.project), request)}>Record payment</button>}
         </article>)}</div>
       </section>}
@@ -880,18 +882,20 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
             <div className="payment-history-amount"><strong>{formatCurrency(payment.amount)}</strong><span>{payment.method}</span></div>
             <div className="payment-history-project"><strong>{payment.project}</strong><span>{payment.date}{payment.note ? ` · ${payment.note}` : ""}{payment.editedAt && <span className="expense-edited-badge">Edited</span>}</span></div>
             <div className="payment-history-recorder"><strong>{payment.recordedBy}</strong><span>Recorded by {payment.recordedByRole.toLowerCase()}</span></div>
-            {payment.proofImage && <ImageAttachments images={[payment.proofImage]} label={`Payment proof uploaded by ${payment.recordedBy}`} />}
-            {(role === "Owner" || role === "ProjectManager" || role === "Client" && sameAssignmentName(payment.recordedBy, currentUser)) && <button className="icon-button material-edit-button" type="button" aria-label={`Edit payment for ${payment.project}`} title="Edit payment" onClick={() => { setPaymentEditMethod(payment.method); setPaymentForEdit(payment); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}
+            <div className="payment-history-actions">
+              {payment.proofImage && <ImageAttachments images={[payment.proofImage]} label={`Payment proof uploaded by ${payment.recordedBy}`} />}
+              {sameAssignmentName(payment.recordedBy, currentUser) && <button className="icon-button material-edit-button" type="button" aria-label={`Edit payment for ${payment.project}`} title="Edit payment" onClick={() => { setPaymentEditMethod(payment.method); setPaymentForEdit(payment); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}
+            </div>
           </article>)}</div>
           : <p className="project-details-empty">{data.projects.length ? "No payments match this project filter yet." : "No assigned projects are available for payment tracking."}</p>}
         <RecordPagination page={currentPaymentPage} totalItems={filteredPayments.length} pageSize={recordsPerPage} onPageChange={setPaymentPage} />
       </section>
     </>}
-    {role === "Employee" && page === "Expenses" && <section className="financial-summary-card engineer-expense-summary" aria-label="Your expense summary">
+    {(role === "Employee" || role === "ProjectManager") && page === "Expenses" && <section className="financial-summary-card engineer-expense-summary" aria-label="Your expense summary">
       <div className="financial-summary-top">
         <div><span>Total funds</span><strong>{formatCurrency(totalAssignedFunds)}</strong></div>
         <div className="engineer-expense-summary-spent"><span>Spent (logged expenses)</span><strong>{formatCurrency(totalLoggedExpenses)}</strong></div>
-        <div className="financial-summary-profit"><span>Remaining funds</span><strong className={remainingFunds > 0 ? "fund-balance-positive" : remainingFunds < 0 ? "fund-balance-negative" : "fund-balance-zero"}>{remainingFunds > 0 ? `+${formatCurrency(remainingFunds)}` : formatCurrency(remainingFunds)}</strong></div>
+        <div className={`financial-summary-profit ${remainingFunds > 0 ? "fund-balance-positive" : remainingFunds < 0 ? "fund-balance-negative" : "fund-balance-zero"}`}><span>Remaining funds</span><strong>{remainingFunds > 0 ? `+${formatCurrency(remainingFunds)}` : formatCurrency(remainingFunds)}</strong></div>
       </div>
     </section>}
     {role !== "Client" && page === "Expenses" && <>
@@ -930,7 +934,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           <div><strong>{role !== "Employee"
             ? `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"} · ${formatAllocationTimestamp(allocation)}${allocation.project ? ` · ${allocation.project}` : ""}`
             : `Assigned ${formatAllocationTimestamp(allocation)}${allocation.project ? ` · ${allocation.project}` : ""}`}</strong><span>{formatCurrency(allocation.spentAmount)} spent · {formatCurrency(allocation.remainingAmount)} remaining</span></div>
-          <div className="fund-allocation-controls"><strong>{formatCurrency(allocation.amount)}</strong>{allocation.editedAt && <span className="expense-edited-badge">Edited</span>}{allocation.receipt && <ImageAttachments images={[allocation.receipt]} label={`${allocation.engineer} fund allocation receipt`} />}{(role === "Owner" || role === "ProjectManager") && <button className="icon-button material-edit-button" type="button" aria-label={`Edit fund assignment for ${allocation.engineer}`} title="Edit fund assignment" onClick={() => { setExpenseAllocationEditMethod(allocation.paymentMethod ?? "Cash"); setExpenseAllocationForEdit(allocation); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}</div>
+          <div className="fund-allocation-controls"><strong>{formatCurrency(allocation.amount)}</strong>{allocation.editedAt && <span className="expense-edited-badge">Edited</span>}{allocation.receipt && <ImageAttachments images={[allocation.receipt]} label={`${allocation.engineer} fund allocation receipt`} />}{canEditExpenseAllocation(allocation) && <button className="icon-button material-edit-button" type="button" aria-label={`Edit fund assignment for ${allocation.engineer}`} title="Edit fund assignment" onClick={() => { setExpenseAllocationEditMethod(allocation.paymentMethod ?? "Cash"); setExpenseAllocationForEdit(allocation); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}</div>
         </article>)}</div> : <div className="inline-empty">{role === "Owner" || role === "ProjectManager" ? allocationDateFilter ? "No fund allocations match these filters." : allocationAssigneeFilter === "All" ? "No funds have been assigned to team members yet." : "No funds have been assigned to this team member yet." : "No funds have been assigned to you yet."}</div>}
         <RecordPagination page={currentAllocationPage} totalItems={filteredExpenseAllocations.length} pageSize={expenseMaterialPageSize} onPageChange={setAllocationPage} />
       </section>
@@ -1143,8 +1147,8 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           <label>Project / site<select name="project" defaultValue={expenseAllocationForEdit.project ?? ""}><option value="">No project</option>{projects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select></label>
           <label>Assigned amount (INR)<input name="amount" type="number" min={Math.max(0.01, expenseAllocationForEdit.spentAmount)} step="0.01" defaultValue={expenseAllocationForEdit.amount} required /></label>
           <label>Payment method<select name="paymentMethod" value={expenseAllocationEditMethod} onChange={(event) => setExpenseAllocationEditMethod(event.currentTarget.value === "Online" ? "Online" : "Cash")} disabled={allocationEditBusy}><option value="Cash">Cash</option><option value="Online">Online</option></select></label>
-          {expenseAllocationForEdit.receipt && <ImageAttachments images={[expenseAllocationForEdit.receipt]} label={`${expenseAllocationForEdit.engineer} fund assignment receipt`} />}
-          <label>Payment image{expenseAllocationEditMethod === "Online" && !expenseAllocationForEdit.receipt ? " (required)" : " (optional)"}<input name="receipt" type="file" accept="image/*" required={expenseAllocationEditMethod === "Online" && !expenseAllocationForEdit.receipt} disabled={allocationEditBusy} /><small>Leave empty to keep the current receipt.</small></label>
+          {expenseAllocationEditMethod === "Online" && expenseAllocationForEdit.receipt && <ImageAttachments images={[expenseAllocationForEdit.receipt]} label={`${expenseAllocationForEdit.engineer} fund assignment receipt`} />}
+          {expenseAllocationEditMethod === "Online" && <label>Payment image{!expenseAllocationForEdit.receipt ? " (required)" : " (optional)"}<input name="receipt" type="file" accept="image/*" required={!expenseAllocationForEdit.receipt} disabled={allocationEditBusy} /><small>Leave empty to keep the current receipt.</small></label>}
           <div className="modal-actions"><button className="button button-outline" type="button" disabled={allocationEditBusy} onClick={() => setExpenseAllocationForEdit(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={allocationEditBusy}>{allocationEditBusy ? "Saving…" : "Save changes"}</button></div>
         </form>
       </section>
@@ -1202,8 +1206,8 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           </select></label>
           <label>Expense description<input name="description" defaultValue={expenseForEdit.description} required /></label>
           <label>Amount (INR)<input name="amount" type="number" min="0.01" step="0.01" defaultValue={expenseForEdit.amount} required /></label>
-          {((expenseForEdit.attachments?.length ?? 0) > 0 || expenseForEdit.attachment) && <div><small>Current receipt(s)</small><ImageAttachments images={expenseForEdit.attachments?.length ? expenseForEdit.attachments : [expenseForEdit.attachment!]} label={`${expenseForEdit.description} receipt`} /></div>}
-          <label>Replace receipt photos (optional)<input name="attachments" type="file" accept="image/*" multiple disabled={expenseEditBusy} /><small>Choose up to five new images. Leave empty to keep the current receipt(s).</small></label>
+          {isLoggedExpense(expenseForEdit) && expenseForEdit.paymentMethod === "Online" && ((expenseForEdit.attachments?.length ?? 0) > 0 || expenseForEdit.attachment) && <div><small>Current receipt(s)</small><ImageAttachments images={expenseForEdit.attachments?.length ? expenseForEdit.attachments : [expenseForEdit.attachment!]} label={`${expenseForEdit.description} receipt`} /></div>}
+          {isLoggedExpense(expenseForEdit) && expenseForEdit.paymentMethod === "Online" && <label>Replace receipt photos (optional)<input name="attachments" type="file" accept="image/*" multiple disabled={expenseEditBusy} /><small>Choose up to five new images. Leave empty to keep the current receipt(s).</small></label>}
           <div className="modal-actions"><button className="button button-outline" type="button" disabled={expenseEditBusy} onClick={() => setExpenseForEdit(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={expenseEditBusy}>{expenseEditBusy ? "Saving…" : "Save changes"}</button></div>
         </form>
       </section>

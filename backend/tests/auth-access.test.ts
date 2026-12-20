@@ -601,11 +601,11 @@ test("clients can reload assigned payment requests and receive their realtime up
           }
         );
         expenseAllocations.splice(0, expenseAllocations.length,
-          { id: "f1", engineer: employee.name, assigneeRole: "Site Engineer", project: "Alpha", amount: 100, assignedAt: "Today", assignedBy: owner.name },
+          { id: "f1", engineer: employee.name, assigneeRole: "Site Engineer", project: "Alpha", amount: 100, assignedAt: "Today", assignedBy: projectManager.name },
           { id: "f2", engineer: projectManager.name, assigneeRole: "Project Manager", project: "Alpha", amount: 100, assignedAt: "Today", assignedBy: owner.name }
         );
         materialAllocations.splice(0, materialAllocations.length,
-          { id: "m1", material: "Cement", project: "Alpha", engineer: employee.name, quantity: 5, unit: "bags", usedQuantity: 0, assignedAt: "Today", assignedBy: owner.name },
+          { id: "m1", material: "Cement", project: "Alpha", engineer: employee.name, quantity: 5, unit: "bags", usedQuantity: 0, assignedAt: "Today", assignedBy: projectManager.name },
           { id: "m2", material: "Sand", project: "Beta", engineer: "Another Engineer", quantity: 5, unit: "bags", usedQuantity: 0, assignedAt: "Today", assignedBy: owner.name }
         );
         materialUsageLogs.splice(0, materialUsageLogs.length,

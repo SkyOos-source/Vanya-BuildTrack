@@ -60,6 +60,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
+  const [cameraFacingMode, setCameraFacingMode] = useState<"user" | "environment">("user");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [workDescription, setWorkDescription] = useState("");
@@ -151,6 +152,7 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
 
   const openCamera = async (facingMode: "user" | "environment") => {
     const requestId = ++cameraRequestRef.current;
+    setCameraFacingMode(facingMode);
     setError("");
     setCameraOpen(false);
     setCameraReady(false);
@@ -427,9 +429,13 @@ export function SiteVisitsPage({ visits, projects, role, currentUser, onAction, 
             </div></div>}
           </div>
         </div>}
-        {cameraLoading && <p>{workPhotoCameraMode ? "Opening rear camera…" : "Opening selfie camera…"}</p>}
+        {!workPhotoCameraMode && <div className="camera-facing-options" role="group" aria-label="Choose camera">
+          <button className="button button-outline" type="button" aria-pressed={cameraFacingMode === "user"} disabled={saving || cameraLoading} onClick={() => { setWorkPhotoCameraMode(false); void openCamera("user"); }}>Front camera</button>
+          <button className="button button-outline" type="button" aria-pressed={cameraFacingMode === "environment"} disabled={saving || cameraLoading} onClick={() => { setWorkPhotoCameraMode(false); void openCamera("environment"); }}>Back camera</button>
+        </div>}
+        {cameraLoading && <p>Opening {cameraFacingMode === "user" ? "front" : "back"} camera…</p>}
         {cameraOpen && <div className="attendance-live-camera"><video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live camera preview" onLoadedData={() => setCameraReady(true)} /></div>}
-        {!cameraOpen && !cameraLoading && error && <button className="button button-outline attendance-photo-option" type="button" disabled={saving} onClick={() => void openCamera(workPhotoCameraMode ? "environment" : "user")}>{workPhotoCameraMode ? "Retry rear camera" : "Retry selfie camera"}</button>}
+        {!cameraOpen && !cameraLoading && error && <button className="button button-outline attendance-photo-option" type="button" disabled={saving} onClick={() => void openCamera(workPhotoCameraMode ? "environment" : cameraFacingMode)}>Retry {workPhotoCameraMode ? "back" : cameraFacingMode === "user" ? "front" : "back"} camera</button>}
         {error && <p className="attendance-error" role="alert">{error}</p>}
         <div className="attendance-dialog-actions"><button className="button button-outline" type="button" disabled={saving || workPhotoBusy} onClick={closeCapture}>Cancel</button><button className="button button-primary" type="submit" disabled={saving || !cameraReady || workPhotoCameraMode}>{saving ? "Capturing & saving…" : capture.action === "check-in" ? "Confirm check-in" : "Confirm check-out"}</button></div>
       </form>

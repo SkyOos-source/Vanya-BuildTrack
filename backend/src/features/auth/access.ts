@@ -193,14 +193,50 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/expenses/allocations") body.assignedBy = session.name;
-    if (method === "PATCH" && /^\/api\/expenses\/allocations\/[^/]+$/.test(path)) body.editedBy = session.name;
+    if (method === "PATCH" && /^\/api\/expenses\/allocations\/[^/]+$/.test(path)) {
+      const allocation = expenseAllocations.find((item) =>
+        item.id === path.slice("/api/expenses/allocations/".length)
+      );
+      if (!allocation || !sameName(allocation.assignedBy, session.name) &&
+        !sameName(allocation.assignedBy, "Owner")) {
+        return { allowed: false, status: 403, error: "You can only edit fund assignments you assigned." };
+      }
+      body.editedBy = session.name;
+    }
+    if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path) && body.status === undefined) {
+      const expense = expenses.find((item) => item.id === path.slice("/api/expenses/".length));
+      if (!expense || !sameName(expense.submittedBy, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit expenses or requests you submitted." };
+      }
+    }
     if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path) && body.status === "Approved") body.assignedBy = session.name;
     if (method === "POST" && path === "/api/material-allocations") body.assignedBy = session.name;
-    if (method === "PATCH" && /^\/api\/material-allocations\/[^/]+$/.test(path)) body.editedBy = session.name;
+    if (method === "PATCH" && /^\/api\/material-allocations\/[^/]+$/.test(path)) {
+      const allocation = materialAllocations.find((item) =>
+        item.id === path.slice("/api/material-allocations/".length)
+      );
+      if (!allocation || !sameName(allocation.assignedBy, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit material assignments you assigned." };
+      }
+      body.editedBy = session.name;
+    }
     if (method === "POST" && path === "/api/material-allocations/restore") body.restoredBy = session.name;
     if (method === "POST" && path === "/api/material-usage") body.loggedBy = session.name;
-    if (method === "PATCH" && /^\/api\/material-usage\/[^/]+$/.test(path)) body.editedBy = session.name;
-    if (method === "PATCH" && /^\/api\/material-requests\/[^/]+\/edit$/.test(path)) body.editedBy = session.name;
+    if (method === "PATCH" && /^\/api\/material-usage\/[^/]+$/.test(path)) {
+      const log = materialUsageLogs.find((item) => item.id === path.slice("/api/material-usage/".length));
+      if (!log || !sameName(log.loggedBy ?? log.engineer, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit material usage logs you submitted." };
+      }
+      body.editedBy = session.name;
+    }
+    if (method === "PATCH" && /^\/api\/material-requests\/[^/]+\/edit$/.test(path)) {
+      const requestId = path.slice("/api/material-requests/".length, -"/edit".length);
+      const request = materialRequests.find((item) => item.id === requestId);
+      if (!request || !sameName(request.requestedBy, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit your own pending material requests." };
+      }
+      body.editedBy = session.name;
+    }
     if (method === "POST" && path === "/api/progress") {
       body.actor = session.name;
       body.submittedBy = session.name;
@@ -209,13 +245,27 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       body.recordedBy = session.name;
       body.recordedByRole = "Owner";
     }
-    if (method === "PATCH" && /^\/api\/payments\/[^/]+$/.test(path)) body.editedBy = session.name;
+    if (method === "PATCH" && /^\/api\/payments\/[^/]+$/.test(path)) {
+      const payment = payments.find((item) => item.id === path.slice("/api/payments/".length));
+      if (!payment || !sameName(payment.recordedBy, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit payments you recorded." };
+      }
+      body.editedBy = session.name;
+    }
     if (method === "POST" && path === "/api/payment-requests") {
       body.requestedBy = session.name;
       body.requestedByEmail = session.email;
       body.requestedByRole = "Owner";
     }
-    if (method === "PATCH" && /^\/api\/payment-requests\/[^/]+\/edit$/.test(path)) body.editedBy = session.name;
+    if (method === "PATCH" && /^\/api\/payment-requests\/[^/]+\/edit$/.test(path)) {
+      const requestId = path.slice("/api/payment-requests/".length, -"/edit".length);
+      const paymentRequest = paymentRequests.find((item) => item.id === requestId);
+      if (!paymentRequest || paymentRequest.status !== "Pending" ||
+        !sameName(paymentRequest.requestedBy, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit payment requests you submitted." };
+      }
+      body.editedBy = session.name;
+    }
     if (method === "PATCH" && /^\/api\/material-requests\/[^/]+$/.test(path)) {
       body.reviewedBy = session.name;
       if (body.status === "Approved") body.assignedBy = session.name;
@@ -250,9 +300,9 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       const allocation = expenseAllocations.find((item) =>
         item.id === path.slice("/api/expenses/allocations/".length)
       );
-      if (!allocation ||
+      if (!allocation || !sameName(allocation.assignedBy, session.name) ||
         typeof body.project === "string" && body.project.trim() && !projectNames.has(body.project)) {
-        return { allowed: false, status: 403, error: "You can only edit fund assignments for your projects." };
+        return { allowed: false, status: 403, error: "You can only edit fund assignments you assigned for your projects." };
       }
       body.editedBy = session.name;
       return { allowed: true };
@@ -284,9 +334,10 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
     if (method === "PATCH" && /^\/api\/payments\/[^/]+$/.test(path)) {
       const payment = payments.find((item) => item.id === path.slice("/api/payments/".length));
       const editedProject = typeof body.project === "string" ? body.project : payment?.project;
-      if (!payment || !belongsToAssignedProject(session, payment.project) ||
+      if (!payment || !sameName(payment.recordedBy, session.name) ||
+        !belongsToAssignedProject(session, payment.project) ||
         !belongsToAssignedProject(session, editedProject)) {
-        return { allowed: false, status: 403, error: "You can only edit payments for your assigned projects." };
+        return { allowed: false, status: 403, error: "You can only edit payments you recorded for your assigned projects." };
       }
       body.editedBy = session.name;
       return { allowed: true };
@@ -320,6 +371,9 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
         if (!expense || (expense.entryType !== "log" && expense.status !== "Logged" &&
           (expense.entryType !== "request" || expense.status !== "Pending review"))) {
           return { allowed: false, status: 403, error: "Only logged expenses and pending extra-funds requests can be edited." };
+        }
+        if (!sameName(expense.submittedBy, session.name)) {
+          return { allowed: false, status: 403, error: "You can only edit expenses or requests you submitted." };
         }
         const editedProject = typeof body.project === "string" ? body.project : expense.project;
         if (editedProject && !projectNames.has(editedProject)) {
@@ -366,9 +420,10 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       const allocation = materialAllocations.find((item) =>
         item.id === path.slice("/api/material-allocations/".length)
       );
-      if (!allocation || !projectNames.has(allocation.project) ||
+      if (!allocation || !sameName(allocation.assignedBy, session.name) ||
+        !projectNames.has(allocation.project) ||
         !belongsToAssignedProject(session, body.project)) {
-        return { allowed: false, status: 403, error: "You can only edit material assignments for your projects." };
+        return { allowed: false, status: 403, error: "You can only edit material assignments you assigned for your projects." };
       }
       body.editedBy = session.name;
       return { allowed: true };
@@ -553,6 +608,17 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
   if (path === "/api/push/subscriptions" && (method === "POST" || method === "DELETE")) return { allowed: true };
 
   if (session.role === "employee") {
+    if (method === "PATCH" && /^\/api\/expenses\/allocations\/[^/]+$/.test(path)) {
+      const allocation = expenseAllocations.find((item) =>
+        item.id === path.slice("/api/expenses/allocations/".length)
+      );
+      if (!allocation || !sameName(allocation.assignedBy, session.name) ||
+        !sameName(allocation.engineer, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit fund assignments you added to yourself." };
+      }
+      body.editedBy = session.name;
+      return { allowed: true };
+    }
     if (method === "PATCH" && /^\/api\/material-usage\/[^/]+$/.test(path)) {
       const log = materialUsageLogs.find((item) => item.id === path.slice("/api/material-usage/".length));
       if (!log || !belongsToAssignedProject(session, log.project) ||

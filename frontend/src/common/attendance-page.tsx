@@ -26,6 +26,20 @@ function dateLabel(date: string) {
   return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
 }
 
+function leaveWorkingDayCount(startDate: string, endDate = startDate) {
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
+    start.toISOString().slice(0, 10) !== startDate ||
+    end.toISOString().slice(0, 10) !== endDate ||
+    end < start) return 0;
+  let count = 0;
+  for (const date = new Date(start); date <= end; date.setUTCDate(date.getUTCDate() + 1)) {
+    if (date.getUTCDay() !== 0) count += 1;
+  }
+  return count;
+}
+
 function isSunday(date: string) {
   return new Date(`${date}T00:00:00`).getDay() === 0;
 }
@@ -136,6 +150,7 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
+  const [cameraFacingMode, setCameraFacingMode] = useState<"user" | "environment">("user");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -432,8 +447,12 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
 
   const openCamera = async (facingMode: "user" | "environment") => {
     const requestId = ++cameraRequestRef.current;
+    setCameraFacingMode(facingMode);
     setError("");
+    setCameraOpen(false);
     setCameraReady(false);
+    cameraStream?.getTracks().forEach((track) => track.stop());
+    setCameraStream(null);
     if (!navigator.mediaDevices?.getUserMedia) {
       setError("Camera access is unavailable. Open this page over HTTPS and allow camera access.");
       return;
@@ -580,10 +599,11 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
       {leaveRequestError && <p className="attendance-error" role="alert">{leaveRequestError}</p>}
       {leaveRequests.length
         ? <div className="data-table-wrap"><table className="data-table">
-          <thead><tr>{canReviewTeamRequests && <th>Team member</th>}<th>Date</th><th>Reason</th><th>Requested</th><th>Status</th>{canReviewTeamRequests && <th>Review</th>}</tr></thead>
+          <thead><tr>{canReviewTeamRequests && <th>Team member</th>}<th>Date</th><th>Leave days</th><th>Reason</th><th>Requested</th><th>Status</th>{canReviewTeamRequests && <th>Review</th>}</tr></thead>
           <tbody>{visibleLeaveRequests.map((request) => <tr key={request.id}>
             {canReviewTeamRequests && <td>{request.engineer}</td>}
             <td>{request.endDate && request.endDate !== request.date ? `${dateLabel(request.date)} - ${dateLabel(request.endDate)}` : dateLabel(request.date)}</td>
+            <td>{leaveWorkingDayCount(request.date, request.endDate ?? request.date)} days <small>Sundays excluded</small></td>
             <td>{request.reason}</td>
             <td>{new Date(request.requestedAt).toLocaleString()}</td>
             <td><StatusBadge status={request.status} /></td>
@@ -734,11 +754,15 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     {captureOpen && <div className="attendance-preview-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) closeCapture(); }}>
       <section className="attendance-capture-dialog" role="dialog" aria-modal="true" aria-labelledby="attendance-capture-title">
         <div className="attendance-preview-heading"><strong id="attendance-capture-title">{action === "check-in" ? "Check In Selfie" : "Check Out Selfie"}</strong><button type="button" aria-label="Close photo capture" disabled={submitting} onClick={closeCapture}>×</button></div>
-        {cameraLoading && <p>Opening selfie camera…</p>}
+        <div className="camera-facing-options" role="group" aria-label="Choose camera">
+          <button className="button button-outline" type="button" aria-pressed={cameraFacingMode === "user"} disabled={submitting || cameraLoading} onClick={() => void openCamera("user")}>Front camera</button>
+          <button className="button button-outline" type="button" aria-pressed={cameraFacingMode === "environment"} disabled={submitting || cameraLoading} onClick={() => void openCamera("environment")}>Back camera</button>
+        </div>
+        {cameraLoading && <p>Opening {cameraFacingMode === "user" ? "front" : "back"} camera…</p>}
         {cameraOpen && <div className="attendance-live-camera">
           <video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live camera preview" onLoadedData={() => setCameraReady(true)} />
         </div>}
-        {!cameraOpen && !cameraLoading && error && <button className="button button-outline attendance-photo-option" type="button" disabled={submitting} onClick={() => void openCamera("user")}>Retry selfie camera</button>}
+        {!cameraOpen && !cameraLoading && error && <button className="button button-outline attendance-photo-option" type="button" disabled={submitting} onClick={() => void openCamera(cameraFacingMode)}>Retry {cameraFacingMode === "user" ? "front" : "back"} camera</button>}
         <p className="attendance-location-note">Your photo and current location will be captured when you confirm.</p>
         {error && <p className="attendance-error" role="alert">{error}</p>}
         <div className="attendance-dialog-actions">
