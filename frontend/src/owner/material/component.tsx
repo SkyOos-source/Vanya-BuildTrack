@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import type { DashboardData, MaterialRequest, RecordModalType } from "../../common/types";
+import { useEffect, useState, type FormEvent } from "react";
+import type { DashboardData, MaterialAllocation, MaterialRequest, MaterialUsageLog, RecordModalType } from "../../common/types";
 import { RecordPagination, useResponsivePageSize } from "../../common/pagination";
+import { sameAssignmentName } from "../../common/project-assignments";
 
 function getAvailableMaterialQuantity(stock: string) {
   const quantity = stock.trim().match(/^(\d+(?:\.\d{1,3})?)/)?.[1];
@@ -13,16 +14,23 @@ type OwnerMaterialsProps = {
   canRequest?: boolean;
   onCreate: (modal: RecordModalType | null) => void;
   onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void;
+  onMaterialAllocationEdit: (allocation: MaterialAllocation, changes: { material: string; project: string; quantity: number }) => Promise<boolean>;
+  onMaterialRequestEdit: (request: MaterialRequest, changes: { material: string; project: string; quantity: string; note: string }) => Promise<boolean>;
+  onMaterialUsageEdit: (log: MaterialUsageLog, changes: { quantity: number; note: string }) => Promise<boolean>;
   onRestoreSiteMaterials: (project: string, material: string, unit: string) => Promise<void>;
 };
 
-export function OwnerMaterialsComponent({ data, currentUser, canRequest = false, onCreate, onMaterialRequestStatus, onRestoreSiteMaterials }: OwnerMaterialsProps) {
+export function OwnerMaterialsComponent({ data, currentUser, canRequest = false, onCreate, onMaterialRequestStatus, onMaterialAllocationEdit, onMaterialRequestEdit, onMaterialUsageEdit, onRestoreSiteMaterials }: OwnerMaterialsProps) {
   const balancePageSize = useResponsivePageSize(5, 10);
   const [projectFilter, setProjectFilter] = useState("All");
   const [requestStatusFilter, setRequestStatusFilter] = useState("All");
   const [materialLogProjectFilter, setMaterialLogProjectFilter] = useState("All");
   const [balancePage, setBalancePage] = useState(1);
   const [restoringBalance, setRestoringBalance] = useState<string | null>(null);
+  const [allocationForEdit, setAllocationForEdit] = useState<MaterialAllocation | null>(null);
+  const [requestForEdit, setRequestForEdit] = useState<MaterialRequest | null>(null);
+  const [usageForEdit, setUsageForEdit] = useState<MaterialUsageLog | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
   const projects = data.projects.map((project) => project.name);
   const allocations = data.materialAllocations.filter((item) => projectFilter === "All" || item.project === projectFilter);
   const siteBalances = Array.from(allocations.reduce((balances, allocation) => {
@@ -67,6 +75,51 @@ export function OwnerMaterialsComponent({ data, currentUser, canRequest = false,
     setRestoringBalance(balance.key);
     void onRestoreSiteMaterials(balance.project, balance.material, balance.unit).finally(() => setRestoringBalance(null));
   };
+  const submitAllocationEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!allocationForEdit || editBusy) return;
+    const form = new FormData(event.currentTarget);
+    setEditBusy(true);
+    try {
+      if (await onMaterialAllocationEdit(allocationForEdit, {
+        material: String(form.get("material") ?? ""),
+        project: String(form.get("project") ?? ""),
+        quantity: Number(form.get("quantity"))
+      })) setAllocationForEdit(null);
+    } finally {
+      setEditBusy(false);
+    }
+  };
+  const submitRequestEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!requestForEdit || editBusy) return;
+    const form = new FormData(event.currentTarget);
+    setEditBusy(true);
+    try {
+      if (await onMaterialRequestEdit(requestForEdit, {
+        material: String(form.get("material") ?? ""),
+        project: String(form.get("project") ?? ""),
+        quantity: String(form.get("quantity") ?? "").trim(),
+        note: String(form.get("note") ?? "").trim()
+      })) setRequestForEdit(null);
+    } finally {
+      setEditBusy(false);
+    }
+  };
+  const submitUsageEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!usageForEdit || editBusy) return;
+    const form = new FormData(event.currentTarget);
+    setEditBusy(true);
+    try {
+      if (await onMaterialUsageEdit(usageForEdit, {
+        quantity: Number(form.get("quantity")),
+        note: String(form.get("note") ?? "").trim()
+      })) setUsageForEdit(null);
+    } finally {
+      setEditBusy(false);
+    }
+  };
   useEffect(() => {
     setBalancePage(1);
   }, [projectFilter]);
@@ -109,14 +162,16 @@ export function OwnerMaterialsComponent({ data, currentUser, canRequest = false,
         <select className="select-button" aria-label="Filter assignments and requests by status" value={requestStatusFilter} onChange={(event) => setRequestStatusFilter(event.target.value)}><option value="All">All request statuses</option><option>Pending review</option><option>Approved</option><option>Declined</option></select>
         <button className="button button-primary" onClick={() => onCreate("material-allocation")}>＋ Assign materials</button>
       </div></div>
-      {allocations.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Project / site</th><th>Assigned</th><th>Assigned by</th></tr></thead><tbody>
-        {allocations.map((item) => <tr key={item.id}><td>{item.material}</td><td>{item.project}</td><td>{item.quantity} {item.unit}</td><td>{item.assignedBy}<small className="table-subtext">{item.assignedAt}</small></td></tr>)}
+      {allocations.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Project / site</th><th>Assigned</th><th>Assigned by</th><th>Actions</th></tr></thead><tbody>
+        {allocations.map((item) => <tr key={item.id}><td>{item.material}</td><td>{item.project}</td><td>{item.quantity} {item.unit}</td><td>{item.assignedBy}<small className="table-subtext">{item.assignedAt}</small></td><td>{item.editedAt && <span className="expense-edited-badge">Edited</span>}<button className="icon-button material-edit-button" type="button" aria-label={`Edit material assignment for ${item.material}`} title="Edit assignment" onClick={() => setAllocationForEdit(item)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button></td></tr>)}
       </tbody></table></div> : <p className="people-empty">No materials have been assigned to sites yet.</p>}
       <div className="material-request-history"><div className="list-toolbar"><div><span className="panel-kicker">TEAM REQUESTS</span><h3 className="list-title">Requests for additional materials</h3></div>{canRequest && <div className="toolbar-actions"><button className="button button-outline" onClick={() => onCreate("material-request")}>＋ Request materials</button></div>}</div>
-        {materialRequests.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Project / site</th><th>Quantity</th><th>Requested by</th><th>Requested</th><th>Status</th><th>Review</th></tr></thead><tbody>
+        {materialRequests.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Project / site</th><th>Quantity</th><th>Requested by</th><th>Requested</th><th>Status</th><th>Review</th><th>Actions</th></tr></thead><tbody>
           {materialRequests.map((request) => {
             const canReviewRequest = !canRequest || request.requestedBy.toLowerCase() !== currentUser?.toLowerCase();
-              return <tr key={request.id}><td>{request.material}{request.note && <small className="table-subtext">{request.note}</small>}</td><td>{request.project}</td><td>{request.quantity}</td><td>{request.requestedBy}</td><td>{request.requestedAt}</td><td><span className={`status-badge status-${request.status.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{request.status}</span></td><td>{request.status === "Pending review" ? canReviewRequest ? <div className="table-actions"><button className="button button-outline" onClick={() => onMaterialRequestStatus(request, "Approved")}>Approve & assign</button><button className="button button-outline" onClick={() => onMaterialRequestStatus(request, "Declined")}>Decline</button></div> : "Awaiting review" : request.status === "Approved" ? "Assigned to site" : request.reviewedBy ? `Reviewed by ${request.reviewedBy}` : "—"}</td></tr>;
+              const canEditRequest = request.status === "Pending review" &&
+                (!canRequest || sameAssignmentName(request.requestedBy, currentUser ?? ""));
+              return <tr key={request.id}><td>{request.material}{request.note && <small className="table-subtext">{request.note}</small>}</td><td>{request.project}</td><td>{request.quantity}</td><td>{request.requestedBy}</td><td>{request.requestedAt}</td><td><span className={`status-badge status-${request.status.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{request.status}</span>{request.editedAt && <span className="expense-edited-badge">Edited</span>}</td><td>{request.status === "Pending review" ? canReviewRequest ? <div className="table-actions"><button className="button button-outline" onClick={() => onMaterialRequestStatus(request, "Approved")}>Approve & assign</button><button className="button button-outline" onClick={() => onMaterialRequestStatus(request, "Declined")}>Decline</button></div> : "Awaiting review" : request.status === "Approved" ? "Assigned to site" : request.reviewedBy ? `Reviewed by ${request.reviewedBy}` : "—"}</td><td>{canEditRequest && <button className="icon-button material-edit-button" type="button" aria-label={`Edit material request for ${request.material}`} title="Edit request" onClick={() => setRequestForEdit(request)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}</td></tr>;
           })}
         </tbody></table></div> : <p className="people-empty">No material requests match this filter.</p>}
       </div>
@@ -128,9 +183,55 @@ export function OwnerMaterialsComponent({ data, currentUser, canRequest = false,
         <button className="button button-primary" disabled={!hasAvailableMaterials} onClick={() => onCreate("material-log")}>＋ Log material</button>
       </div></div>
       {!hasAvailableMaterials && <p className="feature-subtitle">Assign available company materials to a project before logging material use.</p>}
-      {usageLogs.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Project / site</th><th>Used</th><th>Logged by</th><th>Logged</th><th>Note</th></tr></thead><tbody>
-        {usageLogs.map((log) => <tr key={log.id}><td>{log.material}</td><td>{log.project}</td><td>{log.quantity} {log.unit}</td><td>{log.loggedBy || log.engineer}</td><td>{log.loggedAt}</td><td>{log.note || "—"}</td></tr>)}
+      {usageLogs.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Project / site</th><th>Used</th><th>Logged by</th><th>Logged</th><th>Note</th><th>Actions</th></tr></thead><tbody>
+        {usageLogs.map((log) => {
+          const allocation = data.materialAllocations.find((item) => item.id === log.allocationId);
+          const canEditLog = ( !canRequest || sameAssignmentName(log.loggedBy ?? log.engineer, currentUser ?? "") ) &&
+            (allocation?.returnedQuantity ?? 0) === 0;
+          return <tr key={log.id}><td>{log.material}</td><td>{log.project}</td><td>{log.quantity} {log.unit}</td><td>{log.loggedBy || log.engineer}</td><td>{log.loggedAt}</td><td>{log.note || "—"}{log.editedAt && <span className="expense-edited-badge">Edited</span>}</td><td>{canEditLog && <button className="icon-button material-edit-button" type="button" aria-label={`Edit material usage for ${log.material}`} title="Edit log" onClick={() => setUsageForEdit(log)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}</td></tr>;
+        })}
       </tbody></table></div> : <p className="people-empty">No material usage logs have been submitted yet.</p>}
     </section>
+    {allocationForEdit && <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!editBusy && event.target === event.currentTarget) setAllocationForEdit(null); }}>
+      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="owner-material-allocation-edit-title" key={allocationForEdit.id}>
+        <div className="modal-heading"><div><span className="panel-kicker">MATERIAL ASSIGNMENT</span><h2 id="owner-material-allocation-edit-title">Edit assigned material</h2></div><button className="icon-button modal-close" type="button" aria-label="Close dialog" disabled={editBusy} onClick={() => setAllocationForEdit(null)}>×</button></div>
+        <p>{allocationForEdit.usedQuantity} {allocationForEdit.unit} used · {allocationForEdit.returnedQuantity ?? 0} {allocationForEdit.unit} returned</p>
+        <form onSubmit={(event) => void submitAllocationEdit(event)}>
+          <label>Material<select name="material" required disabled={editBusy || allocationForEdit.usedQuantity > 0 || (allocationForEdit.returnedQuantity ?? 0) > 0} defaultValue={allocationForEdit.material}>
+            {!data.materials.some((material) => material.material === allocationForEdit.material) && <option value={allocationForEdit.material}>{allocationForEdit.material}</option>}
+            {data.materials.map((material) => <option key={material.id} value={material.material}>{material.material} · {material.stock}</option>)}
+          </select></label>
+          <label>Project / site<select name="project" required disabled={editBusy || allocationForEdit.usedQuantity > 0 || (allocationForEdit.returnedQuantity ?? 0) > 0} defaultValue={allocationForEdit.project}>{projects.map((project) => <option key={project} value={project}>{project}</option>)}</select></label>
+          <label>Assigned quantity<input name="quantity" type="number" min={Math.max(0.001, allocationForEdit.usedQuantity + (allocationForEdit.returnedQuantity ?? 0))} step="0.001" defaultValue={allocationForEdit.quantity} required /></label>
+          <div className="modal-actions"><button className="button button-outline" type="button" disabled={editBusy} onClick={() => setAllocationForEdit(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={editBusy}>{editBusy ? "Saving…" : "Save changes"}</button></div>
+        </form>
+      </section>
+    </div>}
+    {requestForEdit && <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!editBusy && event.target === event.currentTarget) setRequestForEdit(null); }}>
+      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="owner-material-request-edit-title" key={requestForEdit.id}>
+        <div className="modal-heading"><div><span className="panel-kicker">PENDING MATERIAL REQUEST</span><h2 id="owner-material-request-edit-title">Edit request</h2></div><button className="icon-button modal-close" type="button" aria-label="Close dialog" disabled={editBusy} onClick={() => setRequestForEdit(null)}>×</button></div>
+        <form onSubmit={(event) => void submitRequestEdit(event)}>
+          <label>Material<select name="material" required defaultValue={requestForEdit.material}>
+            {!data.materialCategories.some((category) => category.name === requestForEdit.material) && <option value={requestForEdit.material}>{requestForEdit.material}</option>}
+            {data.materialCategories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}
+          </select></label>
+          <label>Project / site<select name="project" required defaultValue={requestForEdit.project}>{projects.map((project) => <option key={project} value={project}>{project}</option>)}</select></label>
+          <label>Requested quantity<input name="quantity" required defaultValue={requestForEdit.quantity} /></label>
+          <label>Note<textarea name="note" rows={3} defaultValue={requestForEdit.note ?? ""} /></label>
+          <div className="modal-actions"><button className="button button-outline" type="button" disabled={editBusy} onClick={() => setRequestForEdit(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={editBusy}>{editBusy ? "Saving…" : "Save changes"}</button></div>
+        </form>
+      </section>
+    </div>}
+    {usageForEdit && <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!editBusy && event.target === event.currentTarget) setUsageForEdit(null); }}>
+      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="owner-material-usage-edit-title" key={usageForEdit.id}>
+        <div className="modal-heading"><div><span className="panel-kicker">MATERIAL USAGE LOG</span><h2 id="owner-material-usage-edit-title">Edit usage</h2></div><button className="icon-button modal-close" type="button" aria-label="Close dialog" disabled={editBusy} onClick={() => setUsageForEdit(null)}>×</button></div>
+        <p>{usageForEdit.material} · {usageForEdit.project}</p>
+        <form onSubmit={(event) => void submitUsageEdit(event)}>
+          <label>Used quantity ({usageForEdit.unit})<input name="quantity" type="number" min="0.001" step="0.001" defaultValue={usageForEdit.quantity} required /></label>
+          <label>Note<textarea name="note" rows={3} defaultValue={usageForEdit.note ?? ""} /></label>
+          <div className="modal-actions"><button className="button button-outline" type="button" disabled={editBusy} onClick={() => setUsageForEdit(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={editBusy}>{editBusy ? "Saving…" : "Save changes"}</button></div>
+        </form>
+      </section>
+    </div>}
   </div>;
 }

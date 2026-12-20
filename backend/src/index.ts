@@ -7,7 +7,7 @@ import helmet from "helmet";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { RegisterRoutes } from "./generated/routes";
-import { findOwnerAccount, getProjectEngineers, getProjectManagers, initializeStore, ownerAuditLogs, people, projects, recordOwnerAction, restoreStoreSnapshot, saveStore, snapshotStore, type Expense, type ExpenseAllocation, type MaterialAllocation, type Payment, type SiteVisit } from "./data/store";
+import { findOwnerAccount, getProjectEngineers, getProjectManagers, initializeStore, ownerAuditLogs, people, projects, recordOwnerAction, restoreStoreSnapshot, saveStore, snapshotStore, type Expense, type ExpenseAllocation, type MaterialAllocation, type Payment, type PaymentRequest, type SiteVisit } from "./data/store";
 import { getPushPublicKey, isPushSubscription, projectManagerPushTargets, pushConfigured, removePushSubscription, savePushSubscription } from "./push";
 import { publishWorkspaceUpdate, subscribeToWorkspaceUpdates } from "./realtime";
 import { authenticateBearerHeader, clearedSessionCookieHeaders, parseCookies, sessionCookieHeaders, validateCsrfCookie, validateCsrfToken } from "./features/auth/session";
@@ -253,6 +253,15 @@ app.use((request, response, next) => {
             targets: materialRequestReviewTargets(requester)
           }
         });
+      } else if (request.method === "PATCH" && /^\/api\/material-requests\/[^/]+\/edit$/.test(request.path)) {
+        const materialRequest = (body as { record?: import("./data/store").MaterialRequest } | null)?.record;
+        if (materialRequest) {
+          publishWorkspaceUpdate({
+            resource: "materialRequests",
+            project: materialRequest.project,
+            materialRequest
+          });
+        }
       } else if (request.method === "POST" && request.path === "/api/attendance") {
         const attendanceRecord = (body as { record?: { engineer?: unknown } } | null)?.record;
         publishWorkspaceUpdate({
@@ -376,6 +385,20 @@ app.use((request, response, next) => {
           });
         }
       }
+      if (request.method === "PATCH" && /^\/api\/expenses\/allocations\/[^/]+$/.test(request.path)) {
+        const payload = body as {
+          record?: ExpenseAllocation;
+          previousAssignment?: { engineer: string; assigneeRole?: "Site Engineer" | "Project Manager"; project?: string };
+        } | null;
+        if (payload?.record) {
+          publishWorkspaceUpdate({
+            resource: "expenseAllocations",
+            ...(payload.record.project ? { project: payload.record.project } : {}),
+            allocation: payload.record,
+            previousAssignment: payload.previousAssignment
+          });
+        }
+      }
       if (request.method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(request.path)) {
         const approval = body as { allocation?: ExpenseAllocation; record?: Expense } | null;
         if (approval?.record?.status === "Approved" && approval.allocation) {
@@ -420,6 +443,21 @@ app.use((request, response, next) => {
           publishWorkspaceUpdate({ resource: "materials" });
         }
       }
+      if (request.method === "PATCH" && /^\/api\/material-allocations\/[^/]+$/.test(request.path)) {
+        const payload = body as {
+          record?: MaterialAllocation;
+          previousAssignment?: { engineer: string; project?: string; shared?: boolean };
+        } | null;
+        if (payload?.record) {
+          publishWorkspaceUpdate({
+            resource: "materialAllocations",
+            project: payload.record.project,
+            materialAllocation: payload.record,
+            previousAssignment: payload.previousAssignment
+          });
+          publishWorkspaceUpdate({ resource: "materials" });
+        }
+      }
       if (request.method === "POST" && request.path === "/api/material-allocations/restore") {
         const payload = body as { records?: MaterialAllocation[] } | null;
         for (const allocation of payload?.records ?? []) {
@@ -431,9 +469,15 @@ app.use((request, response, next) => {
         }
         publishWorkspaceUpdate({ resource: "materials" });
       }
-      if (request.method === "POST" && request.path === "/api/material-usage") {
-        const log = (body as { record?: { engineer?: string; project?: string } } | null)?.record;
-        if (log?.engineer) publishWorkspaceUpdate({ resource: "materialUsage", project: log.project, engineer: log.engineer });
+      if ((request.method === "POST" && request.path === "/api/material-usage") ||
+        (request.method === "PATCH" && /^\/api\/material-usage\/[^/]+$/.test(request.path))) {
+        const log = (body as { record?: import("./data/store").MaterialUsageLog } | null)?.record;
+        if (log?.engineer) publishWorkspaceUpdate({
+          resource: "materialUsage",
+          project: log.project,
+          engineer: log.engineer,
+          materialUsageLog: log
+        });
       }
       if (request.method === "POST" && request.path === "/api/payments") {
         const payment = (body as { record?: Payment } | null)?.record;
@@ -460,6 +504,37 @@ app.use((request, response, next) => {
                     targets: [{ role: "client", userName: client.name, userEmail: client.email, url: "/client/my-projects" }]
                   }
                 : undefined
+          });
+        }
+      }
+      if (request.method === "PATCH" && /^\/api\/payments\/[^/]+$/.test(request.path)) {
+        const payload = body as { record?: Payment; request?: PaymentRequest; previousProject?: string; previousRequestProject?: string } | null;
+        if (payload?.record) {
+          publishWorkspaceUpdate({
+            resource: "payments",
+            project: payload.record.project,
+            previousProject: payload.previousProject,
+            payment: payload.record
+          });
+          if (payload.request) {
+            publishWorkspaceUpdate({
+              resource: "paymentRequests",
+              project: payload.request.project,
+              previousProject: payload.previousRequestProject,
+              paymentRequest: payload.request
+            });
+          }
+        }
+      }
+      if (request.method === "PATCH" && /^\/api\/payment-requests\/[^/]+\/edit$/.test(request.path)) {
+        const payload = body as { record?: PaymentRequest; previousProject?: string } | null;
+        const paymentRequest = payload?.record;
+        if (paymentRequest) {
+          publishWorkspaceUpdate({
+            resource: "paymentRequests",
+            project: paymentRequest.project,
+            previousProject: payload?.previousProject,
+            paymentRequest
           });
         }
       }

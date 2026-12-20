@@ -13,6 +13,8 @@ import {
   materialAllocations,
   materialUsageLogs,
   materials,
+  paymentRequests,
+  payments,
   people,
   projects,
   quotations,
@@ -191,10 +193,14 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/expenses/allocations") body.assignedBy = session.name;
+    if (method === "PATCH" && /^\/api\/expenses\/allocations\/[^/]+$/.test(path)) body.editedBy = session.name;
     if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path) && body.status === "Approved") body.assignedBy = session.name;
     if (method === "POST" && path === "/api/material-allocations") body.assignedBy = session.name;
+    if (method === "PATCH" && /^\/api\/material-allocations\/[^/]+$/.test(path)) body.editedBy = session.name;
     if (method === "POST" && path === "/api/material-allocations/restore") body.restoredBy = session.name;
     if (method === "POST" && path === "/api/material-usage") body.loggedBy = session.name;
+    if (method === "PATCH" && /^\/api\/material-usage\/[^/]+$/.test(path)) body.editedBy = session.name;
+    if (method === "PATCH" && /^\/api\/material-requests\/[^/]+\/edit$/.test(path)) body.editedBy = session.name;
     if (method === "POST" && path === "/api/progress") {
       body.actor = session.name;
       body.submittedBy = session.name;
@@ -203,11 +209,13 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       body.recordedBy = session.name;
       body.recordedByRole = "Owner";
     }
+    if (method === "PATCH" && /^\/api\/payments\/[^/]+$/.test(path)) body.editedBy = session.name;
     if (method === "POST" && path === "/api/payment-requests") {
       body.requestedBy = session.name;
       body.requestedByEmail = session.email;
       body.requestedByRole = "Owner";
     }
+    if (method === "PATCH" && /^\/api\/payment-requests\/[^/]+\/edit$/.test(path)) body.editedBy = session.name;
     if (method === "PATCH" && /^\/api\/material-requests\/[^/]+$/.test(path)) {
       body.reviewedBy = session.name;
       if (body.status === "Approved") body.assignedBy = session.name;
@@ -238,6 +246,17 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       body.assignedBy = session.name;
       return { allowed: true };
     }
+    if (method === "PATCH" && /^\/api\/expenses\/allocations\/[^/]+$/.test(path)) {
+      const allocation = expenseAllocations.find((item) =>
+        item.id === path.slice("/api/expenses/allocations/".length)
+      );
+      if (!allocation ||
+        typeof body.project === "string" && body.project.trim() && !projectNames.has(body.project)) {
+        return { allowed: false, status: 403, error: "You can only edit fund assignments for your projects." };
+      }
+      body.editedBy = session.name;
+      return { allowed: true };
+    }
     if (method === "POST" && path === "/api/expenses") {
       body.submittedBy = session.name;
       if (body.entryType === "log") {
@@ -262,6 +281,16 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       body.recordedByRole = "Project Manager";
       return { allowed: true };
     }
+    if (method === "PATCH" && /^\/api\/payments\/[^/]+$/.test(path)) {
+      const payment = payments.find((item) => item.id === path.slice("/api/payments/".length));
+      const editedProject = typeof body.project === "string" ? body.project : payment?.project;
+      if (!payment || !belongsToAssignedProject(session, payment.project) ||
+        !belongsToAssignedProject(session, editedProject)) {
+        return { allowed: false, status: 403, error: "You can only edit payments for your assigned projects." };
+      }
+      body.editedBy = session.name;
+      return { allowed: true };
+    }
     if (method === "POST" && path === "/api/payment-requests") {
       if (!belongsToAssignedProject(session, body.project)) {
         return { allowed: false, status: 403, error: "You can only request payments for your projects." };
@@ -269,6 +298,19 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       body.requestedBy = session.name;
       body.requestedByEmail = session.email;
       body.requestedByRole = "Project Manager";
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/payment-requests\/[^/]+\/edit$/.test(path)) {
+      const requestId = path.slice("/api/payment-requests/".length, -"/edit".length);
+      const paymentRequest = paymentRequests.find((item) => item.id === requestId);
+      const editedProject = typeof body.project === "string" ? body.project : paymentRequest?.project;
+      if (!paymentRequest || paymentRequest.status !== "Pending" ||
+        !sameName(paymentRequest.requestedBy, session.name) ||
+        !belongsToAssignedProject(session, paymentRequest.project) ||
+        !belongsToAssignedProject(session, editedProject)) {
+        return { allowed: false, status: 403, error: "You can only edit your own pending payment requests for your projects." };
+      }
+      body.editedBy = session.name;
       return { allowed: true };
     }
     if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path)) {
@@ -320,6 +362,17 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       body.assignedBy = session.name;
       return { allowed: true };
     }
+    if (method === "PATCH" && /^\/api\/material-allocations\/[^/]+$/.test(path)) {
+      const allocation = materialAllocations.find((item) =>
+        item.id === path.slice("/api/material-allocations/".length)
+      );
+      if (!allocation || !projectNames.has(allocation.project) ||
+        !belongsToAssignedProject(session, body.project)) {
+        return { allowed: false, status: 403, error: "You can only edit material assignments for your projects." };
+      }
+      body.editedBy = session.name;
+      return { allowed: true };
+    }
     if (method === "POST" && path === "/api/material-allocations/restore") {
       if (!belongsToAssignedProject(session, body.project)) {
         return { allowed: false, status: 403, error: "You can only restore materials from your assigned projects." };
@@ -333,6 +386,25 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       }
       body.requestedBy = session.name;
       body.requestedByRole = "Project Manager";
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/material-usage\/[^/]+$/.test(path)) {
+      const log = materialUsageLogs.find((item) => item.id === path.slice("/api/material-usage/".length));
+      if (!log || !projectNames.has(log.project) ||
+        !sameName(log.loggedBy ?? log.engineer, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit material usage logs you submitted for your projects." };
+      }
+      body.editedBy = session.name;
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/material-requests\/[^/]+\/edit$/.test(path)) {
+      const requestId = path.slice("/api/material-requests/".length, -"/edit".length);
+      const request = materialRequests.find((item) => item.id === requestId);
+      if (!request || request.status !== "Pending review" || !projectNames.has(request.project) ||
+        !sameName(request.requestedBy, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit your own pending material requests for your projects." };
+      }
+      body.editedBy = session.name;
       return { allowed: true };
     }
     if (method === "PATCH" && /^\/api\/material-requests\/[^/]+$/.test(path)) {
@@ -481,6 +553,27 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
   if (path === "/api/push/subscriptions" && (method === "POST" || method === "DELETE")) return { allowed: true };
 
   if (session.role === "employee") {
+    if (method === "PATCH" && /^\/api\/material-usage\/[^/]+$/.test(path)) {
+      const log = materialUsageLogs.find((item) => item.id === path.slice("/api/material-usage/".length));
+      if (!log || !belongsToAssignedProject(session, log.project) ||
+        !sameName(log.loggedBy ?? log.engineer, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit material usage logs you submitted for your assigned projects." };
+      }
+      body.editedBy = session.name;
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/material-requests\/[^/]+\/edit$/.test(path)) {
+      const requestId = path.slice("/api/material-requests/".length, -"/edit".length);
+      const request = materialRequests.find((item) => item.id === requestId);
+      if (!request || request.status !== "Pending review" ||
+        !belongsToAssignedProject(session, request.project) ||
+        !belongsToAssignedProject(session, body.project) ||
+        !sameName(request.requestedBy, session.name)) {
+        return { allowed: false, status: 403, error: "You can only edit your own pending material requests for assigned projects." };
+      }
+      body.editedBy = session.name;
+      return { allowed: true };
+    }
     if (method === "POST" && path === "/api/expenses/allocations") {
       if (body.assigneeRole !== "Site Engineer" || typeof body.assignee !== "string" ||
         !sameName(body.assignee, session.name)) {
@@ -633,6 +726,17 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       }
       body.recordedBy = session.name;
       body.recordedByRole = "Client";
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/payments\/[^/]+$/.test(path)) {
+      const payment = payments.find((item) => item.id === path.slice("/api/payments/".length));
+      const editedProject = typeof body.project === "string" ? body.project : payment?.project;
+      if (!payment || !sameName(payment.recordedBy, session.name) ||
+        !belongsToAssignedProject(session, payment.project) ||
+        !belongsToAssignedProject(session, editedProject)) {
+        return { allowed: false, status: 403, error: "You can only edit payments you recorded for your assigned projects." };
+      }
+      body.editedBy = session.name;
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/payment-requests") {
@@ -949,9 +1053,12 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
     if (update.resource === "expenseAllocations" && update.allocation &&
       ((update.allocation.assigneeRole === "Project Manager" &&
         sameName(update.allocation.engineer, session.name)) ||
-        sameName(update.allocation.assignedBy, session.name)) &&
+        update.previousAssignment?.assigneeRole === "Project Manager" &&
+        sameName(update.previousAssignment.engineer, session.name) ||
+        sameName(update.allocation.assignedBy, session.name) ||
+        sameName(update.allocation.editedBy, session.name)) &&
       (!update.allocation.project || assignedProjectNames(session).has(update.allocation.project)) &&
-      (!update.project || !update.allocation.project || update.project === update.allocation.project)) {
+      (!update.previousAssignment?.project || assignedProjectNames(session).has(update.previousAssignment.project))) {
       return {
         ...update,
         ...(update.allocation.project ? { project: update.allocation.project } : {}),
@@ -964,12 +1071,14 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
         } : {})
       };
     }
-    const project = update.project ?? update.visit?.project ?? update.materialAllocation?.project;
-    if (project && assignedProjectNames(session).has(project) &&
-      ["materialAllocations", "materialRequests", "materialUsage", "progress", "payments", "paymentRequests", "siteVisits"].includes(update.resource)) {
+    const project = update.project ?? update.visit?.project ?? update.materialAllocation?.project ??
+      update.previousAssignment?.project ?? update.previousProject;
+    if ((project && assignedProjectNames(session).has(project) ||
+      update.previousProject && assignedProjectNames(session).has(update.previousProject)) &&
+      ["materialAllocations", "materialRequests", "materialUsage", "expenseAllocations", "progress", "payments", "paymentRequests", "siteVisits"].includes(update.resource)) {
       return {
         ...update,
-        project,
+        ...(project ? { project } : {}),
         ...(update.push ? { push: { ...update.push, targets: update.push.targets.filter((target) => ownPushTarget(session, target)) } } : {})
       };
     }
@@ -977,8 +1086,13 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
   }
   if (session.role === "employee") {
     if (update.resource === "materialCategories") return update;
+    if (update.resource === "materialRequests" && update.materialRequest &&
+      sameName(update.materialRequest.requestedBy, session.name) &&
+      assignedProjectNames(session).has(update.materialRequest.project)) return update;
     if (update.resource === "expenses" && update.expense && sameName(update.expense.submittedBy, session.name)) return update;
-    if (update.resource === "payments" && update.project && assignedProjectNames(session).has(update.project)) {
+    if (update.resource === "payments" &&
+      (update.project && assignedProjectNames(session).has(update.project) ||
+        update.previousProject && assignedProjectNames(session).has(update.previousProject))) {
       return { ...update, push: undefined };
     }
     const push = update.push;
@@ -986,13 +1100,20 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
       return { ...update, push: { ...push, targets: push.targets.filter((target) => ownPushTarget(session, target)) } };
     }
     if (update.resource === "expenseAllocations" && update.allocation &&
-      (update.allocation.assigneeRole ?? "Site Engineer") === "Site Engineer" &&
-      sameName(update.allocation.engineer, session.name)) return update;
+      ((update.allocation.assigneeRole ?? "Site Engineer") === "Site Engineer" &&
+        sameName(update.allocation.engineer, session.name) ||
+        (update.previousAssignment?.assigneeRole ?? "Site Engineer") === "Site Engineer" &&
+        sameName(update.previousAssignment?.engineer, session.name))) return update;
     if (update.resource === "materialAllocations" && update.materialAllocation &&
       (sameName(update.materialAllocation.engineer, session.name) ||
-        update.materialAllocation.shared === true && assignedProjectNames(session).has(update.materialAllocation.project))) return update;
+        update.materialAllocation.shared === true && assignedProjectNames(session).has(update.materialAllocation.project) ||
+        sameName(update.previousAssignment?.engineer, session.name) ||
+        update.previousAssignment?.shared === true &&
+        assignedProjectNames(session).has(update.previousAssignment.project ?? ""))) return update;
     if (update.resource === "materialUsage" && update.engineer &&
-      sameName(update.engineer, session.name)) return update;
+      (sameName(update.engineer, session.name) ||
+        sameName(update.materialUsageLog?.loggedBy, session.name)) &&
+      assignedProjectNames(session).has(update.project ?? "")) return update;
     if (update.resource === "siteVisits" && update.visit &&
       (update.visit.siteOnly
         ? sameName(update.visit.engineer, session.name)
@@ -1019,7 +1140,8 @@ export function scopeWorkspaceUpdate(update: WorkspaceUpdate, session: Authentic
   }
   if ((update.resource !== "progress" && update.resource !== "quotations" && update.resource !== "payments" &&
     update.resource !== "paymentRequests" && update.resource !== "workRequests") ||
-    !update.project || !belongsToAssignedProject(session, update.project)) return undefined;
+    !(update.project && belongsToAssignedProject(session, update.project) ||
+      update.previousProject && belongsToAssignedProject(session, update.previousProject))) return undefined;
   return {
     ...update,
     ...(update.push ? {

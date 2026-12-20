@@ -13,11 +13,43 @@ const paymentRequestBodySchema = yup.object({
   requestedByRole: yup.mixed().test("requester-role", "Payment request sender role is invalid.", (value) =>
     value === undefined || value === "Owner" || value === "Project Manager"
   ),
+  editedBy: optionalTextInput,
   dueDate: optionalTextInput,
   note: optionalTextInput
 }).required();
 
 export const listPaymentRequests = () => paymentRequests;
+
+export function editPaymentRequest(id: string, body: any) {
+  const validation = validateWithYup(paymentRequestBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
+  const request = paymentRequests.find((item) => item.id === id);
+  if (!request) return failure(404, "Payment request not found.");
+  if (request.status !== "Pending") return failure(409, "Only pending payment requests can be edited.");
+  const project = readText(body?.project);
+  const amount = readAmount(body?.amount);
+  const dueDate = readText(body?.dueDate);
+  const note = readText(body?.note);
+  if (!project || !projects.some((item) => item.name === project)) {
+    return failure(400, "Select an existing project for this payment request.");
+  }
+  if (amount === null || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 100)) ||
+    Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) {
+    return failure(400, "Enter a positive payment request amount with no more than two decimal places.");
+  }
+  const now = new Date().toISOString();
+  const previousProject = request.project;
+  request.project = project;
+  request.amount = Math.round(amount * 100) / 100;
+  if (dueDate) request.dueDate = dueDate;
+  else delete request.dueDate;
+  request.note = note ? note.slice(0, 500) : undefined;
+  request.updatedAt = now;
+  request.editedAt = now;
+  request.editedBy = readText(body?.editedBy) ?? request.editedBy;
+  return result({ record: request, previousProject });
+}
 
 export function createPaymentRequest(body: any) {
   const validation = validateWithYup(paymentRequestBodySchema, body);

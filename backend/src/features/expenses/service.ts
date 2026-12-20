@@ -29,6 +29,7 @@ const expenseBodySchema = yup.object({
   ),
   submittedBy: optionalTextInput,
   assignedBy: optionalTextInput,
+  editedBy: optionalTextInput,
   status: yup.mixed().test("expense-status", "Expense status is invalid.", (value) =>
     value === undefined || ["Approved", "Declined", "Paid"].includes(value as string)
   )
@@ -115,6 +116,75 @@ export async function createExpenseAllocation(body: any) {
   };
   expenseAllocations.unshift(allocation);
   return result({ record: allocationTotals(allocation) }, 201);
+}
+
+export async function editExpenseAllocation(
+  id: string,
+  body: any,
+  uploadImage: typeof uploadBase64Image = uploadBase64Image
+) {
+  const validation = validateWithYup(expenseBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
+  const allocation = expenseAllocations.find((item) => item.id === id);
+  if (!allocation) return failure(404, "Fund allocation not found.");
+  const engineer = readText(body?.assignee);
+  const assigneeRole = body?.assigneeRole;
+  const amount = readPositiveCurrencyAmount(body?.amount);
+  const project = readText(body?.project);
+  const paymentMethod = body?.paymentMethod ?? allocation.paymentMethod ?? "Cash";
+  const receipt = readCompressedImage(body?.receipt);
+  if (!engineer || (assigneeRole !== "Site Engineer" && assigneeRole !== "Project Manager") || amount === null) {
+    return failure(400, "Select a team member and enter a positive allocation amount with no more than two decimal places.");
+  }
+  if (body?.receipt && !receipt) return failure(400, "Upload a valid image receipt.");
+  if (project && !projects.some((item) => item.name === project)) {
+    return failure(400, "Select an existing project for this fund allocation.");
+  }
+  const assignee = people.find((person) =>
+    person.role === assigneeRole && person.name.toLowerCase() === engineer.toLowerCase()
+  );
+  if (!assignee) return failure(400, `Select an existing ${assigneeRole.toLowerCase()}.`);
+
+  const totals = allocationTotals(allocation);
+  const previousAssignment = {
+    engineer: allocation.engineer,
+    assigneeRole: allocation.assigneeRole,
+    project: allocation.project
+  };
+  const assigneeChanged = allocation.engineer.toLowerCase() !== assignee.name.toLowerCase() ||
+    (allocation.assigneeRole ?? "Site Engineer") !== assigneeRole;
+  if (totals.spentAmount > 0 &&
+    (assigneeChanged || (allocation.project ?? "") !== (project ?? ""))) {
+    return failure(409, "The recipient and project cannot be changed after expenses have been logged against this allocation.");
+  }
+  if (amount < totals.spentAmount) {
+    return failure(400, `The allocation amount cannot be lower than its ${totals.spentAmount} already-spent balance.`);
+  }
+
+  let uploadedReceipt: string | undefined;
+  if (receipt) {
+    try {
+      uploadedReceipt = await uploadImage(receipt, "expense-allocations");
+    } catch (error) {
+      return failure(error instanceof R2StorageError ? 503 : 500,
+        error instanceof R2StorageError ? error.message : "Fund allocation receipt could not be uploaded.");
+    }
+  }
+  if (paymentMethod === "Online" && !uploadedReceipt && !allocation.receipt) {
+    return failure(400, "Upload a payment image for online fund assignments.");
+  }
+
+  allocation.engineer = assignee.name;
+  allocation.assigneeRole = assigneeRole;
+  if (project) allocation.project = project;
+  else delete allocation.project;
+  allocation.amount = amount;
+  allocation.paymentMethod = paymentMethod;
+  if (uploadedReceipt) allocation.receipt = uploadedReceipt;
+  allocation.editedAt = new Date().toISOString();
+  allocation.editedBy = readText(body?.editedBy) ?? allocation.editedBy;
+  return result({ record: allocationTotals(allocation), previousAssignment });
 }
 
 export async function createExpense(body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {

@@ -575,6 +575,7 @@ test("clients can reload assigned payment requests and receive their realtime up
     test("project managers can manage workspace-wide material workflows", () => {
       const projectsBefore = [...projects];
       const peopleBefore = [...people];
+      const fundsBefore = [...expenseAllocations];
       const allocationsBefore = [...materialAllocations];
       const usageBefore = [...materialUsageLogs];
       const requestsBefore = [...materialRequests];
@@ -583,20 +584,34 @@ test("clients can reload assigned payment requests and receive their realtime up
           { ...project("p1", "Alpha", employee.name, client.name), projectManager: projectManager.name },
           project("p2", "Beta", "Another Engineer", "Another Client")
         );
-        people.splice(0, people.length, {
-          id: "manager-1",
-          name: projectManager.name,
-          email: projectManager.email,
-          role: "Project Manager",
-          project: "Alpha"
-        });
+        people.splice(0, people.length,
+          {
+            id: "manager-1",
+            name: projectManager.name,
+            email: projectManager.email,
+            role: "Project Manager",
+            project: "Alpha"
+          },
+          {
+            id: "engineer-1",
+            name: employee.name,
+            email: employee.email,
+            role: "Site Engineer",
+            project: "Alpha"
+          }
+        );
+        expenseAllocations.splice(0, expenseAllocations.length,
+          { id: "f1", engineer: employee.name, assigneeRole: "Site Engineer", project: "Alpha", amount: 100, assignedAt: "Today", assignedBy: owner.name },
+          { id: "f2", engineer: projectManager.name, assigneeRole: "Project Manager", project: "Alpha", amount: 100, assignedAt: "Today", assignedBy: owner.name }
+        );
         materialAllocations.splice(0, materialAllocations.length,
           { id: "m1", material: "Cement", project: "Alpha", engineer: employee.name, quantity: 5, unit: "bags", usedQuantity: 0, assignedAt: "Today", assignedBy: owner.name },
           { id: "m2", material: "Sand", project: "Beta", engineer: "Another Engineer", quantity: 5, unit: "bags", usedQuantity: 0, assignedAt: "Today", assignedBy: owner.name }
         );
         materialUsageLogs.splice(0, materialUsageLogs.length,
-          { id: "u1", allocationId: "m1", material: "Cement", project: "Alpha", quantity: 1, unit: "bags", engineer: employee.name, loggedAt: "Today" },
-          { id: "u2", allocationId: "m2", material: "Sand", project: "Beta", quantity: 1, unit: "bags", engineer: "Another Engineer", loggedAt: "Today" }
+          { id: "u1", allocationId: "m1", material: "Cement", project: "Alpha", quantity: 1, unit: "bags", engineer: employee.name, loggedBy: employee.name, loggedAt: "Today" },
+          { id: "u2", allocationId: "m2", material: "Sand", project: "Beta", quantity: 1, unit: "bags", engineer: "Another Engineer", loggedAt: "Today" },
+          { id: "u3", allocationId: "m1", material: "Cement", project: "Alpha", quantity: 1, unit: "bags", engineer: employee.name, loggedBy: projectManager.name, loggedAt: "Today" }
         );
         materialRequests.splice(0, materialRequests.length,
           { id: "r1", material: "Cement", project: "Alpha", quantity: "2 bags", requestedBy: employee.name, requestedAt: "Today", status: "Pending review" },
@@ -607,7 +622,7 @@ test("clients can reload assigned payment requests and receive their realtime up
         assert.equal(authorizeApiRequest(request("GET", "/api/material-requests"), projectManager).allowed, true);
         assert.deepEqual((scopeApiResponse("/api/material-requests", materialRequests, projectManager) as typeof materialRequests).map((item) => item.id), ["r1", "r2", "r3"]);
         assert.deepEqual((scopeApiResponse("/api/material-allocations", materialAllocations, projectManager) as typeof materialAllocations).map((item) => item.id), ["m1", "m2"]);
-        assert.deepEqual((scopeApiResponse("/api/material-usage", materialUsageLogs, projectManager) as typeof materialUsageLogs).map((item) => item.id), ["u1", "u2"]);
+        assert.deepEqual((scopeApiResponse("/api/material-usage", materialUsageLogs, projectManager) as typeof materialUsageLogs).map((item) => item.id), ["u1", "u2", "u3"]);
 
         const requestBody = { project: "Beta", requestedBy: "Forged", requestedByRole: "Site Engineer" };
         assert.equal(authorizeApiRequest(request("POST", "/api/material-requests", requestBody), projectManager).allowed, true);
@@ -621,6 +636,43 @@ test("clients can reload assigned payment requests and receive their realtime up
         assert.equal(reviewBody.reviewedBy, projectManager.name);
         assert.equal(reviewBody.assignedBy, projectManager.name);
         assert.equal(authorizeApiRequest(request("PATCH", "/api/material-requests/r3", { status: "Approved" }), projectManager).allowed, false);
+        const fundEditBody = { assignee: employee.name, assigneeRole: "Site Engineer", project: "Alpha", amount: 120, editedBy: "Forged" };
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/expenses/allocations/f1", fundEditBody), projectManager).allowed, true);
+        assert.equal(fundEditBody.editedBy, projectManager.name);
+        const materialAssignmentEditBody = { material: "Cement", project: "Alpha", quantity: 6, editedBy: "Forged" };
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-allocations/m1", materialAssignmentEditBody), projectManager).allowed, true);
+        assert.equal(materialAssignmentEditBody.editedBy, projectManager.name);
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/expenses/allocations/f1", { amount: 120 }), employee).allowed, false);
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-allocations/m1", { quantity: 6 }), employee).allowed, false);
+        assert.ok(scopeWorkspaceUpdate({
+          resource: "expenseAllocations",
+          project: "Alpha",
+          allocation: { ...expenseAllocations[0], engineer: "Different Engineer", editedBy: projectManager.name },
+          previousAssignment: { engineer: employee.name, assigneeRole: "Site Engineer", project: "Alpha" }
+        }, employee));
+        assert.ok(scopeWorkspaceUpdate({
+          resource: "materialAllocations",
+          project: "Beta",
+          materialAllocation: { ...materialAllocations[0], engineer: "Shared site stock", project: "Beta", shared: true },
+          previousAssignment: { engineer: "Shared site stock", project: "Alpha", shared: true }
+        }, employee));
+        const managerUsageEdit = { quantity: 2, editedBy: "Forged" };
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-usage/u3", managerUsageEdit), projectManager).allowed, true);
+        assert.equal(managerUsageEdit.editedBy, projectManager.name);
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-usage/u1", { quantity: 2 }), projectManager).allowed, false);
+        const managerRequestEdit = { material: "Cement", project: "Alpha", quantity: "3 bags" };
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-requests/r3/edit", managerRequestEdit), projectManager).allowed, true);
+        assert.equal(managerRequestEdit.editedBy, projectManager.name);
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-requests/r1/edit", { quantity: "3 bags" }), projectManager).allowed, false);
+
+        const employeeUsageEdit = { quantity: 2 };
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-usage/u1", employeeUsageEdit), employee).allowed, true);
+        assert.equal(employeeUsageEdit.editedBy, employee.name);
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-usage/u3", { quantity: 2 }), employee).allowed, false);
+        const employeeRequestEdit = { material: "Cement", project: "Alpha", quantity: "3 bags" };
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-requests/r1/edit", employeeRequestEdit), employee).allowed, true);
+        assert.equal(employeeRequestEdit.editedBy, employee.name);
+        assert.equal(authorizeApiRequest(request("PATCH", "/api/material-requests/r3/edit", { quantity: "3 bags" }), employee).allowed, false);
 
         const categoryBody = { name: "Roofing", createdBy: "Forged" };
         assert.equal(authorizeApiRequest(request("POST", "/api/material-categories", categoryBody), projectManager).allowed, true);
@@ -645,6 +697,7 @@ test("clients can reload assigned payment requests and receive their realtime up
       } finally {
         projects.splice(0, projects.length, ...projectsBefore);
         people.splice(0, people.length, ...peopleBefore);
+        expenseAllocations.splice(0, expenseAllocations.length, ...fundsBefore);
         materialAllocations.splice(0, materialAllocations.length, ...allocationsBefore);
         materialUsageLogs.splice(0, materialUsageLogs.length, ...usageBefore);
         materialRequests.splice(0, materialRequests.length, ...requestsBefore);

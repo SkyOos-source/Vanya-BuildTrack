@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { expenseAllocations, expenses, people, projects, restoreStoreSnapshot, snapshotStore } from "../src/data/store";
-import { createExpense, createExpenseAllocation, listExpenseAllocations, updateExpense } from "../src/features/expenses/service";
+import { createExpense, createExpenseAllocation, editExpenseAllocation, listExpenseAllocations, updateExpense } from "../src/features/expenses/service";
 
 test("allocated funds are reduced only by logged project expenses", async () => {
   const original = snapshotStore();
@@ -345,6 +345,89 @@ test("cash expenses and fund assignments do not require receipt images", async (
     });
     assert.equal(onlineExpense.status, 400);
     assert.equal((onlineExpense.body as { error: string }).error, "Attach at least one receipt image for online expenses.");
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("editing a fund assignment recalculates its cash balance and protects logged spending", async () => {
+  const original = snapshotStore();
+  try {
+    people.push(
+      { id: "fund-edit-engineer", name: "Fund Edit Engineer", role: "Site Engineer", project: "Fund Edit Project", email: "fund-edit@example.com" },
+      { id: "fund-edit-engineer-2", name: "Fund Edit Engineer Two", role: "Site Engineer", project: "Fund Edit Project", email: "fund-edit-two@example.com" }
+    );
+    projects.push({
+      id: "fund-edit-project",
+      name: "Fund Edit Project",
+      site: "Edit site",
+      client: "Edit client",
+      engineer: "Fund Edit Engineer",
+      status: "Active",
+      progress: 0,
+      budget: 0,
+      spent: 0,
+      dueDate: "To be confirmed",
+      image: ""
+    });
+    const created = await createExpenseAllocation({
+      engineer: "Fund Edit Engineer",
+      assigneeRole: "Site Engineer",
+      project: "Fund Edit Project",
+      amount: 100,
+      paymentMethod: "Cash"
+    });
+    assert.equal(created.status, 201);
+    const allocation = created.body.record as { id: string };
+    const expense = await createExpense({
+      project: "Fund Edit Project",
+      description: "Cash purchase",
+      amount: 25,
+      submittedBy: "Fund Edit Engineer",
+      entryType: "log",
+      paymentMethod: "Cash",
+      allocationId: allocation.id
+    });
+    assert.equal(expense.status, 201);
+
+    const edited = await editExpenseAllocation(allocation.id, {
+      assignee: "Fund Edit Engineer",
+      assigneeRole: "Site Engineer",
+      project: "Fund Edit Project",
+      amount: 80,
+      paymentMethod: "Cash",
+      editedBy: "Owner"
+    });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.record.spentAmount, 25);
+    assert.equal(edited.body.record.remainingAmount, 55);
+    assert.equal(edited.body.record.amount, 80);
+    assert.equal(edited.body.record.editedBy, "Owner");
+    assert.ok(Number.isFinite(Date.parse(edited.body.record.editedAt)));
+
+    assert.equal((await editExpenseAllocation(allocation.id, {
+      assignee: "Fund Edit Engineer",
+      assigneeRole: "Site Engineer",
+      project: "Fund Edit Project",
+      amount: 20,
+      paymentMethod: "Cash"
+    })).status, 400);
+    assert.equal((await editExpenseAllocation(allocation.id, {
+      assignee: "Fund Edit Engineer Two",
+      assigneeRole: "Site Engineer",
+      project: "Fund Edit Project",
+      amount: 80,
+      paymentMethod: "Cash"
+    })).status, 409);
+
+    const online = await editExpenseAllocation(allocation.id, {
+      assignee: "Fund Edit Engineer",
+      assigneeRole: "Site Engineer",
+      project: "Fund Edit Project",
+      amount: 80,
+      paymentMethod: "Online"
+    });
+    assert.equal(online.status, 400);
   } finally {
     restoreStoreSnapshot(original);
   }

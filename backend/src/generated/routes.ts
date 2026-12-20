@@ -84,12 +84,12 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Payment": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"proofImage":{"dataType":"string"},"note":{"dataType":"string"},"createdAt":{"dataType":"string"},"date":{"dataType":"string","required":true},"recordedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Owner"]},{"dataType":"enum","enums":["Project Manager"]},{"dataType":"enum","enums":["Client"]}],"required":true},"recordedBy":{"dataType":"string","required":true},"method":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Cash"]},{"dataType":"enum","enums":["Online"]}],"required":true},"amount":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"proofImage":{"dataType":"string"},"note":{"dataType":"string"},"editedBy":{"dataType":"string"},"editedAt":{"dataType":"string"},"createdAt":{"dataType":"string"},"date":{"dataType":"string","required":true},"recordedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Owner"]},{"dataType":"enum","enums":["Project Manager"]},{"dataType":"enum","enums":["Client"]}],"required":true},"recordedBy":{"dataType":"string","required":true},"method":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Cash"]},{"dataType":"enum","enums":["Online"]}],"required":true},"amount":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "PaymentRequest": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"paidPaymentId":{"dataType":"string"},"status":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Pending"]},{"dataType":"enum","enums":["Paid"]},{"dataType":"enum","enums":["Cancelled"]}],"required":true},"note":{"dataType":"string"},"dueDate":{"dataType":"string"},"updatedAt":{"dataType":"string"},"requestedAt":{"dataType":"string","required":true},"requestedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Owner"]},{"dataType":"enum","enums":["Project Manager"]}]},"requestedByEmail":{"dataType":"string","required":true},"requestedBy":{"dataType":"string","required":true},"amount":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"paidPaymentId":{"dataType":"string"},"status":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Pending"]},{"dataType":"enum","enums":["Paid"]},{"dataType":"enum","enums":["Cancelled"]}],"required":true},"note":{"dataType":"string"},"dueDate":{"dataType":"string"},"editedBy":{"dataType":"string"},"editedAt":{"dataType":"string"},"updatedAt":{"dataType":"string"},"requestedAt":{"dataType":"string","required":true},"requestedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Owner"]},{"dataType":"enum","enums":["Project Manager"]}]},"requestedByEmail":{"dataType":"string","required":true},"requestedBy":{"dataType":"string","required":true},"amount":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Material": {
@@ -104,12 +104,12 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "MaterialRequest": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"reviewedAt":{"dataType":"string"},"reviewedBy":{"dataType":"string"},"status":{"dataType":"string","required":true},"requestedAt":{"dataType":"string","required":true},"note":{"dataType":"string"},"requestedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Site Engineer"]},{"dataType":"enum","enums":["Project Manager"]}]},"requestedBy":{"dataType":"string","required":true},"quantity":{"dataType":"string","required":true},"project":{"dataType":"string","required":true},"material":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"editedAt":{"dataType":"string"},"reviewedAt":{"dataType":"string"},"reviewedBy":{"dataType":"string"},"status":{"dataType":"string","required":true},"requestedAt":{"dataType":"string","required":true},"note":{"dataType":"string"},"requestedByRole":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Site Engineer"]},{"dataType":"enum","enums":["Project Manager"]}]},"requestedBy":{"dataType":"string","required":true},"quantity":{"dataType":"string","required":true},"project":{"dataType":"string","required":true},"material":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "MaterialUsageLog": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"loggedAt":{"dataType":"string","required":true},"note":{"dataType":"string"},"loggedBy":{"dataType":"string"},"engineer":{"dataType":"string","required":true},"unit":{"dataType":"string","required":true},"quantity":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"material":{"dataType":"string","required":true},"allocationId":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"editedAt":{"dataType":"string"},"loggedAt":{"dataType":"string","required":true},"note":{"dataType":"string"},"loggedBy":{"dataType":"string"},"engineer":{"dataType":"string","required":true},"unit":{"dataType":"string","required":true},"quantity":{"dataType":"double","required":true},"project":{"dataType":"string","required":true},"material":{"dataType":"string","required":true},"allocationId":{"dataType":"string","required":true},"id":{"dataType":"string","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Feedback": {
@@ -119,7 +119,7 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Expense": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"approvalReceipt":{"dataType":"string"},"allocationId":{"dataType":"string"},"entryType":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["request"]},{"dataType":"enum","enums":["log"]}]},"attachments":{"dataType":"array","array":{"dataType":"string"}},"attachment":{"dataType":"string"},"status":{"dataType":"string","required":true},"submittedBy":{"dataType":"string","required":true},"editedAt":{"dataType":"string"},"updatedAt":{"dataType":"string"},"createdAt":{"dataType":"string"},"date":{"dataType":"string","required":true},"amount":{"dataType":"double","required":true},"description":{"dataType":"string","required":true},"category":{"dataType":"string","required":true},"project":{"dataType":"string"},"id":{"dataType":"string","required":true}},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"approvalReceipt":{"dataType":"string"},"allocationId":{"dataType":"string"},"paymentMethod":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Cash"]},{"dataType":"enum","enums":["Online"]}]},"entryType":{"dataType":"union","subSchemas":[{"dataType":"enum","enums":["request"]},{"dataType":"enum","enums":["log"]}]},"attachments":{"dataType":"array","array":{"dataType":"string"}},"attachment":{"dataType":"string"},"status":{"dataType":"string","required":true},"submittedBy":{"dataType":"string","required":true},"editedAt":{"dataType":"string"},"updatedAt":{"dataType":"string"},"createdAt":{"dataType":"string"},"date":{"dataType":"string","required":true},"amount":{"dataType":"double","required":true},"description":{"dataType":"string","required":true},"category":{"dataType":"string","required":true},"project":{"dataType":"string"},"id":{"dataType":"string","required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "AttendanceProof": {
@@ -1036,6 +1036,37 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPaymentsController_edit: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"any"},
+        };
+        app.patch('/api/payments/:id',
+            ...(fetchMiddlewares<RequestHandler>(PaymentsController)),
+            ...(fetchMiddlewares<RequestHandler>(PaymentsController.prototype.edit)),
+
+            async function PaymentsController_edit(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPaymentsController_edit, request, response });
+
+                const controller = new PaymentsController();
+
+              await templateService.apiHandler({
+                methodName: 'edit',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsPaymentRequestsController_list: Record<string, TsoaRoute.ParameterSchema> = {
         };
         app.get('/api/payment-requests',
@@ -1084,6 +1115,37 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'create',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPaymentRequestsController_edit: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"any"},
+        };
+        app.patch('/api/payment-requests/:id/edit',
+            ...(fetchMiddlewares<RequestHandler>(PaymentRequestsController)),
+            ...(fetchMiddlewares<RequestHandler>(PaymentRequestsController.prototype.edit)),
+
+            async function PaymentRequestsController_edit(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPaymentRequestsController_edit, request, response });
+
+                const controller = new PaymentRequestsController();
+
+              await templateService.apiHandler({
+                methodName: 'edit',
                 controller,
                 response,
                 next,
@@ -1333,6 +1395,37 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMaterialRequestsController_edit: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"any"},
+        };
+        app.patch('/api/material-requests/:id/edit',
+            ...(fetchMiddlewares<RequestHandler>(MaterialRequestsController)),
+            ...(fetchMiddlewares<RequestHandler>(MaterialRequestsController.prototype.edit)),
+
+            async function MaterialRequestsController_edit(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMaterialRequestsController_edit, request, response });
+
+                const controller = new MaterialRequestsController();
+
+              await templateService.apiHandler({
+                methodName: 'edit',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsMaterialAllocationsController_list: Record<string, TsoaRoute.ParameterSchema> = {
         };
         app.get('/api/material-allocations',
@@ -1381,6 +1474,37 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'create',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMaterialAllocationsController_edit: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"any"},
+        };
+        app.patch('/api/material-allocations/:id',
+            ...(fetchMiddlewares<RequestHandler>(MaterialAllocationsController)),
+            ...(fetchMiddlewares<RequestHandler>(MaterialAllocationsController.prototype.edit)),
+
+            async function MaterialAllocationsController_edit(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMaterialAllocationsController_edit, request, response });
+
+                const controller = new MaterialAllocationsController();
+
+              await templateService.apiHandler({
+                methodName: 'edit',
                 controller,
                 response,
                 next,
@@ -1470,6 +1594,37 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'create',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMaterialUsageController_edit: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"any"},
+        };
+        app.patch('/api/material-usage/:id',
+            ...(fetchMiddlewares<RequestHandler>(MaterialUsageController)),
+            ...(fetchMiddlewares<RequestHandler>(MaterialUsageController.prototype.edit)),
+
+            async function MaterialUsageController_edit(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMaterialUsageController_edit, request, response });
+
+                const controller = new MaterialUsageController();
+
+              await templateService.apiHandler({
+                methodName: 'edit',
                 controller,
                 response,
                 next,
@@ -1646,6 +1801,37 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'createAllocation',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsExpensesController_editAllocation: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"any"},
+        };
+        app.patch('/api/expenses/allocations/:id',
+            ...(fetchMiddlewares<RequestHandler>(ExpensesController)),
+            ...(fetchMiddlewares<RequestHandler>(ExpensesController.prototype.editAllocation)),
+
+            async function ExpensesController_editAllocation(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsExpensesController_editAllocation, request, response });
+
+                const controller = new ExpensesController();
+
+              await templateService.apiHandler({
+                methodName: 'editAllocation',
                 controller,
                 response,
                 next,

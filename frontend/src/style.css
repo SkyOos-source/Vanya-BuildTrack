@@ -366,6 +366,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .expense-edited-badge { display: inline-flex; min-height: 20px; align-items: center; justify-content: center; padding: 0 7px; border: 1px solid #f2ddbe; border-radius: 999px; background: #fff7e9; color: #936523; font-size: 8px; font-weight: 700; white-space: nowrap; }
 .expense-edit-icon { position: absolute; top: 4px; right: 0; z-index: 1; width: 24px; height: 24px; border: 1px solid #e9e4de; border-radius: 5px; background: #fff; color: #746d66; }
 .expense-edit-icon svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.material-edit-button { width: 26px; height: 26px; border: 1px solid #e9e4de; border-radius: 5px; background: #fff; color: #746d66; vertical-align: middle; }
+.material-edit-button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .status-badge { display: inline-flex; min-height: 20px; align-items: center; justify-content: center; padding: 0 7px; border: 1px solid #eee8e1; border-radius: 4px; background: #faf8f5; color: #746d66; font-size: 8px; font-weight: 600; white-space: nowrap; }
 .status-pending-review, .status-awaiting-review, .status-scheduled, .status-sent-to-client, .status-changes-requested, .status-action-required { border-color: #f2ddbe; background: #fff7e9; color: #936523; }
 .status-approved, .status-present, .status-on-track, .status-completed, .status-read { border-color: #d9ebde; background: var(--green-soft); color: #38734c; }
@@ -477,6 +479,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .project-details-list article > div { display: grid; flex: 1; min-width: 0; gap: 4px; }
 .project-details-list article > div strong, .project-details-list article > strong { color: #49433e; font-size: 10px; }
 .project-details-list article > div span { color: #89827b; font-size: 9px; }
+.project-details-list .fund-allocation-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.project-details-list .fund-allocation-controls > strong { white-space: nowrap; }
 .team-fund-summary-list { display: grid; overflow-x: auto; }
 .team-fund-summary-row { display: grid; grid-template-columns: minmax(150px, 1.5fr) repeat(3, minmax(100px, 1fr)); align-items: center; gap: 12px; padding: 11px 8px; border-top: 1px solid #f0eeeb; color: #49433e; font-size: 10px; }
 .team-fund-summary-row { min-width: 570px; }

@@ -1,6 +1,6 @@
 import { Body, Get, Patch, Path, Post, Route } from "tsoa";
 import { ApiController } from "../shared";
-import { createMaterial, createMaterialAllocation, createMaterialCategory, createMaterialRequest, createMaterialUsage, listMaterialAllocations, listMaterialCategories, listMaterialRequests, listMaterialUsage, listMaterials, restoreSiteMaterial, updateMaterialRequest } from "./service";
+import { createMaterial, createMaterialAllocation, createMaterialCategory, createMaterialRequest, createMaterialUsage, editMaterialAllocation, editMaterialRequest, editMaterialUsage, listMaterialAllocations, listMaterialCategories, listMaterialRequests, listMaterialUsage, listMaterials, restoreSiteMaterial, updateMaterialRequest } from "./service";
 
 @Route("api/materials")
 export class MaterialsController extends ApiController {
@@ -30,6 +30,9 @@ export class MaterialRequestsController extends ApiController {
 
   @Patch("{id}")
   public update(@Path() id: string, @Body() body: any): any { return this.respond(updateMaterialRequest(id, body)); }
+
+  @Patch("{id}/edit")
+  public edit(@Path() id: string, @Body() body: any): any { return this.respond(editMaterialRequest(id, body)); }
 }
 
 @Route("api/material-allocations")
@@ -39,6 +42,9 @@ export class MaterialAllocationsController extends ApiController {
 
   @Post()
   public create(@Body() body: any): any { return this.respond(createMaterialAllocation(body)); }
+
+  @Patch("{id}")
+  public edit(@Path() id: string, @Body() body: any): any { return this.respond(editMaterialAllocation(id, body)); }
 
   @Post("restore")
   public restore(@Body() body: any): any { return this.respond(restoreSiteMaterial(body)); }
@@ -51,4 +57,7 @@ export class MaterialUsageController extends ApiController {
 
   @Post()
   public create(@Body() body: any): any { return this.respond(createMaterialUsage(body)); }
+
+  @Patch("{id}")
+  public edit(@Path() id: string, @Body() body: any): any { return this.respond(editMaterialUsage(id, body)); }
 }

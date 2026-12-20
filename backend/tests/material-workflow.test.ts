@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { materialAllocations, materialCategories, materialRequests, materialUsageLogs, materials, people, projects, restoreStoreSnapshot, snapshotStore } from "../src/data/store";
-import { createMaterial, createMaterialAllocation, createMaterialCategory, createMaterialRequest, createMaterialUsage, listMaterialAllocations, restoreSiteMaterial, updateMaterialRequest } from "../src/features/materials/service";
+import { createMaterial, createMaterialAllocation, createMaterialCategory, createMaterialRequest, createMaterialUsage, editMaterialAllocation, editMaterialRequest, editMaterialUsage, listMaterialAllocations, restoreSiteMaterial, updateMaterialRequest } from "../src/features/materials/service";
 
 test("engineers can consume site material and approved requests create site stock", () => {
   const original = snapshotStore();
@@ -267,6 +267,179 @@ test("project-manager requests create shared site allocations usable by assigned
     assert.equal(createMaterialUsage({
       allocationId: allocation.id,
       engineer: "Shared Site Engineer",
+      quantity: 1
+    }).status, 400);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("material usage and pending requests can be edited without losing allocation accounting", () => {
+  const original = snapshotStore();
+  try {
+    projects.push({
+      id: "material-edit-project",
+      name: "Material Edit Project",
+      site: "Edit site",
+      client: "Edit client",
+      engineer: "Material Editor",
+      status: "Active",
+      progress: 0,
+      budget: 0,
+      spent: 0,
+      dueDate: "To be confirmed",
+      image: ""
+    });
+    createMaterialCategory({ name: "Material Edit Cement" });
+    createMaterialCategory({ name: "Material Edit Sand" });
+    createMaterial({ category: "Material Edit Cement", received: "20 bags" });
+    const assigned = createMaterialAllocation({
+      material: "Material Edit Cement",
+      project: "Material Edit Project",
+      quantity: 10
+    });
+    assert.equal(assigned.status, 201);
+
+    const logged = createMaterialUsage({
+      allocationId: assigned.body.record.id,
+      engineer: "Material Editor",
+      loggedBy: "Material Editor",
+      quantity: 4,
+      note: "Initial log"
+    });
+    assert.equal(logged.status, 201);
+
+    const editedLog = editMaterialUsage(logged.body.record.id, {
+      quantity: 2.5,
+      note: "Corrected log",
+      editedBy: "Material Editor"
+    });
+    assert.equal(editedLog.status, 200);
+    assert.equal(editedLog.body.record.quantity, 2.5);
+    assert.equal(editedLog.body.record.note, "Corrected log");
+    assert.ok(Number.isFinite(Date.parse(editedLog.body.record.editedAt)));
+    assert.equal(editedLog.body.allocation.usedQuantity, 2.5);
+    assert.equal(editedLog.body.allocation.remainingQuantity, 7.5);
+
+    assert.equal(editMaterialUsage(logged.body.record.id, {
+      quantity: 11,
+      note: "Exceeds allocation"
+    }).status, 400);
+    assert.equal(materialUsageLogs.find((item) => item.id === logged.body.record.id)?.quantity, 2.5);
+    assert.equal(materialAllocations.find((item) => item.id === assigned.body.record.id)?.usedQuantity, 2.5);
+    const materialAllocation = materialAllocations.find((item) => item.id === assigned.body.record.id)!;
+    materialAllocation.returnedQuantity = 1;
+    assert.equal(editMaterialUsage(logged.body.record.id, { quantity: 2 }).status, 409);
+    materialAllocation.returnedQuantity = 0;
+
+    const requested = createMaterialRequest({
+      material: "Material Edit Cement",
+      project: "Material Edit Project",
+      quantity: "5 bags",
+      requestedBy: "Material Editor",
+      note: "Initial request"
+    });
+    assert.equal(requested.status, 201);
+    const editedRequest = editMaterialRequest(requested.body.record.id, {
+      material: "Material Edit Sand",
+      project: "Material Edit Project",
+      quantity: "3 bags",
+      note: "Corrected request"
+    });
+    assert.equal(editedRequest.status, 200);
+    assert.equal(editedRequest.body.record.material, "Material Edit Sand");
+    assert.equal(editedRequest.body.record.quantity, "3 bags");
+    assert.equal(editedRequest.body.record.note, "Corrected request");
+    assert.ok(Number.isFinite(Date.parse(editedRequest.body.record.editedAt)));
+
+    requested.body.record.status = "Approved";
+    assert.equal(editMaterialRequest(requested.body.record.id, {
+      material: "Material Edit Sand",
+      project: "Material Edit Project",
+      quantity: "4 bags"
+    }).status, 400);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("editing material assignments reconciles company stock and preserves used material history", () => {
+  const original = snapshotStore();
+  try {
+    projects.push({
+      id: "material-allocation-edit-project",
+      name: "Material Allocation Edit Project",
+      site: "Assignment site",
+      client: "Assignment client",
+      engineer: "Material Assignment User",
+      status: "Active",
+      progress: 0,
+      budget: 0,
+      spent: 0,
+      dueDate: "To be confirmed",
+      image: ""
+    });
+    createMaterialCategory({ name: "Assignment Edit Cement" });
+    createMaterialCategory({ name: "Assignment Edit Sand" });
+    createMaterial({ category: "Assignment Edit Cement", received: "20 bags" });
+    createMaterial({ category: "Assignment Edit Sand", received: "10 bags" });
+    const assigned = createMaterialAllocation({
+      material: "Assignment Edit Cement",
+      project: "Material Allocation Edit Project",
+      quantity: 10
+    });
+    assert.equal(assigned.status, 201);
+
+    const reduced = editMaterialAllocation(assigned.body.record.id, {
+      material: "Assignment Edit Cement",
+      project: "Material Allocation Edit Project",
+      quantity: 6,
+      editedBy: "Owner"
+    });
+    assert.equal(reduced.status, 200);
+    assert.equal(reduced.body.record.remainingQuantity, 6);
+    assert.equal(reduced.body.materials.find((item) => item.category === "Assignment Edit Cement")?.stock, "14 bags");
+
+    const switched = editMaterialAllocation(assigned.body.record.id, {
+      material: "Assignment Edit Sand",
+      project: "Material Allocation Edit Project",
+      quantity: 4
+    });
+    assert.equal(switched.status, 200);
+    assert.equal(switched.body.record.material, "Assignment Edit Sand");
+    assert.equal(switched.body.record.quantity, 4);
+    assert.equal(switched.body.record.unit, "bags");
+    assert.equal(switched.body.materials.find((item) => item.category === "Assignment Edit Cement")?.stock, "20 bags");
+    assert.equal(switched.body.materials.find((item) => item.category === "Assignment Edit Sand")?.stock, "6 bags");
+    assert.ok(Number.isFinite(Date.parse(switched.body.record.editedAt)));
+
+    assert.equal(editMaterialAllocation(assigned.body.record.id, {
+      material: "Assignment Edit Sand",
+      project: "Material Allocation Edit Project",
+      quantity: 20
+    }).status, 400);
+    const usage = createMaterialUsage({
+      allocationId: assigned.body.record.id,
+      engineer: "Material Assignment User",
+      quantity: 2
+    });
+    assert.equal(usage.status, 201);
+    assert.equal(editMaterialAllocation(assigned.body.record.id, {
+      material: "Assignment Edit Cement",
+      project: "Material Allocation Edit Project",
+      quantity: 4
+    }).status, 409);
+    const adjusted = editMaterialAllocation(assigned.body.record.id, {
+      material: "Assignment Edit Sand",
+      project: "Material Allocation Edit Project",
+      quantity: 5
+    });
+    assert.equal(adjusted.status, 200);
+    assert.equal(adjusted.body.record.remainingQuantity, 3);
+    assert.equal(adjusted.body.materials.find((item) => item.category === "Assignment Edit Sand")?.stock, "5 bags");
+    assert.equal(editMaterialAllocation(assigned.body.record.id, {
+      material: "Assignment Edit Sand",
+      project: "Material Allocation Edit Project",
       quantity: 1
     }).status, 400);
   } finally {

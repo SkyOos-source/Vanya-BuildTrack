@@ -1,5 +1,5 @@
 import * as yup from "yup";
-import { getProjectEngineers, materialAllocations, materialCategories, materialRequests, materialUsageLogs, nextId, people, projects, readAmount, readText } from "../../data/store";
+import { getProjectEngineers, materialAllocations, materialCategories, materialRequests, materialUsageLogs, nextId, people, projects, readAmount, readText, type Material } from "../../data/store";
 import { materials } from "./data";
 import { failure, result } from "../shared";
 import { commonRecordFields, optionalBooleanInput, optionalTextInput, validateWithYup } from "../../security/validation";
@@ -28,6 +28,7 @@ const materialBodySchema = yup.object({
     value === undefined || value === "Approved" || value === "Declined"
   ),
   reviewedBy: optionalTextInput,
+  editedBy: optionalTextInput,
   addStock: optionalBooleanInput,
   recordMissingMaterial: optionalBooleanInput,
   received: optionalTextInput,
@@ -151,6 +152,95 @@ export function createMaterialAllocation(body: any) {
   return result({ record: { ...allocation, remainingQuantity: remainingQuantity(allocation) }, material: inventory }, 201);
 }
 
+export function editMaterialAllocation(id: string, body: any) {
+  const invalid = validateMaterialBody(body);
+  if (invalid) return invalid;
+  const allocation = materialAllocations.find((item) => item.id === id);
+  if (!allocation) return failure(404, "Material assignment not found.");
+  const material = readText(body?.material);
+  const project = readText(body?.project);
+  const quantity = readPositiveQuantity(body?.quantity);
+  const oldInventory = materials.find((item) => item.material.toLowerCase() === allocation.material.toLowerCase());
+  const newInventory = materials.find((item) => item.material.toLowerCase() === material?.toLowerCase());
+  if (!material || !newInventory || !project || !projects.some((item) => item.name === project) || quantity === null) {
+    return failure(400, "Select a material with a company inventory record, existing project, and positive assignment quantity.");
+  }
+  if (!oldInventory) return failure(409, "The original company material inventory record is unavailable.");
+  const oldStock = parseNonNegativeQuantityText(oldInventory.stock);
+  const newStock = parseNonNegativeQuantityText(newInventory.stock);
+  if (!oldStock || !newStock ||
+    oldStock.unit.toLowerCase() !== allocation.unit.toLowerCase()) {
+    return failure(409, "The company material stock records no longer match this assignment.");
+  }
+
+  const usedThousandths = quantityToThousandths(allocation.usedQuantity);
+  const returnedThousandths = quantityToThousandths(allocation.returnedQuantity ?? 0);
+  const currentQuantityThousandths = quantityToThousandths(allocation.quantity);
+  const newQuantityThousandths = quantityToThousandths(quantity);
+  const previousAssignment = {
+    engineer: allocation.engineer,
+    project: allocation.project,
+    shared: allocation.shared
+  };
+  const materialChanged = oldInventory.id !== newInventory.id;
+  const projectChanged = allocation.project !== project;
+  if ((materialChanged || projectChanged) && (usedThousandths > 0 || returnedThousandths > 0)) {
+    return failure(409, "Material and project cannot be changed after this assignment has been used or returned.");
+  }
+  if (newQuantityThousandths < usedThousandths + returnedThousandths) {
+    return failure(400, "Assignment quantity cannot be lower than the amount already used or returned.");
+  }
+
+  const stockUpdates = new Map<string, { material: Material; quantity: number; unit: string }>();
+  if (!materialChanged) {
+    const updatedStockThousandths = quantityToThousandths(oldStock.quantity) +
+      currentQuantityThousandths - newQuantityThousandths;
+    if (!Number.isSafeInteger(updatedStockThousandths) || updatedStockThousandths < 0) {
+      return failure(400, `Only ${oldInventory.stock} is available to increase this assignment.`);
+    }
+    stockUpdates.set(oldInventory.id, {
+      material: oldInventory,
+      quantity: updatedStockThousandths / 1000,
+      unit: oldStock.unit
+    });
+  } else {
+    const restoredStockThousandths = quantityToThousandths(oldStock.quantity) + currentQuantityThousandths;
+    const assignedStockThousandths = quantityToThousandths(newStock.quantity) - newQuantityThousandths;
+    if (!Number.isSafeInteger(restoredStockThousandths) || !Number.isSafeInteger(assignedStockThousandths) ||
+      assignedStockThousandths < 0) {
+      return failure(400, `Only ${newInventory.stock} is available to assign.`);
+    }
+    stockUpdates.set(oldInventory.id, {
+      material: oldInventory,
+      quantity: restoredStockThousandths / 1000,
+      unit: oldStock.unit
+    });
+    stockUpdates.set(newInventory.id, {
+      material: newInventory,
+      quantity: assignedStockThousandths / 1000,
+      unit: newStock.unit
+    });
+  }
+
+  const now = new Date();
+  for (const { material: inventory, quantity: stockQuantity, unit } of stockUpdates.values()) {
+    inventory.stock = formatQuantity(stockQuantity, unit);
+    inventory.lastUpdated = now.toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+    inventory.updatedAt = now.toISOString();
+  }
+  allocation.material = newInventory.material;
+  allocation.project = project;
+  allocation.quantity = quantity;
+  allocation.unit = newStock.unit;
+  allocation.editedAt = now.toISOString();
+  allocation.editedBy = readText(body?.editedBy) ?? allocation.editedBy;
+  return result({
+    record: { ...allocation, remainingQuantity: remainingQuantity(allocation) },
+    materials: Array.from(stockUpdates.values(), ({ material: inventory }) => inventory),
+    previousAssignment
+  });
+}
+
 export function restoreSiteMaterial(body: any) {
   const invalid = validateMaterialBody(body);
   if (invalid) return invalid;
@@ -255,6 +345,37 @@ export function createMaterialUsage(body: any) {
   }, 201);
 }
 
+export function editMaterialUsage(id: string, body: any) {
+  const invalid = validateMaterialBody(body);
+  if (invalid) return invalid;
+  const log = materialUsageLogs.find((item) => item.id === id);
+  if (!log) return failure(404, "Material usage log not found.");
+  const allocation = materialAllocations.find((item) => item.id === log.allocationId);
+  if (!allocation) return failure(409, "The material assignment for this usage log no longer exists.");
+  if ((allocation.returnedQuantity ?? 0) > 0) {
+    return failure(409, "Material usage cannot be edited after material has been returned from its assignment.");
+  }
+  const quantity = readPositiveQuantity(body?.quantity);
+  if (quantity === null) {
+    return failure(400, "Used quantity must be positive and have no more than three decimal places.");
+  }
+  const updatedUsedThousandths = quantityToThousandths(allocation.usedQuantity) -
+    quantityToThousandths(log.quantity) + quantityToThousandths(quantity);
+  const availableForUsageThousandths = quantityToThousandths(allocation.quantity) -
+    quantityToThousandths(allocation.returnedQuantity ?? 0);
+  if (updatedUsedThousandths > availableForUsageThousandths) {
+    return failure(400, `Only ${remainingQuantity(allocation) + log.quantity} ${allocation.unit} is available for this usage log.`);
+  }
+  allocation.usedQuantity = updatedUsedThousandths / 1000;
+  log.quantity = quantity;
+  log.note = readText(body?.note) ?? undefined;
+  log.editedAt = new Date().toISOString();
+  return result({
+    record: log,
+    allocation: { ...allocation, remainingQuantity: remainingQuantity(allocation) }
+  });
+}
+
 export function createMaterialRequest(body: any) {
   const invalid = validateMaterialBody(body);
   if (invalid) return invalid;
@@ -280,6 +401,27 @@ export function createMaterialRequest(body: any) {
   };
   materialRequests.unshift(request);
   return result({ record: request }, 201);
+}
+
+export function editMaterialRequest(id: string, body: any) {
+  const invalid = validateMaterialBody(body);
+  if (invalid) return invalid;
+  const request = materialRequests.find((item) => item.id === id);
+  if (!request) return failure(404, "Material request not found.");
+  if (request.status !== "Pending review") return failure(400, "Only pending material requests can be edited.");
+  const material = readText(body?.material);
+  const project = readText(body?.project);
+  const parsedQuantity = parseQuantityText(body?.quantity);
+  if (!material || !materialCategories.some((category) => category.name.toLowerCase() === material.toLowerCase()) ||
+    !project || !projects.some((item) => item.name === project) || !parsedQuantity) {
+    return failure(400, "Select an existing material category, project, and positive requested quantity.");
+  }
+  request.material = material;
+  request.project = project;
+  request.quantity = `${parsedQuantity.quantity}${parsedQuantity.unit ? ` ${parsedQuantity.unit}` : ""}`;
+  request.note = readText(body?.note) ?? undefined;
+  request.editedAt = new Date().toISOString();
+  return result({ record: request });
 }
 
 export function updateMaterialRequest(id: string, body: any) {

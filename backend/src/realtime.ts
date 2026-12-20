@@ -1,14 +1,20 @@
 import { sendPushNotification, type PushMessage } from "./push";
-import type { Expense, ExpenseAllocation, SiteVisit } from "./data/store";
+import type { Expense, ExpenseAllocation, MaterialAllocation, MaterialRequest, MaterialUsageLog, Payment, PaymentRequest, SiteVisit } from "./data/store";
 
 export type WorkspaceUpdate = {
   resource: "materials" | "materialCategories" | "materialRequests" | "materialAllocations" | "materialUsage" | "expenses" | "expenseAllocations" | "progress" | "quotations" | "payments" | "paymentRequests" | "siteVisits" | "attendance" | "workRequests";
   project?: string;
+  previousProject?: string;
   push?: PushMessage;
   visit?: SiteVisit;
   allocation?: ExpenseAllocation;
   expense?: Expense;
-  materialAllocation?: import("./data/store").MaterialAllocation;
+  materialRequest?: MaterialRequest;
+  materialUsageLog?: MaterialUsageLog;
+  materialAllocation?: MaterialAllocation;
+  payment?: Payment;
+  paymentRequest?: PaymentRequest;
+  previousAssignment?: { engineer: string; assigneeRole?: "Site Engineer" | "Project Manager"; project?: string; shared?: boolean };
   engineer?: string;
   action?: "scheduled" | "check-in" | "check-out";
 };

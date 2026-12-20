@@ -17,11 +17,80 @@ const paymentBodySchema = yup.object({
   recordedByRole: yup.mixed().test("recorder-role", "Payment recorder role is invalid.", (value) =>
     value === undefined || value === "Owner" || value === "Project Manager" || value === "Client"
   ),
+  editedBy: optionalTextInput,
   note: optionalTextInput,
   requestId: optionalTextInput
 }).required();
 
 export const listPayments = () => payments;
+
+export async function editPayment(
+  id: string,
+  body: any,
+  uploadImage: typeof uploadBase64Image = uploadBase64Image
+) {
+  const validation = validateWithYup(paymentBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  body = validation.value;
+  const payment = payments.find((item) => item.id === id);
+  if (!payment) return failure(404, "Payment not found.");
+  const project = readText(body?.project);
+  const amount = readAmount(body?.amount);
+  const method = body?.method;
+  const proofImage = readCompressedImage(body?.proofImage);
+  const note = readText(body?.note);
+  if (!project || !projects.some((item) => item.name === project)) {
+    return failure(400, "Select an existing project for this payment.");
+  }
+  if (amount === null || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 100)) ||
+    Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) {
+    return failure(400, "Enter a positive payment amount with no more than two decimal places.");
+  }
+  if (method !== "Cash" && method !== "Online") {
+    return failure(400, "Choose Cash or Online as the payment method.");
+  }
+  if (method === "Cash" && body?.proofImage) {
+    return failure(400, "Payment proof images are only accepted for online payments.");
+  }
+
+  const linkedRequest = paymentRequests.find((request) => request.paidPaymentId === payment.id);
+  const previousProject = payment.project;
+  const previousRequestProject = linkedRequest?.project;
+  let uploadedProof: string | undefined;
+  if (proofImage) {
+    try {
+      uploadedProof = await uploadImage(proofImage, "payments");
+    } catch (error) {
+      return failure(error instanceof R2StorageError ? 503 : 500,
+        error instanceof R2StorageError ? error.message : "Payment proof could not be uploaded.");
+    }
+  }
+  if (method === "Online" && !uploadedProof && !payment.proofImage) {
+    return failure(400, "Upload a valid payment proof image for online payments.");
+  }
+
+  const now = new Date().toISOString();
+  payment.project = project;
+  payment.amount = Math.round(amount * 100) / 100;
+  payment.method = method;
+  payment.note = note ? note.slice(0, 500) : undefined;
+  if (method === "Cash") delete payment.proofImage;
+  else if (uploadedProof) payment.proofImage = uploadedProof;
+  payment.editedAt = now;
+  payment.editedBy = readText(body?.editedBy) ?? payment.editedBy;
+  if (linkedRequest) {
+    linkedRequest.project = project;
+    linkedRequest.amount = payment.amount;
+    linkedRequest.updatedAt = now;
+    linkedRequest.editedAt = now;
+    linkedRequest.editedBy = payment.editedBy;
+  }
+  return result({
+    record: payment,
+    previousProject,
+    ...(linkedRequest ? { request: linkedRequest, previousRequestProject } : {})
+  });
+}
 
 export async function createPayment(body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {
   const validation = validateWithYup(paymentBodySchema, body);

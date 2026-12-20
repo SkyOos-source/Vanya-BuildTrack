@@ -1344,6 +1344,139 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     }
   };
 
+  const editPayment = async (
+    payment: Payment,
+    changes: { project: string; amount: number; method: "Cash" | "Online"; note: string; proofImage?: string }
+  ): Promise<boolean> => {
+    const release = acquireMutation(`payment:${payment.id}`);
+    if (!release) return false;
+    try {
+      const response = await apiFetch(`/api/payments/${payment.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes)
+      });
+      const result = await response.json() as { record?: Payment; request?: PaymentRequest; error?: string };
+      if (!response.ok || !result.record) throw new Error(result.error || `Payment update failed (${response.status})`);
+      setData((current) => ({
+        ...current,
+        payments: current.payments.map((item) => item.id === payment.id ? result.record! : item),
+        ...(result.request ? {
+          paymentRequests: current.paymentRequests.map((item) =>
+            item.id === result.request!.id ? result.request! : item
+          )
+        } : {})
+      }));
+      showToast("Payment updated.");
+      return true;
+    } catch (error) {
+      console.error("Unable to edit payment:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not update payment."));
+      return false;
+    } finally {
+      release();
+    }
+  };
+
+  const editPaymentRequest = async (
+    request: PaymentRequest,
+    changes: { project: string; amount: number; dueDate: string; note: string }
+  ): Promise<boolean> => {
+    const release = acquireMutation(`payment-request-edit:${request.id}`);
+    if (!release) return false;
+    try {
+      const response = await apiFetch(`/api/payment-requests/${request.id}/edit`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes)
+      });
+      const result = await response.json() as { record?: PaymentRequest; error?: string };
+      if (!response.ok || !result.record) throw new Error(result.error || `Payment request update failed (${response.status})`);
+      setData((current) => ({
+        ...current,
+        paymentRequests: current.paymentRequests.map((item) => item.id === request.id ? result.record! : item)
+      }));
+      showToast("Payment request updated.");
+      return true;
+    } catch (error) {
+      console.error("Unable to edit payment request:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not update payment request."));
+      return false;
+    } finally {
+      release();
+    }
+  };
+
+  const editExpenseAllocation = async (
+    allocation: ExpenseAllocation,
+    changes: { assignee: string; assigneeRole: "Site Engineer" | "Project Manager"; project: string; amount: number; paymentMethod: "Cash" | "Online"; receipt?: string }
+  ): Promise<boolean> => {
+    const release = acquireMutation(`expense-allocation:${allocation.id}`);
+    if (!release) return false;
+    try {
+      const response = await apiFetch(`/api/expenses/allocations/${allocation.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes)
+      });
+      const result = await response.json() as { record?: ExpenseAllocation; error?: string };
+      if (!response.ok || !result.record) {
+        throw new Error(result.error || `Fund assignment update failed (${response.status})`);
+      }
+      setData((current) => ({
+        ...current,
+        expenseAllocations: current.expenseAllocations.map((item) =>
+          item.id === allocation.id ? result.record! : item
+        )
+      }));
+      showToast("Fund assignment updated. Cash flow and remaining balance recalculated.");
+      return true;
+    } catch (error) {
+      console.error("Unable to edit fund assignment:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not edit fund assignment."));
+      return false;
+    } finally {
+      release();
+    }
+  };
+
+  const editMaterialAllocation = async (
+    allocation: MaterialAllocation,
+    changes: { material: string; project: string; quantity: number }
+  ): Promise<boolean> => {
+    const release = acquireMutation(`material-allocation:${allocation.id}`);
+    if (!release) return false;
+    try {
+      const response = await apiFetch(`/api/material-allocations/${allocation.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes)
+      });
+      const result = await response.json() as { record?: MaterialAllocation; materials?: Material[]; error?: string };
+      if (!response.ok || !result.record || !Array.isArray(result.materials)) {
+        throw new Error(result.error || `Material assignment update failed (${response.status})`);
+      }
+      const updatedMaterials = new Map(result.materials.map((material) => [material.id, material]));
+      setData((current) => ({
+        ...current,
+        materialAllocations: current.materialAllocations.map((item) =>
+          item.id === allocation.id ? result.record! : item
+        ),
+        materials: current.materials.map((material) =>
+          updatedMaterials.get(material.id) ?? material
+        )
+      }));
+      showToast("Material assignment updated. Company stock and site balance recalculated.");
+      return true;
+    } catch (error) {
+      console.error("Unable to edit material assignment:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not edit material assignment."));
+      return false;
+    } finally {
+      release();
+    }
+  };
+
   const restoreSiteMaterials = async (project: string, material: string, unit: string) => {
     const release = acquireMutation(`material-restore:${project}:${material}:${unit}`);
     if (!release) return;
@@ -1374,6 +1507,71 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     } catch (error) {
       console.error("Unable to restore site material:", error);
       showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not restore site material."));
+    } finally {
+      release();
+    }
+  };
+
+  const editMaterialUsage = async (
+    log: MaterialUsageLog,
+    changes: { quantity: number; note: string }
+  ): Promise<boolean> => {
+    const release = acquireMutation(`material-usage:${log.id}`);
+    if (!release) return false;
+    try {
+      const response = await apiFetch(`/api/material-usage/${log.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes)
+      });
+      const result = await response.json() as { record?: MaterialUsageLog; allocation?: MaterialAllocation; error?: string };
+      if (!response.ok || !result.record || !result.allocation) {
+        throw new Error(result.error || `Material usage update failed (${response.status})`);
+      }
+      setData((current) => ({
+        ...current,
+        materialUsageLogs: current.materialUsageLogs.map((item) => item.id === log.id ? result.record! : item),
+        materialAllocations: current.materialAllocations.map((item) =>
+          item.id === result.allocation!.id ? result.allocation! : item
+        )
+      }));
+      showToast("Material usage updated and allocation balance recalculated.");
+      return true;
+    } catch (error) {
+      console.error("Unable to edit material usage:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not edit material usage."));
+      return false;
+    } finally {
+      release();
+    }
+  };
+
+  const editMaterialRequest = async (
+    request: MaterialRequest,
+    changes: { material: string; project: string; quantity: string; note: string }
+  ): Promise<boolean> => {
+    const release = acquireMutation(`material-request-edit:${request.id}`);
+    if (!release) return false;
+    try {
+      const response = await apiFetch(`/api/material-requests/${request.id}/edit`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes)
+      });
+      const result = await response.json() as { record?: MaterialRequest; error?: string };
+      if (!response.ok || !result.record) {
+        throw new Error(result.error || `Material request edit failed (${response.status})`);
+      }
+      setData((current) => ({
+        ...current,
+        materialRequests: current.materialRequests.map((item) => item.id === request.id ? result.record! : item)
+      }));
+      showToast("Material request updated.");
+      return true;
+    } catch (error) {
+      console.error("Unable to edit material request:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not edit material request."));
+      return false;
     } finally {
       release();
     }
@@ -1871,7 +2069,13 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     onCreatePerson: createPerson,
     onExpenseStatus: updateExpense,
     onExpenseEdit: editExpense,
+    onPaymentEdit: editPayment,
+    onPaymentRequestEdit: editPaymentRequest,
+    onExpenseAllocationEdit: editExpenseAllocation,
+    onMaterialAllocationEdit: editMaterialAllocation,
     onMaterialRequestStatus: updateMaterialRequest,
+    onMaterialRequestEdit: editMaterialRequest,
+    onMaterialUsageEdit: editMaterialUsage,
     onVisitStatus: updateVisit,
     onVisitCheckIn: checkInVisit,
     onUpdatePerson: updatePerson,

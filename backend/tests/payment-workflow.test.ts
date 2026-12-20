@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { paymentRequests, people, payments, projects, restoreStoreSnapshot, snapshotStore, type Project } from "../src/data/store";
 import { authorizeApiRequest, scopeApiResponse, scopeWorkspaceUpdate } from "../src/features/auth/access";
-import { createPayment } from "../src/features/payments/service";
-import { createPaymentRequest } from "../src/features/payments/request-service";
+import { createPayment, editPayment } from "../src/features/payments/service";
+import { createPaymentRequest, editPaymentRequest } from "../src/features/payments/request-service";
 import { R2StorageError } from "../src/object-storage/r2";
 import type { AuthenticatedSession } from "../src/features/auth/session";
 import type { Request } from "express";
@@ -207,6 +207,118 @@ test("project managers can request payments from clients and record payments acr
 
     const invalidRequest = { project: "Unknown Project", amount: 10 };
     assert.equal(authorizeApiRequest(request("POST", "/api/payment-requests", invalidRequest), projectManager).allowed, false);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("payment edits update linked request totals and pending requests are editable only by authorized senders", async () => {
+  const original = snapshotStore();
+  try {
+    projects.push(project("payment-edit-one", "Payment Edit One", client.name), project("payment-edit-two", "Payment Edit Two", client.name));
+    people.push({
+      id: "payment-edit-client",
+      name: client.name,
+      email: client.email,
+      role: "Client",
+      project: "Payment Edit One"
+    }, {
+      id: "payment-edit-manager",
+      name: projectManager.name,
+      email: projectManager.email,
+      role: "Project Manager",
+      project: "No assigned sites"
+    });
+    const paidRequest = {
+      id: "PAY-REQUEST-PAID",
+      project: "Payment Edit One",
+      amount: 100,
+      requestedBy: owner.name,
+      requestedByEmail: owner.email,
+      requestedByRole: "Owner" as const,
+      requestedAt: new Date().toISOString(),
+      status: "Paid" as const,
+      paidPaymentId: "PAY-EDIT"
+    };
+    const pendingRequest = {
+      id: "PAY-REQUEST-PENDING",
+      project: "Payment Edit One",
+      amount: 80,
+      requestedBy: projectManager.name,
+      requestedByEmail: projectManager.email,
+      requestedByRole: "Project Manager" as const,
+      requestedAt: new Date().toISOString(),
+      status: "Pending" as const
+    };
+    paymentRequests.push(paidRequest, pendingRequest);
+    payments.push({
+      id: "PAY-EDIT",
+      project: "Payment Edit One",
+      amount: 100,
+      method: "Online",
+      recordedBy: owner.name,
+      recordedByRole: "Owner",
+      date: "02 Dec 2026",
+      proofImage: "stored-proof"
+    });
+
+    const editedPayment = await editPayment("PAY-EDIT", {
+      project: "Payment Edit Two",
+      amount: 125.5,
+      method: "Cash",
+      note: "corrected"
+    });
+    assert.equal(editedPayment.status, 200);
+    assert.equal((editedPayment.body.record as typeof payments[number]).project, "Payment Edit Two");
+    assert.equal((editedPayment.body.record as typeof payments[number]).proofImage, undefined);
+    assert.equal((editedPayment.body.request as typeof paymentRequests[number]).project, "Payment Edit Two");
+    assert.equal((editedPayment.body.request as typeof paymentRequests[number]).amount, 125.5);
+    assert.equal((editedPayment.body.request as typeof paymentRequests[number]).editedAt !== undefined, true);
+    assert.equal((await editPayment("PAY-EDIT", {
+      project: "Payment Edit Two",
+      amount: 130,
+      method: "Online"
+    })).status, 400);
+
+    const requestBody: Record<string, unknown> = {
+      project: "Payment Edit Two",
+      amount: 90,
+      dueDate: "2027-01-15",
+      note: "updated request"
+    };
+    assert.deepEqual(authorizeApiRequest(request("PATCH", "/api/payment-requests/PAY-REQUEST-PENDING/edit", requestBody), projectManager), { allowed: true });
+    assert.equal(requestBody.editedBy, projectManager.name);
+    const editedRequest = editPaymentRequest("PAY-REQUEST-PENDING", requestBody);
+    assert.equal(editedRequest.status, 200);
+    assert.equal((editedRequest.body.record as typeof paymentRequests[number]).project, "Payment Edit Two");
+    assert.equal((editedRequest.body.record as typeof paymentRequests[number]).amount, 90);
+    assert.equal((editedRequest.body.record as typeof paymentRequests[number]).editedAt !== undefined, true);
+    assert.equal(editPaymentRequest("PAY-REQUEST-PAID", {
+      project: "Payment Edit Two",
+      amount: 90
+    }).status, 409);
+
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/payments/PAY-EDIT", {
+      project: "Payment Edit Two"
+    }), owner).allowed, true);
+    const managerPaymentEdit: Record<string, unknown> = { project: "Payment Edit Two" };
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/payments/PAY-EDIT", managerPaymentEdit), projectManager).allowed, true);
+    assert.equal(managerPaymentEdit.editedBy, projectManager.name);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/payments/PAY-EDIT", {
+      project: "Payment Edit Two"
+    }), client).allowed, false);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/payment-requests/PAY-REQUEST-PENDING/edit", {
+      project: "Payment Edit Two"
+    }), owner).allowed, true);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/payment-requests/PAY-REQUEST-PENDING/edit", {
+      project: "Payment Edit Two"
+    }), client).allowed, false);
+    assert.equal(scopeWorkspaceUpdate({
+      resource: "payments",
+      project: "Payment Edit Two",
+      previousProject: "Payment Edit One",
+      payment: payments.find((payment) => payment.id === "PAY-EDIT")
+    }, client)?.resource, "payments");
   } finally {
     restoreStoreSnapshot(original);
   }

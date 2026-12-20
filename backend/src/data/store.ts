@@ -64,6 +64,8 @@ export type Payment = {
   recordedByRole: "Owner" | "Project Manager" | "Client";
   date: string;
   createdAt?: string;
+  editedAt?: string;
+  editedBy?: string;
   note?: string;
   proofImage?: string;
 };
@@ -77,6 +79,8 @@ export type PaymentRequest = {
   requestedByRole?: "Owner" | "Project Manager";
   requestedAt: string;
   updatedAt?: string;
+  editedAt?: string;
+  editedBy?: string;
   dueDate?: string;
   note?: string;
   status: "Pending" | "Paid" | "Cancelled";
@@ -92,6 +96,8 @@ export type ExpenseAllocation = {
   paymentMethod?: "Cash" | "Online";
   assignedAt: string;
   createdAt?: string;
+  editedAt?: string;
+  editedBy?: string;
   assignedBy: string;
   receipt?: string;
 };
@@ -131,9 +137,9 @@ export type Activity = {
 export type OwnerAuditLog = { id: string; ownerName: string; ownerEmail: string; action: string; resource: string; target?: string; createdAt: string };
 export type MaterialCategory = { id: string; name: string; createdAt: string; createdBy?: string };
 export type Material = { id: string; material: string; category?: string; project?: string; received: string; used: string; stock: string; lastUpdated: string; updatedAt?: string; submittedBy?: string };
-export type MaterialAllocation = { id: string; material: string; project: string; engineer: string; shared?: boolean; quantity: number; unit: string; usedQuantity: number; returnedQuantity?: number; returnedAt?: string; returnedBy?: string; assignedAt: string; createdAt?: string; assignedBy: string; requestId?: string };
-export type MaterialUsageLog = { id: string; allocationId: string; material: string; project: string; quantity: number; unit: string; engineer: string; loggedBy?: string; note?: string; loggedAt: string };
-export type MaterialRequest = { id: string; material: string; project: string; quantity: string; requestedBy: string; requestedByRole?: "Site Engineer" | "Project Manager"; note?: string; requestedAt: string; status: string; reviewedBy?: string; reviewedAt?: string };
+export type MaterialAllocation = { id: string; material: string; project: string; engineer: string; shared?: boolean; quantity: number; unit: string; usedQuantity: number; returnedQuantity?: number; returnedAt?: string; returnedBy?: string; assignedAt: string; createdAt?: string; editedAt?: string; editedBy?: string; assignedBy: string; requestId?: string };
+export type MaterialUsageLog = { id: string; allocationId: string; material: string; project: string; quantity: number; unit: string; engineer: string; loggedBy?: string; note?: string; loggedAt: string; editedAt?: string };
+export type MaterialRequest = { id: string; material: string; project: string; quantity: string; requestedBy: string; requestedByRole?: "Site Engineer" | "Project Manager"; note?: string; requestedAt: string; status: string; reviewedBy?: string; reviewedAt?: string; editedAt?: string };
 export type WorkRequest = { id: string; project: string; requestedBy: string; requesterEmail: string; description: string; photos: string[]; requestedAt: string; status: "Pending review" | "Approved" | "Declined"; reviewedBy?: string; reviewedByRole?: "Owner" | "Project Manager" | "Site Engineer"; reviewedAt?: string };
 export type AttendanceProof = { image: string; capturedAt: string; latitude: number; longitude: number; accuracy: number; locationName?: string };
 export type AttendanceRegularization = { capturedAt: string; reason: string; regularizedBy: string; regularizedAt: string };
