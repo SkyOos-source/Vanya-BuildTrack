@@ -98,7 +98,7 @@ function isProgressPhotoDownloadRoute(pathname: string) {
 }
 
 function isProjectManagerReportRoute(pathname: string) {
-  return /^\/api\/reports\/(progress|expenses|materials|attendance)$/.test(pathname);
+  return /^\/api\/reports\/(progress|expenses|materials)$/.test(pathname);
 }
 
 function personForSession(session: AuthenticatedSession) {

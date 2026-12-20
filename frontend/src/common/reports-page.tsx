@@ -4,6 +4,7 @@ import { apiFetch } from "./api";
 import { currentMonthKey, formatCurrency, formatMonthLabel, withRetryGuidance } from "./utils";
 import { RecordPagination, useResponsivePageSize } from "./pagination";
 import { ReportBrand } from "./components";
+import type { Role } from "./types";
 
 type ReportType = "progress" | "expenses" | "materials" | "attendance";
 type QuantitySummary = { material: string; quantity: number; unit: string };
@@ -164,12 +165,15 @@ function ReportSummary({ report, records, materialFilter }: { report: MonthlyRep
   </section>;
 }
 
-export function ReportsPage() {
+export function ReportsPage({ role }: { role: Role }) {
   const recordsPerPage = useResponsivePageSize(5, 10);
   const [searchParams, setSearchParams] = useSearchParams();
   const [month, setMonth] = useState(() => isMonthValue(searchParams.get("month")) ? searchParams.get("month")! : currentMonthKey());
   const requestedReportType = isReportType(searchParams.get("report")) ? searchParams.get("report") : null;
-  const reportType = requestedReportType;
+  const reportType = role === "ProjectManager" && requestedReportType === "attendance" ? null : requestedReportType;
+  const visibleReportCards = role === "ProjectManager"
+    ? reportCards.filter((card) => card.type !== "attendance")
+    : reportCards;
   const [report, setReport] = useState<MonthlyReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -194,6 +198,12 @@ export function ReportsPage() {
     nextParams.set("month", month);
     setSearchParams(nextParams);
   };
+  useEffect(() => {
+    if (role !== "ProjectManager" || searchParams.get("report") !== "attendance") return;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("report");
+    setSearchParams(nextParams, { replace: true });
+  }, [role, searchParams, setSearchParams]);
   const closeReport = () => {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("report");
@@ -260,7 +270,7 @@ export function ReportsPage() {
     return <>
       <p className="reports-month-note">Reports default to the current month. Choose a different month inside a report.</p>
       <section className="report-grid">
-        {reportCards.map((card) => <article className="report-card panel" key={card.type}>
+        {visibleReportCards.map((card) => <article className="report-card panel" key={card.type}>
           <span className="report-icon">{card.icon}</span><span className="panel-kicker">{card.kicker}</span>
           <h2>{card.title}</h2><p>{card.description}</p>
           <button className="text-link" type="button" onClick={() => {

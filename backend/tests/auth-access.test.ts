@@ -72,7 +72,7 @@ test("unauthenticated requests are denied and project access is role-scoped", ()
   }
 });
 
-test("project managers can access the same monthly reports as owners", () => {
+test("project managers can access monthly reports except attendance", () => {
   const peopleBefore = [...people];
   try {
     people.splice(0, people.length, {
@@ -83,9 +83,11 @@ test("project managers can access the same monthly reports as owners", () => {
       project: "No assigned sites"
     });
 
-    for (const type of ["progress", "expenses", "materials", "attendance"]) {
+    for (const type of ["progress", "expenses", "materials"]) {
       assert.equal(authorizeApiRequest(request("GET", `/api/reports/${type}`), projectManager).allowed, true);
     }
+    assert.equal(authorizeApiRequest(request("GET", "/api/reports/attendance"), projectManager).allowed, false);
+    assert.equal(authorizeApiRequest(request("GET", "/api/reports/attendance"), owner).allowed, true);
     assert.equal(authorizeApiRequest(request("GET", "/api/reports/project-financials"), projectManager).allowed, false);
   } finally {
     people.splice(0, people.length, ...peopleBefore);
