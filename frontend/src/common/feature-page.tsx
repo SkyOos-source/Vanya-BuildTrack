@@ -51,6 +51,7 @@ function isAssignedToClient(project: Project, client: Person) {
 export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onExpenseEdit, onPaymentEdit, onPaymentRequestEdit, onExpenseAllocationEdit, onMaterialAllocationEdit, onMaterialRequestEdit, onMaterialUsageEdit, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
   const recordsPerPage = useResponsivePageSize(5, 10);
   const expenseMaterialPageSize = recordsPerPage;
+  const materialRecordsPerPage = useResponsivePageSize(5, 10);
   const auditLogsPerPage = useResponsivePageSize(10, 20);
   const workProgressPageSize = useResponsivePageSize(5, 10);
   const [rating, setRating] = useState(5);
@@ -371,25 +372,25 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const canEditMaterialLog = (log: DashboardData["materialUsageLogs"][number]) =>
     sameAssignmentName(log.loggedBy ?? log.engineer, currentUser) &&
     (data.materialAllocations.find((allocation) => allocation.id === log.allocationId)?.returnedQuantity ?? 0) === 0;
-  const currentMaterialCategoryPage = Math.min(materialCategoryPage, Math.max(1, Math.ceil(data.materialCategories.length / expenseMaterialPageSize)));
-  const currentMaterialPage = Math.min(materialPage, Math.max(1, Math.ceil(data.materials.length / expenseMaterialPageSize)));
-  const currentMaterialAssignmentPage = Math.min(materialAssignmentPage, Math.max(1, Math.ceil(materialAssignmentRows.length / expenseMaterialPageSize)));
-  const currentMaterialLogPage = Math.min(materialLogPage, Math.max(1, Math.ceil(visibleMaterialLogs.length / expenseMaterialPageSize)));
+  const currentMaterialCategoryPage = Math.min(materialCategoryPage, Math.max(1, Math.ceil(data.materialCategories.length / materialRecordsPerPage)));
+  const currentMaterialPage = Math.min(materialPage, Math.max(1, Math.ceil(data.materials.length / materialRecordsPerPage)));
+  const currentMaterialAssignmentPage = Math.min(materialAssignmentPage, Math.max(1, Math.ceil(materialAssignmentRows.length / materialRecordsPerPage)));
+  const currentMaterialLogPage = Math.min(materialLogPage, Math.max(1, Math.ceil(visibleMaterialLogs.length / materialRecordsPerPage)));
   const materialCategoryPageRecords = data.materialCategories.slice(
-    (currentMaterialCategoryPage - 1) * expenseMaterialPageSize,
-    currentMaterialCategoryPage * expenseMaterialPageSize
+    (currentMaterialCategoryPage - 1) * materialRecordsPerPage,
+    currentMaterialCategoryPage * materialRecordsPerPage
   );
   const materialPageRecords = data.materials.slice(
-    (currentMaterialPage - 1) * expenseMaterialPageSize,
-    currentMaterialPage * expenseMaterialPageSize
+    (currentMaterialPage - 1) * materialRecordsPerPage,
+    currentMaterialPage * materialRecordsPerPage
   );
   const materialAssignmentPageRecords = materialAssignmentRows.slice(
-    (currentMaterialAssignmentPage - 1) * expenseMaterialPageSize,
-    currentMaterialAssignmentPage * expenseMaterialPageSize
+    (currentMaterialAssignmentPage - 1) * materialRecordsPerPage,
+    currentMaterialAssignmentPage * materialRecordsPerPage
   );
   const materialLogPageRecords = visibleMaterialLogs.slice(
-    (currentMaterialLogPage - 1) * expenseMaterialPageSize,
-    currentMaterialLogPage * expenseMaterialPageSize
+    (currentMaterialLogPage - 1) * materialRecordsPerPage,
+    currentMaterialLogPage * materialRecordsPerPage
   );
   const [ownerAuditLogs, setOwnerAuditLogs] = useState<OwnerAuditLog[]>([]);
   const [auditLogsError, setAuditLogsError] = useState("");
@@ -977,7 +978,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         {data.materialCategories.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Category</th><th>Created by</th><th>Created</th></tr></thead><tbody>
           {materialCategoryPageRecords.map((category) => <tr key={category.id}><td>{category.name}</td><td>{category.createdBy || "—"}</td><td>{new Date(category.createdAt).toLocaleString()}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No material categories have been created yet.</p>}
-        <RecordPagination page={currentMaterialCategoryPage} totalItems={data.materialCategories.length} pageSize={expenseMaterialPageSize} onPageChange={setMaterialCategoryPage} />
+        <RecordPagination page={currentMaterialCategoryPage} totalItems={data.materialCategories.length} pageSize={materialRecordsPerPage} onPageChange={setMaterialCategoryPage} />
       </section>}
       {role === "ProjectManager" && <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">COMPANY MATERIALS</span><h2 className="list-title">Materials available to the company</h2></div><div className="toolbar-actions">
@@ -986,7 +987,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         {data.materials.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Category</th><th>Received</th><th>Used</th><th>In stock</th><th>Last updated</th></tr></thead><tbody>
           {materialPageRecords.map((material) => <tr key={material.id}><td>{material.material}</td><td>{material.category || "—"}</td><td>{material.received}</td><td>{material.used}</td><td>{material.stock}</td><td>{material.lastUpdated}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No company materials have been recorded yet.</p>}
-        <RecordPagination page={currentMaterialPage} totalItems={data.materials.length} pageSize={expenseMaterialPageSize} onPageChange={setMaterialPage} />
+        <RecordPagination page={currentMaterialPage} totalItems={data.materials.length} pageSize={materialRecordsPerPage} onPageChange={setMaterialPage} />
       </section>}
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">ASSIGNED & REQUESTED MATERIALS</span><h2 className="list-title">Assigned and requested materials</h2></div><div className="toolbar-actions">
@@ -998,7 +999,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         {materialAssignmentRows.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Type</th><th>Material</th><th>Project / site</th><th>Quantity / balance</th><th>Submitted by</th><th>Date</th><th>Status</th><th>Note</th><th>Actions</th></tr></thead><tbody>
           {materialAssignmentPageRecords.map((item) => <tr key={item.id}><td>{item.type}</td><td>{item.material}</td><td>{item.project}</td><td>{item.quantity}</td><td>{item.submittedBy}</td><td>{item.date}</td><td><StatusBadge status={item.status} />{(item.request?.editedAt || item.allocation?.editedAt) && <span className="expense-edited-badge">Edited</span>}</td><td>{item.note || "—"}</td><td>{item.canEdit && item.allocation && <button className="icon-button material-edit-button" type="button" aria-label={`Edit material assignment for ${item.material}`} title="Edit assignment" onClick={() => setMaterialAllocationForEdit(item.allocation!)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}{item.canEditRequest && item.request && <button className="icon-button material-edit-button" type="button" aria-label={`Edit material request for ${item.material}`} title="Edit request" onClick={() => setMaterialRequestForEdit(item.request!)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No assigned materials or requests match this filter.</p>}
-        <RecordPagination page={currentMaterialAssignmentPage} totalItems={materialAssignmentRows.length} pageSize={expenseMaterialPageSize} onPageChange={setMaterialAssignmentPage} />
+        <RecordPagination page={currentMaterialAssignmentPage} totalItems={materialAssignmentRows.length} pageSize={materialRecordsPerPage} onPageChange={setMaterialAssignmentPage} />
       </section>
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">MATERIAL LOGS</span><h2 className="list-title">Material usage logs</h2></div><div className="toolbar-actions">
@@ -1008,7 +1009,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         {visibleMaterialLogs.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Material</th><th>Project / site</th><th>Used</th><th>Engineer</th><th>Logged</th><th>Note</th><th>Actions</th></tr></thead><tbody>
           {materialLogPageRecords.map((log) => <tr key={log.id}><td>{log.material}</td><td>{log.project}</td><td>{log.quantity} {log.unit}</td><td>{log.engineer}</td><td>{log.loggedAt}</td><td>{log.note || "—"}{log.editedAt && <span className="expense-edited-badge">Edited</span>}</td><td>{canEditMaterialLog(log) && <button className="icon-button material-edit-button" type="button" aria-label={`Edit material usage for ${log.material}`} title="Edit log" onClick={() => setMaterialLogForEdit(log)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>}</td></tr>)}
         </tbody></table></div> : <p className="people-empty">No material usage logs match this filter.</p>}
-        <RecordPagination page={currentMaterialLogPage} totalItems={visibleMaterialLogs.length} pageSize={expenseMaterialPageSize} onPageChange={setMaterialLogPage} />
+        <RecordPagination page={currentMaterialLogPage} totalItems={visibleMaterialLogs.length} pageSize={materialRecordsPerPage} onPageChange={setMaterialLogPage} />
       </section>
     </>}
     {page === "Attendance" && <AttendancePage data={data} role={role} currentUser={currentUser} onSubmit={onAttendanceSubmit} onRegularize={onAttendanceRegularize} onReviewRequest={onAttendanceRequestReview} onReviewLeaveRequest={onAttendanceLeaveReview} />}
