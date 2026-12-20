@@ -274,6 +274,17 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
     if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path)) {
       const expenseId = path.slice("/api/expenses/".length);
       const expense = expenses.find((item) => item.id === expenseId);
+      if (body.status === undefined) {
+        if (!expense || (expense.entryType !== "log" && expense.status !== "Logged" &&
+          (expense.entryType !== "request" || expense.status !== "Pending review"))) {
+          return { allowed: false, status: 403, error: "Only logged expenses and pending extra-funds requests can be edited." };
+        }
+        const editedProject = typeof body.project === "string" ? body.project : expense.project;
+        if (editedProject && !projectNames.has(editedProject)) {
+          return { allowed: false, status: 403, error: "You can only edit expenses for your assigned projects." };
+        }
+        return { allowed: true };
+      }
       const requester = expense && people.find((person) =>
         sameName(person.name, expense.submittedBy) &&
         (person.role === "Site Engineer" || person.role === "Project Manager")
@@ -565,6 +576,28 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
           body.requireAllocation = true;
         } else if (typeof body.project === "string" && body.project.trim() && !belongsToAssignedProject(session, body.project)) {
           return { allowed: false, status: 403, error: "You can only add records to your assigned projects." };
+        }
+      }
+      return { allowed: true };
+    }
+    if (method === "PATCH" && /^\/api\/expenses\/[^/]+$/.test(path)) {
+      const expense = expenses.find((item) => item.id === path.slice("/api/expenses/".length));
+      if (!expense || !sameName(expense.submittedBy, session.name) ||
+        (expense.entryType !== "log" && expense.status !== "Logged" &&
+          (expense.entryType !== "request" || expense.status !== "Pending review"))) {
+        return { allowed: false, status: 403, error: "You can only edit your own logged expenses and pending extra-funds requests." };
+      }
+      const editedProject = typeof body.project === "string" ? body.project : expense.project;
+      if (editedProject && !projectNames.has(editedProject)) {
+        return { allowed: false, status: 403, error: "You can only edit expenses for your assigned projects." };
+      }
+      if (expense.allocationId) {
+        const allocation = expenseAllocations.find((item) =>
+          item.id === expense.allocationId && sameName(item.engineer, session.name) &&
+          (item.assigneeRole ?? "Site Engineer") === "Site Engineer"
+        );
+        if (!allocation) {
+          return { allowed: false, status: 403, error: "You can only edit expenses charged to your own assigned funds." };
         }
       }
       return { allowed: true };

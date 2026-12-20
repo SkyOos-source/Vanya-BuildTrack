@@ -14,13 +14,19 @@ import { ReportsPage } from "./reports-page";
 import { getProjectEngineers, sameAssignmentName } from "./project-assignments";
 import { RecordPagination, useResponsivePageSize } from "./pagination";
 
-export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
+export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string) => Promise<boolean>; onExpenseEdit: (expense: Expense, changes: { project: string; description: string; amount: number; attachments?: string[] }) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
 
 function localDateKey(value?: string) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function formatAllocationTimestamp(allocation: ExpenseAllocation) {
+  return allocation.createdAt
+    ? new Date(allocation.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    : allocation.assignedAt;
 }
 
 function progressPhotoDownloadName(item: Activity, photoIndex: number) {
@@ -42,13 +48,15 @@ function isAssignedToClient(project: Project, client: Person) {
   return sameAssignmentName(project.client, client.name) || sameAssignmentName(project.name, client.project);
 }
 
-export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
+export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onExpenseEdit, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
   const recordsPerPage = useResponsivePageSize(5, 10);
   const auditLogsPerPage = useResponsivePageSize(10, 20);
   const workProgressPageSize = useResponsivePageSize(5, 10);
   const [rating, setRating] = useState(5);
   const [expenseForApproval, setExpenseForApproval] = useState<Expense | null>(null);
   const [expenseApprovalBusy, setExpenseApprovalBusy] = useState(false);
+  const [expenseForEdit, setExpenseForEdit] = useState<Expense | null>(null);
+  const [expenseEditBusy, setExpenseEditBusy] = useState(false);
   const [workProgressDate, setWorkProgressDate] = useState("");
   const [workProgressProject, setWorkProgressProject] = useState("All");
   const [workProgressMember, setWorkProgressMember] = useState("All");
@@ -120,6 +128,31 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       onToast(withRetryGuidance(error instanceof Error ? error.message : "Could not prepare the payment image."));
     } finally {
       setExpenseApprovalBusy(false);
+    }
+  };
+  const submitExpenseEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!expenseForEdit || expenseEditBusy) return;
+    const form = new FormData(event.currentTarget);
+    const files = form.getAll("attachments").filter((file): file is File => file instanceof File && file.size > 0);
+    if (files.length > 5 || files.some((file) => !file.type.startsWith("image/"))) {
+      onToast("Choose up to five image attachments.");
+      return;
+    }
+    setExpenseEditBusy(true);
+    try {
+      const attachments = files.length ? await Promise.all(files.map((file) => compressImageFile(file))) : undefined;
+      const changes = {
+        project: String(form.get("project") ?? ""),
+        description: String(form.get("description") ?? "").trim(),
+        amount: Number(form.get("amount")),
+        ...(attachments ? { attachments } : {})
+      };
+      if (await onExpenseEdit(expenseForEdit, changes)) setExpenseForEdit(null);
+    } catch (error) {
+      onToast(withRetryGuidance(error instanceof Error ? error.message : "Could not prepare the expense attachments."));
+    } finally {
+      setExpenseEditBusy(false);
     }
   };
   const submitClientFeedback = async (event: FormEvent<HTMLFormElement>) => {
@@ -374,7 +407,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const filteredExpenseAllocations = visibleExpenseAllocations.filter((allocation) => {
     if ((role === "Owner" || role === "ProjectManager") && allocationAssigneeFilter !== "All" &&
       `${allocation.assigneeRole ?? "Site Engineer"}:${allocation.engineer}` !== allocationAssigneeFilter) return false;
-    if (role === "Owner" && allocationDateFilter && localDateKey(allocation.assignedAt) !== allocationDateFilter) return false;
+    if ((role === "Owner" || role === "ProjectManager") && allocationDateFilter && localDateKey(allocation.assignedAt) !== allocationDateFilter) return false;
     return true;
   });
   const totalAssignedFunds = personalExpenseAllocations.reduce((total, allocation) => total + allocation.amount, 0);
@@ -386,6 +419,17 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const fundRequests = visibleExpenses.filter((expense) => !isLoggedExpense(expense));
   const canReviewFundRequest = (expense: Expense) =>
     role === "Owner" || role === "ProjectManager" && !sameAssignmentName(expense.submittedBy, currentUser);
+  const canEditExpense = (expense: Expense) => {
+    const editable = isLoggedExpense(expense) || expense.entryType === "request" && expense.status === "Pending review";
+    if (!editable) return false;
+    if (role === "Owner") return true;
+    if (role === "Employee") return sameAssignmentName(expense.submittedBy, currentUser);
+    if (role === "ProjectManager") {
+      return sameAssignmentName(expense.submittedBy, currentUser) ||
+        Boolean(expense.project && projects.some((project) => project.name === expense.project));
+    }
+    return false;
+  };
   const filteredExpenses = visibleExpenses.filter(isLoggedExpense).filter((item) => {
     if (expenseProjectFilter !== "All" && item.project !== expenseProjectFilter) return false;
     if ((role === "Owner" || role === "ProjectManager") && expenseMemberFilter !== "All" &&
@@ -686,7 +730,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         <RecordPagination page={currentPaymentPage} totalItems={filteredPayments.length} pageSize={recordsPerPage} onPageChange={setPaymentPage} />
       </section>
     </>}
-    {(role === "Employee" || role === "ProjectManager") && page === "Expenses" && <section className="financial-summary-card engineer-expense-summary" aria-label="Your expense summary">
+    {role === "Employee" && page === "Expenses" && <section className="financial-summary-card engineer-expense-summary" aria-label="Your expense summary">
       <div className="financial-summary-top">
         <div><span>Total funds</span><strong>{formatCurrency(totalAssignedFunds)}</strong></div>
         <div className="engineer-expense-summary-spent"><span>Spent (logged expenses)</span><strong>{formatCurrency(totalLoggedExpenses)}</strong></div>
@@ -713,33 +757,31 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         </div> : <div className="inline-empty">No team members are available.</div>}
       </section>}
       <section className="panel feature-panel">
-        <div className="list-toolbar"><div><span className="panel-kicker">ASSIGNED SPENDING</span><h2 className="list-title">{role === "Owner" ? "Team member fund allocations" : role === "ProjectManager" ? "Funds assigned by you or to you" : "Your assigned funds"}</h2></div>
+        <div className="list-toolbar"><div><span className="panel-kicker">ASSIGNED SPENDING</span><h2 className="list-title">{role === "Employee" ? "Your assigned funds" : "Team member fund allocations"}</h2></div>
           <div className="toolbar-actions">
             {(role === "Owner" || role === "ProjectManager") && <select className="select-button" aria-label="Filter fund allocations by team member" value={allocationAssigneeFilter} onChange={(event) => setAllocationAssigneeFilter(event.target.value)}>
               <option value="All">All team members</option>
               {allocationAssignees.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>}
-            {role === "Owner" && <label className="work-progress-date-filter"><DateInput aria-label="Filter fund allocations by date" value={allocationDateFilter} onChange={(event) => setAllocationDateFilter(event.target.value)} onClear={() => setAllocationDateFilter("")} /></label>}
+            {(role === "Owner" || role === "ProjectManager") && <label className="work-progress-date-filter"><DateInput aria-label="Filter fund allocations by date" value={allocationDateFilter} onChange={(event) => setAllocationDateFilter(event.target.value)} onClear={() => setAllocationDateFilter("")} /></label>}
             {(role === "Owner" || role === "ProjectManager") && <button className="button button-outline" onClick={() => onCreate("expense-allocation")}>＋ Assign funds</button>}
             {role === "Employee" && <button className="button button-outline" onClick={() => onCreate("expense-allocation")}>＋ Add funds</button>}
           </div>
         </div>
-        {(role === "Employee" || role === "ProjectManager") && <p className="feature-subtitle">{role === "ProjectManager" ? "Review funds assigned to you and the team allocations you have made." : "Review the funds assigned to you. Expenses must be logged against your available allocation."}</p>}
+        {role === "Employee" && <p className="feature-subtitle">Review the funds assigned to you. Expenses must be logged against your available allocation.</p>}
         {filteredExpenseAllocations.length ? <div className="project-details-list">{allocationPageRecords.map((allocation) => <article key={allocation.id}>
-          <div><strong>{role === "Owner"
-            ? `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"}${allocation.project ? ` · ${allocation.project}` : ""}`
-            : role === "ProjectManager"
-              ? `${isPersonalProjectManagerAllocation(allocation) ? "Assigned to you" : `Assigned to ${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"}`} · ${allocation.assignedAt}${allocation.project ? ` · ${allocation.project}` : ""}`
-              : `Assigned ${allocation.assignedAt}${allocation.project ? ` · ${allocation.project}` : ""}`}</strong><span>{formatCurrency(allocation.spentAmount)} spent · {formatCurrency(allocation.remainingAmount)} remaining</span></div>
+          <div><strong>{role !== "Employee"
+            ? `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"} · ${formatAllocationTimestamp(allocation)}${allocation.project ? ` · ${allocation.project}` : ""}`
+            : `Assigned ${formatAllocationTimestamp(allocation)}${allocation.project ? ` · ${allocation.project}` : ""}`}</strong><span>{formatCurrency(allocation.spentAmount)} spent · {formatCurrency(allocation.remainingAmount)} remaining</span></div>
           <div><strong>{formatCurrency(allocation.amount)}</strong>{allocation.receipt && <ImageAttachments images={[allocation.receipt]} label={`${allocation.engineer} fund allocation receipt`} />}</div>
-        </article>)}</div> : <div className="inline-empty">{role === "Owner" ? allocationDateFilter ? "No fund allocations match these filters." : allocationAssigneeFilter === "All" ? "No funds have been assigned to team members yet." : "No funds have been assigned to this team member yet." : role === "ProjectManager" ? "No funds have been assigned by you or to you yet." : "No funds have been assigned to you yet."}</div>}
+        </article>)}</div> : <div className="inline-empty">{role === "Owner" || role === "ProjectManager" ? allocationDateFilter ? "No fund allocations match these filters." : allocationAssigneeFilter === "All" ? "No funds have been assigned to team members yet." : "No funds have been assigned to this team member yet." : "No funds have been assigned to you yet."}</div>}
         <RecordPagination page={currentAllocationPage} totalItems={filteredExpenseAllocations.length} pageSize={recordsPerPage} onPageChange={setAllocationPage} />
       </section>
       <section className="panel feature-panel">
         <div className="list-toolbar"><div><span className="panel-kicker">FUND REQUESTS</span><h2 className="list-title">{role === "Employee" ? "Your fund requests" : "Team member fund requests"}</h2></div>
           {(role === "Employee" || role === "ProjectManager") && <button className="button button-outline" onClick={() => onCreate("expense")}>＋ Request extra funds</button>}
         </div>
-        <ExpenseRows expenses={fundRequestPageRecords} detailed onApprove={role === "Owner" || role === "ProjectManager" ? setExpenseForApproval : undefined} onDecline={role === "Owner" || role === "ProjectManager" ? (expense) => { void onExpenseStatus(expense, "Declined"); } : undefined} canReview={canReviewFundRequest} />
+        <ExpenseRows expenses={fundRequestPageRecords} detailed onApprove={role === "Owner" || role === "ProjectManager" ? setExpenseForApproval : undefined} onDecline={role === "Owner" || role === "ProjectManager" ? (expense) => { void onExpenseStatus(expense, "Declined"); } : undefined} onEdit={setExpenseForEdit} canReview={canReviewFundRequest} canEdit={canEditExpense} />
         <RecordPagination page={currentFundRequestPage} totalItems={fundRequests.length} pageSize={recordsPerPage} onPageChange={setFundRequestPage} />
       </section>
       <section className="panel feature-panel">
@@ -756,7 +798,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
             {role === "Owner" && <button className="button button-primary" onClick={() => onCreate("expense-log")}>＋ Log expense</button>}
           </div>
         </div>
-        <ExpenseRows expenses={expensePageRecords} detailed />
+        <ExpenseRows expenses={expensePageRecords} detailed onEdit={setExpenseForEdit} canEdit={canEditExpense} />
         <RecordPagination page={currentExpensePage} totalItems={filteredExpenses.length} pageSize={recordsPerPage} onPageChange={setExpensePage} />
       </section>
     </>}
@@ -933,6 +975,22 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         <div className="modal-heading"><div><span className="panel-kicker">CONFIRM DELETE</span><h2 id="delete-confirm-title">Remove {personPendingDeletion.name}?</h2></div><button className="icon-button modal-close" aria-label="Cancel delete" onClick={() => setPersonPendingDeletion(null)}>×</button></div>
         <p id="delete-confirm-description">{personPendingDeletion.role === "Site Engineer" ? "This will remove the engineer from your team list and revoke their sign-in access. This action cannot be undone." : personPendingDeletion.role === "Project Manager" ? "This will remove the project manager from your team list and revoke their sign-in access. This action cannot be undone." : "This will remove the client from your team list and revoke their sign-in access. This action cannot be undone."}</p>
         <div className="modal-actions"><button className="button button-outline" onClick={() => setPersonPendingDeletion(null)}>Cancel</button><button className="button button-danger" onClick={() => { const person = personPendingDeletion; setPersonPendingDeletion(null); if (selectedEngineerId === person.id) setSelectedEngineerId(null); if (selectedProjectManagerId === person.id) setSelectedProjectManagerId(null); if (selectedClientId === person.id) setSelectedClientId(null); onRemovePerson(person); }}>{personPendingDeletion.role === "Site Engineer" ? "Delete engineer" : personPendingDeletion.role === "Project Manager" ? "Delete project manager" : "Delete client"}</button></div>
+      </section>
+    </div>}
+    {expenseForEdit && <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!expenseEditBusy && event.target === event.currentTarget) setExpenseForEdit(null); }}>
+      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="expense-edit-title">
+        <div className="modal-heading"><div><span className="panel-kicker">{isLoggedExpense(expenseForEdit) ? "LOGGED EXPENSE" : "EXTRA FUNDS REQUEST"}</span><h2 id="expense-edit-title">Edit expense</h2></div><button className="icon-button modal-close" type="button" aria-label="Close dialog" disabled={expenseEditBusy} onClick={() => setExpenseForEdit(null)}>×</button></div>
+        <form onSubmit={(event) => void submitExpenseEdit(event)}>
+          <label>Project<select name="project" required={isLoggedExpense(expenseForEdit)} defaultValue={expenseForEdit.project ?? ""}>
+            {!isLoggedExpense(expenseForEdit) && <option value="">No project</option>}
+            {projects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}
+          </select></label>
+          <label>Expense description<input name="description" defaultValue={expenseForEdit.description} required /></label>
+          <label>Amount (INR)<input name="amount" type="number" min="0.01" step="0.01" defaultValue={expenseForEdit.amount} required /></label>
+          {((expenseForEdit.attachments?.length ?? 0) > 0 || expenseForEdit.attachment) && <div><small>Current receipt(s)</small><ImageAttachments images={expenseForEdit.attachments?.length ? expenseForEdit.attachments : [expenseForEdit.attachment!]} label={`${expenseForEdit.description} receipt`} /></div>}
+          <label>Replace receipt photos (optional)<input name="attachments" type="file" accept="image/*" multiple disabled={expenseEditBusy} /><small>Choose up to five new images. Leave empty to keep the current receipt(s).</small></label>
+          <div className="modal-actions"><button className="button button-outline" type="button" disabled={expenseEditBusy} onClick={() => setExpenseForEdit(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={expenseEditBusy}>{expenseEditBusy ? "Saving…" : "Save changes"}</button></div>
+        </form>
       </section>
     </div>}
     {expenseForApproval && <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!expenseApprovalBusy && event.target === event.currentTarget) setExpenseForApproval(null); }}>

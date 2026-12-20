@@ -225,6 +225,9 @@ test("project managers can review other team members' extra-funds requests and s
     const managerRequest = managerRequestResult.body.record;
     const ownRequest = ownRequestResult.body.record;
 
+    assert.equal(authorizeApiRequest(request("PATCH", `/api/expenses/${ownRequest.id}`, { amount: 350 }), manager).allowed, true);
+    assert.equal(authorizeApiRequest(request("PATCH", `/api/expenses/${engineerRequest.id}`, { amount: 175 }), manager).allowed, true);
+
     const engineerApproval = { status: "Approved", assignedBy: "Forged" };
     assert.equal(authorizeApiRequest(request("PATCH", `/api/expenses/${engineerRequest.id}`, engineerApproval), manager).allowed, true);
     assert.equal(engineerApproval.assignedBy, manager.name);

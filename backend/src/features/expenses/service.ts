@@ -181,6 +181,76 @@ export async function updateExpense(id: string, body: any, uploadImage: typeof u
   body = validation.value;
   const expense = expenses.find((item) => item.id === id);
   if (!expense) return failure(404, "Expense not found.");
+  if (body?.status === undefined) {
+    const isLog = expense.entryType === "log" || expense.status === "Logged";
+    if (!isLog && (expense.entryType !== "request" || expense.status !== "Pending review")) {
+      return failure(400, "Only logged expenses and pending extra-funds requests can be edited.");
+    }
+
+    const description = readText(body?.description);
+    const amount = readPositiveCurrencyAmount(body?.amount);
+    const project = (body?.project === undefined ? expense.project : readText(body.project)) ?? undefined;
+    if (!description || amount === null) {
+      return failure(400, "Expense description and a positive amount with no more than two decimal places are required.");
+    }
+    if ((project && !projects.some((item) => item.name === project)) || (isLog && !project)) {
+      return failure(400, "Select an existing project for this expense.");
+    }
+
+    let updatedAttachments = expense.attachments?.length
+      ? [...expense.attachments]
+      : expense.attachment ? [expense.attachment] : [];
+    if (body?.attachments !== undefined || body?.attachment !== undefined) {
+      const attachmentValues = body.attachments === undefined
+        ? body.attachment ? [body.attachment] : []
+        : body.attachments;
+      if (!Array.isArray(attachmentValues) || attachmentValues.length > 5) {
+        return failure(400, "Up to five image attachments are allowed.");
+      }
+      const attachments = attachmentValues.map(readCompressedImage);
+      if (attachments.some((attachment) => !attachment)) {
+        return failure(400, "Expense attachments must be valid images.");
+      }
+      updatedAttachments = [];
+      for (const attachment of attachments) {
+        if (!attachment) continue;
+        try {
+          updatedAttachments.push(await uploadImage(attachment, "expenses"));
+        } catch (error) {
+          return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Expense attachment could not be uploaded.");
+        }
+      }
+    }
+
+    const allocation = isLog && expense.allocationId
+      ? expenseAllocations.find((item) => item.id === expense.allocationId)
+      : undefined;
+    if (isLog && expense.allocationId && (!allocation ||
+      allocation.engineer.toLowerCase() !== expense.submittedBy.toLowerCase() ||
+      (allocation.project && allocation.project !== project && allocation.assigneeRole !== "Project Manager"))) {
+      return failure(400, "The expense must remain attached to its assigned project funds.");
+    }
+    if (isLog && updatedAttachments.length === 0) {
+      return failure(400, "Attach at least one receipt image before logging an expense.");
+    }
+
+    expense.description = description;
+    expense.amount = amount;
+    expense.project = project;
+    expense.updatedAt = new Date().toISOString();
+    expense.editedAt = expense.updatedAt;
+    if (updatedAttachments.length) {
+      expense.attachment = updatedAttachments[0];
+      expense.attachments = updatedAttachments;
+    } else {
+      delete expense.attachment;
+      delete expense.attachments;
+    }
+    return result({
+      record: expense,
+      ...(allocation ? { allocation: allocationTotals(allocation) } : {})
+    });
+  }
   if (expense.entryType === "log" || expense.status === "Logged") {
     return failure(400, "Logged expenses are recorded immediately and do not require approval.");
   }

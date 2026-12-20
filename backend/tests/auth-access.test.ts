@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Request } from "express";
-import { attendance, attendanceLeaveRequests, attendanceRegularizationRequests, expenseAllocations, feedback, materialAllocations, materialRequests, materialUsageLogs, ownerAccounts, ownerProfiles, paymentRequests, people, projects, quotations, siteVisits, type Attendance, type AttendanceLeaveRequest, type AttendanceRegularizationRequest, type Project, type Quote } from "../src/data/store";
+import { attendance, attendanceLeaveRequests, attendanceRegularizationRequests, expenseAllocations, expenses, feedback, materialAllocations, materialRequests, materialUsageLogs, ownerAccounts, ownerProfiles, paymentRequests, people, projects, quotations, siteVisits, type Attendance, type AttendanceLeaveRequest, type AttendanceRegularizationRequest, type Project, type Quote } from "../src/data/store";
 import { authorizeApiRequest, scopeApiResponse, scopeWorkspaceUpdate } from "../src/features/auth/access";
 import type { AuthenticatedSession } from "../src/features/auth/session";
 import { createAttendanceLeaveRequest, listAttendanceLeaveRequests, reviewAttendanceLeaveRequest } from "../src/features/attendance/service";
@@ -723,6 +723,7 @@ test("engineers can only log expenses against their own funds and assigned proje
   const projectsBefore = [...projects];
   const peopleBefore = [...people];
   const allocationsBefore = [...expenseAllocations];
+  const expensesBefore = [...expenses];
   try {
     projects.splice(0, projects.length,
       project("p1", "Alpha", employee.name, client.name),
@@ -759,10 +760,50 @@ test("engineers can only log expenses against their own funds and assigned proje
     const anotherRequest = { submittedBy: "Another Engineer", entryType: "request" };
     const scopedExpenses = scopeApiResponse("/api/expenses", [ownRequest, anotherRequest], employee) as typeof ownRequest[];
     assert.deepEqual(scopedExpenses, [ownRequest]);
+    expenses.splice(0, expenses.length,
+      {
+        id: "own-logged-expense",
+        project: "Alpha",
+        category: "Other",
+        description: "Receipt",
+        amount: 25,
+        date: "16 Nov 2026",
+        submittedBy: employee.name,
+        status: "Logged",
+        entryType: "log",
+        allocationId: "allocation-e1"
+      },
+      {
+        id: "own-fund-request",
+        category: "Other",
+        description: "Additional funds",
+        amount: 50,
+        date: "16 Nov 2026",
+        submittedBy: employee.name,
+        status: "Pending review",
+        entryType: "request"
+      },
+      {
+        id: "other-logged-expense",
+        project: "Beta",
+        category: "Other",
+        description: "Other receipt",
+        amount: 25,
+        date: "16 Nov 2026",
+        submittedBy: "Another Engineer",
+        status: "Logged",
+        entryType: "log"
+      }
+    );
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/expenses/own-logged-expense", { amount: 30 }), employee).allowed, true);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/expenses/own-fund-request", { amount: 60 }), employee).allowed, true);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/expenses/other-logged-expense", { amount: 30 }), employee).allowed, false);
+    assert.equal(authorizeApiRequest(request("PATCH", "/api/expenses/own-logged-expense", { project: "Beta" }), employee).allowed, false);
   } finally {
     projects.splice(0, projects.length, ...projectsBefore);
     people.splice(0, people.length, ...peopleBefore);
     expenseAllocations.splice(0, expenseAllocations.length, ...allocationsBefore);
+    expenses.splice(0, expenses.length, ...expensesBefore);
   }
 });
 

@@ -52,16 +52,53 @@ export function ImageAttachments({ images, label }: { images: string[]; label: s
   </>;
 }
 
-export function ExpenseRows({ expenses, detailed = false, onApprove, onDecline, canReview }: { expenses: Expense[]; detailed?: boolean; onApprove?: (expense: Expense) => void; onDecline?: (expense: Expense) => void; canReview?: (expense: Expense) => boolean }) {
+export function ExpenseRows({ expenses, detailed = false, onApprove, onDecline, onEdit, canReview, canEdit }: { expenses: Expense[]; detailed?: boolean; onApprove?: (expense: Expense) => void; onDecline?: (expense: Expense) => void; onEdit?: (expense: Expense) => void; canReview?: (expense: Expense) => boolean; canEdit?: (expense: Expense) => boolean }) {
   if (!expenses.length) return <div className="inline-empty">No expenses to show yet.</div>;
+  const formatExpenseTimestamp = (expense: Expense) => {
+    const timestamp = expense.createdAt ?? expense.updatedAt;
+    return timestamp
+      ? new Date(timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+      : expense.date;
+  };
   const imagesForExpense = (expense: Expense) => expense.attachments?.length
     ? expense.attachments
     : expense.attachment ? [expense.attachment] : [];
   return <>
     <div className={`expense-list ${detailed ? "expense-list-detailed" : ""}`}>{expenses.map((expense) => {
       const needsReview = expense.entryType !== "log" && expense.status === "Pending review";
+      const canShowEdit = detailed && onEdit && (!canEdit || canEdit(expense));
+      const canShowReview = detailed && needsReview && onApprove && onDecline && (!canReview || canReview(expense));
       const attachments = imagesForExpense(expense);
-      return <div className="expense-row" key={expense.id}><span className={`expense-icon ${expense.category === "Labour" ? "expense-labour" : ""}`}>{expense.category === "Materials" ? "◈" : expense.category === "Labour" ? "♙" : "▧"}</span><div className="expense-main"><strong>{expense.description}</strong><span>{expense.project ? `${expense.project} · ` : ""}{expense.submittedBy}</span><ImageAttachments images={attachments} label={`${expense.description}${expense.project ? ` · ${expense.project}` : ""}`} />{expense.approvalReceipt && <ImageAttachments images={[expense.approvalReceipt]} label={`${expense.description} payment proof`} />}</div><time>{expense.date.split(" ").slice(0, 2).join(" ")}</time><strong className="expense-amount">{formatCurrency(expense.amount)}</strong><StatusBadge status={expense.status} />{detailed && needsReview && onApprove && onDecline && (!canReview || canReview(expense)) && <div className="inline-actions expense-review-actions"><button onClick={() => onApprove(expense)}>Approve</button><button onClick={() => onDecline(expense)}>Decline</button></div>}</div>;
+      const timestamp = formatExpenseTimestamp(expense);
+      return <div className="expense-row" key={expense.id}>
+        <span className={`expense-icon ${expense.category === "Labour" ? "expense-labour" : ""}`}>{expense.category === "Materials" ? "◈" : expense.category === "Labour" ? "♙" : "▧"}</span>
+        <div className="expense-main">
+          <strong>{expense.description}</strong>
+          <span>{expense.project ? `${expense.project} · ` : ""}{expense.submittedBy}</span>
+          <time className="expense-mobile-time">{timestamp}</time>
+          <ImageAttachments images={attachments} label={`${expense.description}${expense.project ? ` · ${expense.project}` : ""}`} />
+          {expense.approvalReceipt && <ImageAttachments images={[expense.approvalReceipt]} label={`${expense.description} payment proof`} />}
+        </div>
+        <time className="expense-row-time">{timestamp}</time>
+        <strong className="expense-amount">{formatCurrency(expense.amount)}</strong>
+        <div className="expense-row-status">
+          <StatusBadge status={expense.status} />
+          {expense.editedAt && <span className="expense-edited-badge">Edited</span>}
+        </div>
+        {canShowReview && <div className="inline-actions expense-record-actions">
+          <button onClick={() => onApprove?.(expense)}>Approve</button>
+          <button onClick={() => onDecline?.(expense)}>Decline</button>
+        </div>}
+        {canShowEdit && <button
+          className="icon-button expense-edit-icon"
+          type="button"
+          aria-label={`Edit expense ${expense.description}`}
+          title="Edit expense"
+          onClick={() => onEdit?.(expense)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg>
+        </button>}
+      </div>;
     })}</div>
   </>;
 }

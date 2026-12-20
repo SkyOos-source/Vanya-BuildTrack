@@ -44,6 +44,7 @@ export type Expense = {
   date: string;
   createdAt?: string;
   updatedAt?: string;
+  editedAt?: string;
   submittedBy: string;
   status: string;
   attachment?: string;

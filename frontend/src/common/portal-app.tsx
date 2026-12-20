@@ -1303,6 +1303,40 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     }
   };
 
+  const editExpense = async (
+    expense: Expense,
+    changes: { project: string; description: string; amount: number; attachments?: string[] }
+  ): Promise<boolean> => {
+    const release = acquireMutation(`expense:${expense.id}`);
+    if (!release) return false;
+    try {
+      const response = await apiFetch(`/api/expenses/${expense.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes)
+      });
+      const result = await response.json() as { record?: Expense; allocation?: ExpenseAllocation; error?: string };
+      if (!response.ok || !result.record) throw new Error(result.error || `Expense update failed (${response.status})`);
+      setData((current) => ({
+        ...current,
+        expenses: current.expenses.map((item) => item.id === expense.id ? result.record! : item),
+        ...(result.allocation ? {
+          expenseAllocations: current.expenseAllocations.map((item) =>
+            item.id === result.allocation!.id ? result.allocation! : item
+          )
+        } : {})
+      }));
+      showToast("Expense updated. Fund balances recalculated.");
+      return true;
+    } catch (error) {
+      console.error("Unable to edit expense:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not update expense."));
+      return false;
+    } finally {
+      release?.();
+    }
+  };
+
   const restoreSiteMaterials = async (project: string, material: string, unit: string) => {
     const release = acquireMutation(`material-restore:${project}:${material}:${unit}`);
     if (!release) return;
@@ -1829,6 +1863,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
     onEditProject: editProject,
     onCreatePerson: createPerson,
     onExpenseStatus: updateExpense,
+    onExpenseEdit: editExpense,
     onMaterialRequestStatus: updateMaterialRequest,
     onVisitStatus: updateVisit,
     onVisitCheckIn: checkInVisit,

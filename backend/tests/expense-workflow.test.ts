@@ -139,6 +139,18 @@ test("allocated funds are reduced only by logged project expenses", async () => 
     assert.equal((approvalResult.body as { error: string }).error, "Logged expenses are recorded immediately and do not require approval.");
     assert.equal(expenses.find((expense) => expense.id === loggedRecord.id)?.status, "Logged");
 
+    const editedLog = await updateExpense(loggedRecord.id, {
+      project: "Expense Test Project",
+      description: "Updated cement purchase",
+      amount: 450
+    });
+    assert.equal(editedLog.status, 200);
+    assert.equal((editedLog.body as { record: { editedAt?: string; amount: number; description: string } }).record.amount, 450);
+    assert.equal((editedLog.body as { record: { editedAt?: string; amount: number; description: string } }).record.description, "Updated cement purchase");
+    assert.ok((editedLog.body as { record: { editedAt?: string } }).record.editedAt);
+    assert.equal((editedLog.body as { allocation: { remainingAmount: number } }).allocation.remainingAmount, 550);
+    assert.equal(listExpenseAllocations("Expense Test Engineer")[0].remainingAmount, 550);
+
     const overspendResult = await createExpense({
       project: "Expense Test Project",
       description: "Overspend",
@@ -149,7 +161,7 @@ test("allocated funds are reduced only by logged project expenses", async () => 
       attachment: sampleImage
     }, async () => "https://images.example.test/expense.jpg");
     assert.equal(overspendResult.status, 201);
-    assert.equal(listExpenseAllocations("Expense Test Engineer").find((item) => item.id === allocation.id)?.remainingAmount, -100);
+    assert.equal(listExpenseAllocations("Expense Test Engineer").find((item) => item.id === allocation.id)?.remainingAmount, -150);
     assert.equal(expenses.filter((expense) => expense.description === "Overspend").length, 1);
 
     const additionalAllocationResult = await createExpenseAllocation({ engineer: "Expense Test Engineer", amount: 50 });
@@ -157,8 +169,8 @@ test("allocated funds are reduced only by logged project expenses", async () => 
     const additionalAllocation = additionalAllocationResult.body.record as { id: string; remainingAmount: number };
     assert.equal(additionalAllocation.remainingAmount, 50);
     const allocationBalances = listExpenseAllocations("Expense Test Engineer");
-    assert.equal(allocationBalances.find((item) => item.id === allocation.id)?.remainingAmount, -100);
-    assert.equal(allocationBalances.reduce((total, item) => total + item.remainingAmount, 0), -50);
+    assert.equal(allocationBalances.find((item) => item.id === allocation.id)?.remainingAmount, -150);
+    assert.equal(allocationBalances.reduce((total, item) => total + item.remainingAmount, 0), -100);
 
     const decimalAllocationResult = await createExpenseAllocation({ engineer: "Expense Test Engineer", amount: 0.3 });
     assert.equal(decimalAllocationResult.status, 201);
@@ -222,6 +234,13 @@ test("approving an extra-funds request requires payment evidence and leaves bala
     });
     assert.equal(request.status, 201);
     const record = request.body.record as { id: string; status: string };
+    const editedRequest = await updateExpense(record.id, {
+      description: "Updated additional site funds",
+      amount: 275
+    });
+    assert.equal(editedRequest.status, 200);
+    assert.equal((editedRequest.body as { record: { amount: number; updatedAt?: string } }).record.amount, 275);
+    assert.ok((editedRequest.body as { record: { updatedAt?: string } }).record.updatedAt);
     const approval = await updateExpense(record.id, { status: "Approved" });
     assert.equal(approval.status, 400);
     assert.equal((approval.body as { error: string }).error, "Upload a valid payment image before approving this extra-funds request.");
@@ -234,8 +253,8 @@ test("approving an extra-funds request requires payment evidence and leaves bala
     }, async () => "https://images.example.test/payment-proof.jpg");
     assert.equal(approved.status, 200);
     const allocation = (approved.body as { allocation: { amount: number; remainingAmount: number; receipt: string } }).allocation;
-    assert.equal(allocation.amount, 250);
-    assert.equal(allocation.remainingAmount, 250);
+    assert.equal(allocation.amount, 275);
+    assert.equal(allocation.remainingAmount, 275);
     assert.equal(allocation.receipt, "https://images.example.test/payment-proof.jpg");
     assert.equal(expenses.find((expense) => expense.id === record.id)?.status, "Approved");
     assert.equal(expenses.find((expense) => expense.id === record.id)?.project, undefined);
