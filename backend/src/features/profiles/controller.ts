@@ -31,8 +31,10 @@ export class ProfilesController extends ApiController {
 
   @Patch("me")
   public async updateMe(@Query() role: string, @Query() email: string, @Request() request: ExpressRequest, @Body() body: unknown): Promise<any> {
-    const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
-    return this.respond(await updateMyProfile(role, email, body, session));
+    const authorization = request.get("authorization");
+    const cookie = request.get("cookie");
+    const session = authenticateBearerHeader(authorization, cookie);
+    return this.respond(await updateMyProfile(role, email, body, session, authorization, cookie));
   }
 
   @Get("owners")

@@ -6,6 +6,7 @@ import {
   ownerProfiles,
   ownerAccounts,
   people,
+  pushSubscriptions,
   readCompressedImage,
   readText,
   saveStore,
@@ -20,8 +21,12 @@ import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 import { optionalPayloadInput, validateWithYup } from "../../security/validation";
 import type { AuthenticatedSession } from "../auth/session";
+import { updateAuthenticatedSession } from "../auth/session";
+import { updatePerson } from "../people/service";
 
 const profileBodySchema = yup.object({
+  name: yup.string().trim().min(1).max(100).optional(),
+  email: yup.string().trim().lowercase().email().max(254).optional(),
   phone: yup.mixed().test("profile-phone", "Phone number must be text or empty.", (value) =>
     value === undefined || value === null || typeof value === "string"
   ),
@@ -69,8 +74,17 @@ function findProfile(role: string, email: string): PublicProfile | undefined {
   };
 }
 
-export async function updateMyProfile(role: string, email: string, body: unknown, session?: AuthenticatedSession) {
+export async function updateMyProfile(
+  role: string,
+  email: string,
+  body: unknown,
+  session?: AuthenticatedSession,
+  authorization?: string,
+  cookieHeader?: string
+) {
   const validation = validateWithYup<{
+    name?: string;
+    email?: string;
     phone?: unknown;
     image?: unknown;
     currentPassword?: string;
@@ -81,6 +95,83 @@ export async function updateMyProfile(role: string, email: string, body: unknown
   const profile = findProfile(role, email);
   if (!profile) return failure(404, "Profile not found.");
   const input = validation.value!;
+
+  const identityUpdateRequested = Object.hasOwn(input, "name") || Object.hasOwn(input, "email");
+  let updatedProfile = profile;
+  if (identityUpdateRequested) {
+    if (!session) return failure(401, "Sign in again before changing your profile.");
+    if (session.email.toLowerCase() !== profile.email.toLowerCase()) {
+      return failure(403, "You can only change your own profile.");
+    }
+    const sessionRoleMatchesProfile =
+      (session.role === "owner" && profile.role === "Owner") ||
+      (session.role === "employee" && profile.role === "Site Engineer") ||
+      (session.role === "project_manager" && profile.role === "Project Manager") ||
+      (session.role === "client" && profile.role === "Client");
+    if (!sessionRoleMatchesProfile) return failure(403, "The signed-in account role does not match this profile.");
+
+    const nextName = Object.hasOwn(input, "name") ? input.name?.trim() : profile.name;
+    const nextEmail = Object.hasOwn(input, "email") ? input.email?.trim().toLowerCase() : profile.email.toLowerCase();
+    if (!nextName || nextName.length > 100) return failure(400, "Enter a valid name with 1 to 100 characters.");
+    if (!nextEmail || nextEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+      return failure(400, "Enter a valid email address.");
+    }
+    if (people.some((person) => person.id !== (profile.role === "Owner" ? "" : profile.id) &&
+      person.email.toLowerCase() === nextEmail)) {
+      return failure(409, "A person with this email already exists.");
+    }
+    if (profile.role !== "Owner" && ownerAccounts.some((account) =>
+      account.email.toLowerCase() === nextEmail
+    )) {
+      return failure(409, "A person with this email already exists.");
+    }
+    if (profile.role !== "Owner" && people.some((person) =>
+      person.id !== profile.id && person.role === profile.role && person.name.toLowerCase() === nextName.toLowerCase()
+    )) {
+      return failure(409, "A person with this name already exists for this role.");
+    }
+
+    if (profile.role === "Owner") {
+      if (ownerAccounts.some((account) => account.email !== profile.email.toLowerCase() &&
+        account.email.toLowerCase() === nextEmail)) {
+        return failure(409, "A person with this email already exists.");
+      }
+      const ownerAccount = findOwnerAccount(profile.email);
+      if (!ownerAccount) return failure(404, "Account credentials not found.");
+      const previousEmail = ownerAccount.email;
+      if (previousEmail !== nextEmail) {
+        const profileExtras = ownerProfiles[previousEmail];
+        delete ownerProfiles[previousEmail];
+        if (profileExtras) ownerProfiles[nextEmail] = profileExtras;
+        ownerAccount.email = nextEmail;
+      }
+      ownerAccount.name = nextName;
+    } else {
+      const personUpdate = updatePerson(profile.id, { name: nextName, email: nextEmail });
+      if (personUpdate.status && personUpdate.status >= 400) return personUpdate;
+      updatedProfile = { ...profile, name: nextName, email: nextEmail };
+    }
+
+    const updatedSessionRole = session.role;
+    pushSubscriptions.forEach((subscription) => {
+      if (subscription.role === updatedSessionRole &&
+        subscription.userEmail?.toLowerCase() === profile.email.toLowerCase()) {
+        subscription.userEmail = nextEmail;
+        subscription.userName = nextName;
+      }
+    });
+    await updateAuthenticatedSession(authorization, cookieHeader, {
+      name: nextName,
+      email: nextEmail,
+      role: session.role
+    });
+    await saveStore();
+    updatedProfile = {
+      ...updatedProfile,
+      name: nextName,
+      email: nextEmail
+    };
+  }
 
   const passwordUpdateRequested = Object.hasOwn(input, "currentPassword") ||
     Object.hasOwn(input, "newPassword") ||
@@ -127,11 +218,15 @@ export async function updateMyProfile(role: string, email: string, body: unknown
 
   const profileFieldUpdateRequested = Object.hasOwn(input, "phone") || Object.hasOwn(input, "image");
   if (passwordUpdateRequested && !profileFieldUpdateRequested) {
-    return result({ status: "ok", profile });
+    return result({ status: "ok", profile: updatedProfile });
+  }
+  if (!passwordUpdateRequested && !profileFieldUpdateRequested && identityUpdateRequested) {
+    return result({ profile: updatedProfile });
   }
 
-  if (profile.role !== "Owner" && profile.role !== "Site Engineer") {
-    if (!passwordUpdateRequested) return failure(403, "Only owner and site engineer profiles can be updated.");
+  if (profile.role !== "Owner" && profile.role !== "Site Engineer" &&
+    profile.role !== "Project Manager" && profile.role !== "Client") {
+    if (!passwordUpdateRequested) return failure(403, "This profile cannot be updated.");
   }
   let phone = profile.phone;
   if (Object.hasOwn(input, "phone")) {
@@ -157,7 +252,7 @@ export async function updateMyProfile(role: string, email: string, body: unknown
     }
   }
   if (role === "owner") {
-    const ownerProfile = ownerProfiles[profile.email.toLowerCase()] ??= { phone: "", image: "" };
+    const ownerProfile = ownerProfiles[updatedProfile.email.toLowerCase()] ??= { phone: "", image: "" };
     if (Object.hasOwn(input, "phone")) {
       if (ownerProfile.phone !== phone) ownerProfile.phoneVerified = false;
       ownerProfile.phone = phone;
@@ -165,7 +260,7 @@ export async function updateMyProfile(role: string, email: string, body: unknown
     if (image !== undefined) ownerProfile.image = image;
   }
   else {
-    const person = people.find((item) => item.email.toLowerCase() === email.trim().toLowerCase() && item.role === "Site Engineer");
+    const person = people.find((item) => item.id === profile.id);
     if (!person) return failure(404, "Profile not found.");
     if (Object.hasOwn(input, "phone")) {
       if (person.phone !== phone) person.phoneVerified = false;
@@ -173,7 +268,14 @@ export async function updateMyProfile(role: string, email: string, body: unknown
     }
     if (image !== undefined) person.image = image;
   }
-  return result({ profile: { ...profile, phone, image: image === undefined ? profile.image : image || null } });
+  await saveStore();
+  return result({
+    profile: {
+      ...updatedProfile,
+      phone,
+      image: image === undefined ? updatedProfile.image : image || null
+    }
+  });
 }
 
 export async function getMyProfile(role: string, email: string, origin: string) {

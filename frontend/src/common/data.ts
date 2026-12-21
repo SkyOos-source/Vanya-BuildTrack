@@ -109,6 +109,6 @@ export function pageFromPath(pathname: string, role: Role): string {
   const base = rolePath(roleId(role));
   const slug = pathname.slice(base.length).replace(/^\/+|\/+$/g, "");
   if (!slug) return "Dashboard";
-  const pages = [...(role !== "Client" ? ["Profile"] : []), ...navigation[role].map((item) => item.label), "Settings"];
+  const pages = ["Profile", ...navigation[role].map((item) => item.label), "Settings"];
   return pages.find((page) => pageSlug(page) === slug) ?? "Dashboard";
 }

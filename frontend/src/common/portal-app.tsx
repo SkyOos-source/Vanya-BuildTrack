@@ -108,7 +108,7 @@ export function PortalRoute({ role }: { role: RoleId }) {
   return <PortalApp role={roleName(role)} userName={session.name} userEmail={session.email} />;
 }
 
-export function PortalApp({ role, userName, userEmail }: { role: Role; userName: string; userEmail: string }) {
+export function PortalApp({ role, userName: initialUserName, userEmail: initialUserEmail }: { role: Role; userName: string; userEmail: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [data, setData] = useState<DashboardData>(emptyDashboardData);
@@ -154,6 +154,10 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
   const [pushPublicKey, setPushPublicKey] = useState<string | null>(null);
   const pushToggleInFlight = useRef(false);
   const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [profileName, setProfileName] = useState(initialUserName);
+  const [profileEmail, setProfileEmail] = useState(initialUserEmail);
+  const userName = profileName;
+  const userEmail = profileEmail;
   const navigateToPage = (nextPage: string) => navigate(pagePath(role, nextPage));
   const createPerson = (personRole: "Site Engineer" | "Client" | "Project Manager") => {
     setPersonCreationRole(personRole);
@@ -2098,10 +2102,10 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           <span className="brand-mark"><BuildingIcon /></span>
           <span className="brand-copy"><strong>BuildTrack</strong><small>Construction workspace</small></span>
         </Link>
-        {role === "Client" ? <div className="profile">
+        {role === "Client" ? <Link className="profile" to={pagePath(role, "Profile")} aria-label={`View profile for ${currentUser}`} onClick={() => setMobileNavOpen(false)}>
           <span className="avatar">{initials(currentUser)}</span>
           <span className="profile-copy"><strong>{currentUser}</strong><small>{role}</small></span>
-        </div> : <Link className="profile" to={pagePath(role, "Profile")} aria-label={`View profile for ${currentUser}`} onClick={() => setMobileNavOpen(false)}>
+        </Link> : <Link className="profile" to={pagePath(role, "Profile")} aria-label={`View profile for ${currentUser}`} onClick={() => setMobileNavOpen(false)}>
           <span className="avatar">{profileImage ? <img src={profileImage} alt="" /> : initials(currentUser)}</span>
           <span className="profile-copy"><strong>{currentUser}</strong><small>{role === "Owner" ? "Company Admin" : role}</small></span>
         </Link>}
@@ -2126,7 +2130,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
           <div className="breadcrumb"><span>Workspace</span><span className="breadcrumb-slash">/</span><strong>{page}</strong></div>
           <div className="topbar-actions">
             <button className="icon-button notification-button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((open) => !open)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0" /></svg><i /></button>
-            {role === "Client" ? <div className="top-avatar" aria-label={`${currentUser} avatar`}>{initials(currentUser)}</div> : <Link className="top-avatar" to={pagePath(role, "Profile")} aria-label={`View profile for ${currentUser}`}>{profileImage ? <img src={profileImage} alt="" /> : initials(currentUser)}</Link>}
+            <Link className="top-avatar" to={pagePath(role, "Profile")} aria-label={`View profile for ${currentUser}`}>{profileImage ? <img src={profileImage} alt="" /> : initials(currentUser)}</Link>
           </div>
         </header>
 
@@ -2148,7 +2152,7 @@ export function PortalApp({ role, userName, userEmail }: { role: Role; userName:
             <button className="text-link" onClick={() => setPageDataRetry((retry) => retry + 1)}>Retry</button>
           </div>}
 
-          {page === "Profile" && role !== "Client" && <AccountProfilePage role={role} email={userEmail} onProfileImageChange={setProfileImage} />}
+          {page === "Profile" && <AccountProfilePage role={role} email={userEmail} onProfileImageChange={setProfileImage} onProfileIdentityChange={(identity) => { setProfileName(identity.name); setProfileEmail(identity.email); }} />}
           {page === "Dashboard" && role === "Owner" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} showFinancialOverview />}
           {page === "Dashboard" && role === "ProjectManager" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} showFinancialOverview={false} />}
           {page === "Dashboard" && role === "Employee" && <EngineerDashboard data={data} currentUser={currentUser} onNavigate={navigateToPage} />}

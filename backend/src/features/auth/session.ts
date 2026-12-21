@@ -71,6 +71,30 @@ export function authenticateBearerHeader(authorization?: string, cookieHeader?: 
   return session.user;
 }
 
+export async function updateAuthenticatedSession(
+  authorization: string | undefined,
+  cookieHeader: string | undefined,
+  user: AuthenticatedSession
+) {
+  const bearerToken = authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1];
+  const cookies = parseCookies(cookieHeader);
+  const accessToken = bearerToken ?? cookies["buildtrack_access"];
+  if (accessToken) {
+    const session = accessTokens.get(accessToken);
+    if (session) session.user = user;
+  }
+
+  const refreshToken = cookies["buildtrack_refresh"];
+  if (refreshToken && /^[A-Za-z0-9_-]{64}$/.test(refreshToken)) {
+    const tokenHash = hashToken(refreshToken);
+    await prisma.$executeRaw`
+      UPDATE "RefreshToken"
+      SET "userJson" = ${JSON.stringify(user)}
+      WHERE "tokenHash" = ${tokenHash}
+    `;
+  }
+}
+
 export async function rotateRefreshToken(token: string) {
   if (!/^[A-Za-z0-9_-]{64}$/.test(token)) return undefined;
   const tokenHash = hashToken(token);

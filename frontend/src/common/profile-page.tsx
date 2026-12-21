@@ -79,13 +79,12 @@ async function prepareProfilePhoto(file: File): Promise<string> {
   return compressImageFile(file, 512);
 }
 
-function ProfileDetails({ profile, qrCode, editable, onProfileImageChange }: ProfileResponse & {
+function ProfileDetails({ profile, qrCode, editable, onProfileImageChange, onProfileIdentityChange }: ProfileResponse & {
   editable?: { role: Role; email: string };
   onProfileImageChange?: (image: string | null) => void;
+  onProfileIdentityChange?: (identity: { name: string; email: string }) => void;
 }) {
   const [phone, setPhone] = useState(profile.phone);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -98,36 +97,51 @@ function ProfileDetails({ profile, qrCode, editable, onProfileImageChange }: Pro
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [savedImage, setSavedImage] = useState(profile.image);
+  const [name, setName] = useState(profile.name);
+  const [email, setEmail] = useState(profile.email);
+  const [savingIdentity, setSavingIdentity] = useState(false);
+  const [identityError, setIdentityError] = useState("");
+  const [identitySuccess, setIdentitySuccess] = useState("");
+  const [editingProfile, setEditingProfile] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
-  const phoneUpdateInFlight = useRef(false);
   const photoUpdateInFlight = useRef(false);
   const passwordUpdateInFlight = useRef(false);
+  const identityUpdateInFlight = useRef(false);
 
   useEffect(() => {
     setPhone(profile.phone);
     setSavedImage(profile.image);
-  }, [profile.id, profile.phone, profile.image]);
+    setName(profile.name);
+    setEmail(profile.email);
+  }, [profile.id, profile.phone, profile.image, profile.name, profile.email]);
 
-  const updatePhone = async (event: FormEvent<HTMLFormElement>) => {
+  const updateProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editable || phoneUpdateInFlight.current) return;
-    phoneUpdateInFlight.current = true;
-    setSaving(true);
-    setSaveError("");
+    if (!editable || identityUpdateInFlight.current) return;
+    identityUpdateInFlight.current = true;
+    setSavingIdentity(true);
+    setIdentityError("");
+    setIdentitySuccess("");
     try {
       const response = await apiFetch(`/api/profiles/me?role=${encodeURIComponent(roleId(editable.role))}&email=${encodeURIComponent(editable.email)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone })
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), phone })
       });
       const result = await response.json() as { profile?: UserProfile; error?: string };
-      if (!response.ok || !result.profile) throw new Error(result.error || `Phone number update failed (${response.status})`);
+      if (!response.ok || !result.profile) throw new Error(result.error || `Profile update failed (${response.status})`);
+      setName(result.profile.name);
+      setEmail(result.profile.email);
       setPhone(result.profile.phone);
+      editable.email = result.profile.email;
+      setIdentitySuccess("Profile updated successfully.");
+      setEditingProfile(false);
+      onProfileIdentityChange?.({ name: result.profile.name, email: result.profile.email });
     } catch (error) {
-      setSaveError(withRetryGuidance(error instanceof Error ? error.message : "Phone number update failed."));
+      setIdentityError(withRetryGuidance(error instanceof Error ? error.message : "Profile update failed."));
     } finally {
-      phoneUpdateInFlight.current = false;
-      setSaving(false);
+      identityUpdateInFlight.current = false;
+      setSavingIdentity(false);
     }
   };
 
@@ -195,18 +209,41 @@ function ProfileDetails({ profile, qrCode, editable, onProfileImageChange }: Pro
         <span className="account-profile-avatar-camera" aria-hidden="true">{savingPhoto ? "…" : "📷"}</span>
       </button> : <span className="account-profile-avatar">{displayedImage ? <img src={displayedImage} alt={`${profile.name} profile`} /> : initials(profile.name)}</span>}
       {editable && <input ref={photoInput} className="account-profile-photo-input" type="file" accept="image/*" aria-label="Choose profile photo" onChange={(event) => void selectPhoto(event.currentTarget.files?.[0])} />}
-      <div><span className="panel-kicker">BUILDTRACK PROFILE</span><h2>{profile.name}</h2><span className="account-profile-role">{profile.role}</span></div>
+      <div><span className="panel-kicker">BUILDTRACK PROFILE</span><h2>{name}</h2><span className="account-profile-role">{profile.role}</span></div>
+      {editable && !editingProfile && <button className="button button-outline account-profile-edit-button" type="button" onClick={() => {
+        setName(profile.name);
+        setEmail(profile.email);
+        setPhone(profile.phone);
+        setIdentityError("");
+        setIdentitySuccess("");
+        setEditingProfile(true);
+      }}>Edit profile</button>}
     </div>
     {photoError && <p className="profile-load-error account-profile-photo-error" role="alert">{photoError}</p>}
-    <dl className="account-profile-details">
-      <div><dt>Email</dt><dd><a href={`mailto:${profile.email}`}>{profile.email}</a></dd></div>
+    {!editingProfile && <dl className="account-profile-details">
+      <div><dt>Email</dt><dd><a href={`mailto:${email}`}>{email}</a></dd></div>
       <div><dt>Phone</dt><dd>{phone ? <a href={`tel:${phone}`}>{phone}</a> : <span className="account-profile-missing">Not added</span>}</dd></div>
-    </dl>
-    {editable && <form className="account-profile-phone-form" onSubmit={(event) => void updatePhone(event)}>
-      <label htmlFor="profile-phone">Phone number</label>
-      <div><input id="profile-phone" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+1 555 123 4567" pattern="\+?[\d\s().-]{7,20}" title="Enter a phone number with 7 to 15 digits." /><button className="button button-outline" type="submit" disabled={saving}>{saving ? "Saving…" : "Save number"}</button></div>
-      {saveError && <p className="profile-load-error" role="alert">{saveError}</p>}
+    </dl>}
+    {editable && editingProfile && <form className="account-profile-identity-form" onSubmit={(event) => void updateProfile(event)}>
+      <span className="panel-kicker">EDIT PROFILE</span>
+      <div className="account-profile-identity-fields">
+        <label htmlFor="profile-name">Name<input id="profile-name" type="text" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={1} maxLength={100} required /></label>
+        <label htmlFor="profile-email">Email<input id="profile-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} required /></label>
+        <label htmlFor="profile-phone">Phone number<input id="profile-phone" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+91 98765 43210" pattern="\+?[\d\s().-]{7,20}" title="Enter a phone number with 7 to 15 digits." /></label>
+      </div>
+      <div className="account-profile-edit-actions">
+        <button className="button button-primary" type="submit" disabled={savingIdentity}>{savingIdentity ? "Saving…" : "Save profile"}</button>
+        <button className="button button-outline" type="button" disabled={savingIdentity} onClick={() => {
+          setName(profile.name);
+          setEmail(profile.email);
+          setPhone(profile.phone);
+          setIdentityError("");
+          setEditingProfile(false);
+        }}>Cancel</button>
+      </div>
+      {identityError && <p className="profile-load-error" role="alert">{identityError}</p>}
     </form>}
+    {identitySuccess && <p className="account-profile-password-success" role="status">{identitySuccess}</p>}
     {editable && <form className="account-profile-password-form" onSubmit={(event) => void updatePassword(event)}>
       <span className="panel-kicker">CHANGE PASSWORD</span>
       <div className="account-profile-password-fields">
@@ -248,14 +285,15 @@ function useProfile(url: string): LoadState {
   return state;
 }
 
-function ProfileLoadResult({ state, editable, onProfileImageChange }: {
+function ProfileLoadResult({ state, editable, onProfileImageChange, onProfileIdentityChange }: {
   state: LoadState;
   editable?: { role: Role; email: string };
   onProfileImageChange?: (image: string | null) => void;
+  onProfileIdentityChange?: (identity: { name: string; email: string }) => void;
 }) {
   if (!state) return <p className="profile-load-message" role="status">Loading profile…</p>;
   if ("error" in state) return <p className="profile-load-error" role="alert">{state.error}</p>;
-  return <ProfileDetails profile={state.profile} qrCode={state.qrCode} editable={editable} onProfileImageChange={onProfileImageChange} />;
+  return <ProfileDetails profile={state.profile} qrCode={state.qrCode} editable={editable} onProfileImageChange={onProfileImageChange} onProfileIdentityChange={onProfileIdentityChange} />;
 }
 
 function PublicProfileLoadResult({ state }: { state: LoadState }) {
@@ -293,13 +331,14 @@ function PublicProfileLoadResult({ state }: { state: LoadState }) {
   </section>;
 }
 
-export function AccountProfilePage({ role, email, onProfileImageChange }: {
+export function AccountProfilePage({ role, email, onProfileImageChange, onProfileIdentityChange }: {
   role: Role;
   email: string;
   onProfileImageChange?: (image: string | null) => void;
+  onProfileIdentityChange?: (identity: { name: string; email: string }) => void;
 }) {
   const state = useProfile(`/api/profiles/me?role=${encodeURIComponent(roleId(role))}&email=${encodeURIComponent(email)}`);
-  return <div className="profile-page-content"><ProfileLoadResult state={state} editable={{ role, email }} onProfileImageChange={onProfileImageChange} /></div>;
+  return <div className="profile-page-content"><ProfileLoadResult state={state} editable={{ role, email }} onProfileImageChange={onProfileImageChange} onProfileIdentityChange={onProfileIdentityChange} /></div>;
 }
 
 export function PublicProfilePage() {
