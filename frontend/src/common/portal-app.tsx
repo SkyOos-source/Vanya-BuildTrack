@@ -1348,6 +1348,35 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
     }
   };
 
+  const editProgress = async (
+    activity: Activity,
+    changes: { description: string; stage: "Start" | "Progress" | "Completion"; completionSummary: string; progress?: number | ""; attachments?: string[] }
+  ): Promise<Activity | null> => {
+    const release = acquireMutation(`progress:${activity.id}`);
+    if (!release) return null;
+    try {
+      const response = await apiFetch(`/api/progress/${encodeURIComponent(activity.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes)
+      });
+      const result = await response.json() as { record?: Activity; error?: string };
+      if (!response.ok || !result.record) throw new Error(result.error || `Progress update failed (${response.status})`);
+      setData((current) => ({
+        ...current,
+        activities: current.activities.map((item) => item.id === activity.id ? result.record! : item)
+      }));
+      showToast("Progress update saved.");
+      return result.record;
+    } catch (error) {
+      console.error("Unable to edit progress update:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not update progress."));
+      return null;
+    } finally {
+      release();
+    }
+  };
+
   const editPayment = async (
     payment: Payment,
     changes: { project: string; amount: number; method: "Cash" | "Online"; note: string; proofImage?: string }
@@ -2071,6 +2100,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
     onCreate: openProjectCreate,
     onEditProject: editProject,
     onCreatePerson: createPerson,
+    onProgressEdit: editProgress,
     onExpenseStatus: updateExpense,
     onExpenseEdit: editExpense,
     onPaymentEdit: editPayment,

@@ -1,11 +1,12 @@
 import * as yup from "yup";
-import { nextId, projects, readAmount, readAttachment, readText } from "../../data/store";
+import { nextId, projects, readAmount, readAttachment, readText, saveStore, type Activity } from "../../data/store";
 import { projectManagerPushTargets } from "../../push";
 import { publishWorkspaceUpdate } from "../../realtime";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 import { activities, progressUpdates } from "./data";
 import { commonRecordFields, optionalNumberInput, optionalPayloadInput, optionalTextInput, validateWithYup } from "../../security/validation";
+import type { AuthenticatedSession } from "../auth/session";
 
 const progressBodySchema = yup.object({
   ...commonRecordFields,
@@ -22,7 +23,8 @@ const progressBodySchema = yup.object({
   progress: optionalNumberInput,
   completionSummary: optionalTextInput,
   actor: optionalTextInput,
-  submittedBy: optionalTextInput
+  submittedBy: optionalTextInput,
+  submittedByEmail: yup.string().trim().email().optional()
 }).required();
 
 export function listProgress(options: { offset?: number; limit?: number; project?: string; member?: string; date?: string; timezoneOffset?: number } = {}) {
@@ -95,6 +97,8 @@ export async function createProgress(body: any, uploadImage: typeof uploadBase64
     stage,
     description,
     ...(completionSummary ? { completionSummary } : {}),
+    ...(completionProgress !== null ? { progress: completionProgress } : {}),
+    ...(typeof body?.submittedByEmail === "string" ? { submittedByEmail: body.submittedByEmail } : {}),
     attachment: uploadedAttachments[0] ?? (attachment?.startsWith("data:") ? undefined : attachment) ?? undefined,
     ...(uploadedAttachments.length ? { attachments: uploadedAttachments } : {}),
     createdAt: new Date().toISOString()
@@ -120,4 +124,78 @@ export async function createProgress(body: any, uploadImage: typeof uploadBase64
   };
   publishWorkspaceUpdate({ resource: "progress", project, push });
   return result({ record: activity, project: assignedProject }, 201);
+}
+
+export async function updateProgress(
+  id: string,
+  body: unknown,
+  session: AuthenticatedSession | undefined,
+  uploadImage: typeof uploadBase64Image = uploadBase64Image,
+  persistStore: typeof saveStore = saveStore
+) {
+  if (!session) return failure(401, "Sign-in is required to edit progress updates.");
+  const activity = activities.find((item) => item.id === id && item.kind === "progress");
+  if (!activity) return failure(404, "Progress update not found.");
+  const uploaderMatches = activity.submittedByEmail
+    ? activity.submittedByEmail.toLowerCase() === session.email.toLowerCase()
+    : activity.actor.toLowerCase() === session.name.toLowerCase();
+  if (!uploaderMatches) return failure(403, "You can only edit progress updates you submitted.");
+
+  const validation = validateWithYup<{
+    description?: unknown;
+    stage?: unknown;
+    completionSummary?: unknown;
+    progress?: unknown;
+    attachments?: unknown;
+  }>(progressBodySchema, body);
+  if (validation.error) return failure(400, validation.error);
+  const input = validation.value!;
+  const description = Object.hasOwn(input, "description") ? readText(input.description) : activity.description;
+  const stageValue = Object.hasOwn(input, "stage") ? input.stage : activity.stage ?? "Progress";
+  const stage = stageValue === "Start" || stageValue === "Completion" ? stageValue : "Progress";
+  const completionSummary = Object.hasOwn(input, "completionSummary")
+    ? readText(input.completionSummary)
+    : activity.completionSummary;
+  const hasProgressValue = Object.hasOwn(input, "progress") && input.progress !== "";
+  const nextProgress = hasProgressValue && input.progress !== null ? readAmount(input.progress) : null;
+  if (!description || (stage !== "Start" && stage !== "Progress" && stage !== "Completion") ||
+    (hasProgressValue && (nextProgress === null || nextProgress > 100)) ||
+    (nextProgress === 100 && !completionSummary)) {
+    return failure(400, "Enter a valid description, stage, completion percentage from 0 to 100, and a summary when progress is 100%.");
+  }
+
+  const rawAttachments: unknown = input.attachments;
+  let uploadedAttachments: string[] | undefined;
+  if (rawAttachments !== undefined && rawAttachments !== null) {
+    if (!Array.isArray(rawAttachments) || rawAttachments.length > 5) {
+      return failure(400, "Choose up to five valid progress photos.");
+    }
+    const attachments = rawAttachments.map(readAttachment);
+    if (attachments.some((item) => !item?.startsWith("data:image/"))) {
+      return failure(400, "Progress photos must be valid images.");
+    }
+    try {
+      uploadedAttachments = await Promise.all(
+        (attachments as string[]).map((item) => uploadImage(item, `progress/${activity.project}`))
+      );
+    } catch (error) {
+      return failure(error instanceof R2StorageError ? 503 : 500, error instanceof R2StorageError ? error.message : "Progress photos could not be uploaded.");
+    }
+  }
+
+  activity.description = description;
+  activity.action = `submitted a progress update: ${description}`;
+  activity.stage = stage;
+  if (completionSummary) activity.completionSummary = completionSummary;
+  else delete activity.completionSummary;
+  if (hasProgressValue && nextProgress !== null) activity.progress = nextProgress;
+  if (input.progress === "") delete activity.progress;
+  if (uploadedAttachments?.length) {
+    activity.attachments = uploadedAttachments;
+    activity.attachment = uploadedAttachments[0];
+  }
+  activity.editedAt = new Date().toISOString();
+  await persistStore();
+  publishWorkspaceUpdate({ resource: "progress", project: activity.project });
+  return result({ record: activity });
 }

@@ -128,8 +128,11 @@ export type Activity = {
   time: string;
   kind: string;
   stage?: "Start" | "Progress" | "Completion";
+  progress?: number;
   description?: string;
   completionSummary?: string;
+  submittedByEmail?: string;
+  editedAt?: string;
   attachment?: string;
   attachments?: string[];
   createdAt?: string;

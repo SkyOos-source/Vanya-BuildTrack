@@ -14,7 +14,10 @@ import { ReportsPage } from "./reports-page";
 import { getProjectEngineers, sameAssignmentName } from "./project-assignments";
 import { RecordPagination, useResponsivePageSize } from "./pagination";
 
-export type FeaturePageProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string, paymentMethod?: "Cash" | "Online") => Promise<boolean>; onExpenseEdit: (expense: Expense, changes: { project: string; description: string; amount: number; attachments?: string[] }) => Promise<boolean>; onPaymentEdit: (payment: Payment, changes: { project: string; amount: number; method: "Cash" | "Online"; note: string; proofImage?: string }) => Promise<boolean>; onPaymentRequestEdit: (request: PaymentRequest, changes: { project: string; amount: number; dueDate: string; note: string }) => Promise<boolean>; onExpenseAllocationEdit: (allocation: ExpenseAllocation, changes: { assignee: string; assigneeRole: "Site Engineer" | "Project Manager"; project: string; amount: number; paymentMethod: "Cash" | "Online"; receipt?: string }) => Promise<boolean>; onMaterialAllocationEdit: (allocation: MaterialAllocation, changes: { material: string; project: string; quantity: number }) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onMaterialRequestEdit: (request: MaterialRequest, changes: { material: string; project: string; quantity: string; note: string }) => Promise<boolean>; onMaterialUsageEdit: (log: DashboardData["materialUsageLogs"][number], changes: { quantity: number; note: string }) => Promise<boolean>; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
+type FeaturePageBaseProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string, paymentMethod?: "Cash" | "Online") => Promise<boolean>; onExpenseEdit: (expense: Expense, changes: { project: string; description: string; amount: number; attachments?: string[] }) => Promise<boolean>; onPaymentEdit: (payment: Payment, changes: { project: string; amount: number; method: "Cash" | "Online"; note: string; proofImage?: string }) => Promise<boolean>; onPaymentRequestEdit: (request: PaymentRequest, changes: { project: string; amount: number; dueDate: string; note: string }) => Promise<boolean>; onExpenseAllocationEdit: (allocation: ExpenseAllocation, changes: { assignee: string; assigneeRole: "Site Engineer" | "Project Manager"; project: string; amount: number; paymentMethod: "Cash" | "Online"; receipt?: string }) => Promise<boolean>; onMaterialAllocationEdit: (allocation: MaterialAllocation, changes: { material: string; project: string; quantity: number }) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onMaterialRequestEdit: (request: MaterialRequest, changes: { material: string; project: string; quantity: string; note: string }) => Promise<boolean>; onMaterialUsageEdit: (log: DashboardData["materialUsageLogs"][number], changes: { quantity: number; note: string }) => Promise<boolean>; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
+export type FeaturePageProps = FeaturePageBaseProps & {
+  onProgressEdit: (activity: Activity, changes: { description: string; stage: "Start" | "Progress" | "Completion"; completionSummary: string; progress?: number | ""; attachments?: string[] }) => Promise<Activity | null>;
+};
 
 function localDateKey(value?: string) {
   if (!value) return "";
@@ -48,7 +51,7 @@ function isAssignedToClient(project: Project, client: Person) {
   return sameAssignmentName(project.client, client.name) || sameAssignmentName(project.name, client.project);
 }
 
-export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onExpenseEdit, onPaymentEdit, onPaymentRequestEdit, onExpenseAllocationEdit, onMaterialAllocationEdit, onMaterialRequestEdit, onMaterialUsageEdit, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
+export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onExpenseEdit, onPaymentEdit, onPaymentRequestEdit, onExpenseAllocationEdit, onMaterialAllocationEdit, onMaterialRequestEdit, onMaterialUsageEdit, onProgressEdit, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
   const recordsPerPage = useResponsivePageSize(5, 10);
   const expenseMaterialPageSize = recordsPerPage;
   const materialRecordsPerPage = useResponsivePageSize(5, 10);
@@ -60,6 +63,9 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [expenseApprovalMethod, setExpenseApprovalMethod] = useState<"Cash" | "Online">("Online");
   const [expenseForEdit, setExpenseForEdit] = useState<Expense | null>(null);
   const [expenseEditBusy, setExpenseEditBusy] = useState(false);
+  const [progressForEdit, setProgressForEdit] = useState<Activity | null>(null);
+  const [progressEditBusy, setProgressEditBusy] = useState(false);
+  const [progressEditValue, setProgressEditValue] = useState("");
   const [paymentForEdit, setPaymentForEdit] = useState<Payment | null>(null);
   const [paymentRequestForEdit, setPaymentRequestForEdit] = useState<PaymentRequest | null>(null);
   const [paymentEditBusy, setPaymentEditBusy] = useState(false);
@@ -169,6 +175,37 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       onToast(withRetryGuidance(error instanceof Error ? error.message : "Could not prepare the expense attachments."));
     } finally {
       setExpenseEditBusy(false);
+    }
+  };
+  const submitProgressEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!progressForEdit || progressEditBusy) return;
+    const form = new FormData(event.currentTarget);
+    const files = form.getAll("attachments").filter((file): file is File => file instanceof File && file.size > 0);
+    if (files.length > 5 || files.some((file) => !file.type.startsWith("image/"))) {
+      onToast("Choose up to five image attachments.");
+      return;
+    }
+    setProgressEditBusy(true);
+    try {
+      const attachments = files.length ? await Promise.all(files.map((file) => compressImageFile(file))) : undefined;
+      const progressValue = String(form.get("progress") ?? "").trim();
+      const selectedStage = form.get("stage");
+      const updated = await onProgressEdit(progressForEdit, {
+        description: String(form.get("description") ?? "").trim(),
+        stage: selectedStage === "Start" || selectedStage === "Completion" ? selectedStage : "Progress",
+        completionSummary: String(form.get("completionSummary") ?? "").trim(),
+        progress: progressValue ? Number(progressValue) : "",
+        ...(attachments ? { attachments } : {})
+      });
+      if (updated) {
+        setWorkProgressPageItems((items) => items.map((item) => item.id === updated.id ? updated : item));
+        setProgressForEdit(null);
+      }
+    } catch (error) {
+      onToast(withRetryGuidance(error instanceof Error ? error.message : "Could not prepare the progress photos."));
+    } finally {
+      setProgressEditBusy(false);
     }
   };
   const submitPaymentEdit = async (event: FormEvent<HTMLFormElement>) => {
@@ -762,9 +799,16 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const renderProgressRow = (item: Activity) => {
     const firstPhoto = item.attachments?.[0] || item.attachment;
     const uploadedTime = item.createdAt ? new Date(item.createdAt).toLocaleString() : item.time;
+    const canEdit = role !== "Client" && (item.submittedByEmail
+      ? item.submittedByEmail.toLowerCase() === currentUserEmail.toLowerCase()
+      : sameAssignmentName(item.actor, currentUser));
     return <div className="progress-update-row client-work-progress-row" key={item.id}>
       <span className="update-date"><strong>{item.createdAt ? new Date(item.createdAt).getDate() : "—"}</strong><small>{item.createdAt ? new Date(item.createdAt).toLocaleDateString(undefined, { month: "short" }).toUpperCase() : ""}</small></span>
-      <span className="update-body"><strong>{item.description || item.action}</strong><span className="client-work-progress-meta">{item.project} · {item.stage ?? "Progress"} · Uploaded by <strong>{item.actor}</strong> · <strong>{uploadedTime}</strong></span>{firstPhoto && <button className="client-work-progress-photo-button" type="button" aria-label={`Open progress photos for ${item.project}`} onClick={() => { setSelectedWorkProgress(item); setWorkProgressPhotoIndex(0); }}><img className="client-work-progress-thumbnail" src={firstPhoto} alt={`Progress photo for ${item.project}`} /></button>}</span>
+      <span className="update-body"><strong>{item.description || item.action}</strong><span className="client-work-progress-meta">{item.project} · {item.stage ?? "Progress"} · Uploaded by <strong>{item.actor}</strong> · <strong>{uploadedTime}</strong>{item.editedAt && <> · Edited {new Date(item.editedAt).toLocaleString()}</>}</span>{firstPhoto && <button className="client-work-progress-photo-button" type="button" aria-label={`Open progress photos for ${item.project}`} onClick={() => { setSelectedWorkProgress(item); setWorkProgressPhotoIndex(0); }}><img className="client-work-progress-thumbnail" src={firstPhoto} alt={`Progress photo for ${item.project}`} /></button>}</span>
+      {canEdit && <button className="icon-button progress-update-edit" type="button" aria-label="Edit progress update" title="Edit progress update" onClick={() => {
+        setProgressEditValue(item.progress === undefined ? "" : String(item.progress));
+        setProgressForEdit(item);
+      }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.5V20h3.5L18.8 8.7l-3.5-3.5L4 16.5Zm17.7-10.2a1 1 0 0 0 0-1.4l-2.6-2.6a1 1 0 0 0-1.4 0l-1.7 1.7 4 4 1.7-1.7Z" /></svg></button>}
     </div>;
   };
 
@@ -1210,6 +1254,21 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           {isLoggedExpense(expenseForEdit) && expenseForEdit.paymentMethod === "Online" && ((expenseForEdit.attachments?.length ?? 0) > 0 || expenseForEdit.attachment) && <div><small>Current receipt(s)</small><ImageAttachments images={expenseForEdit.attachments?.length ? expenseForEdit.attachments : [expenseForEdit.attachment!]} label={`${expenseForEdit.description} receipt`} /></div>}
           {isLoggedExpense(expenseForEdit) && expenseForEdit.paymentMethod === "Online" && <label>Replace receipt photos (optional)<input name="attachments" type="file" accept="image/*" multiple disabled={expenseEditBusy} /><small>Choose up to five new images. Leave empty to keep the current receipt(s).</small></label>}
           <div className="modal-actions"><button className="button button-outline" type="button" disabled={expenseEditBusy} onClick={() => setExpenseForEdit(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={expenseEditBusy}>{expenseEditBusy ? "Saving…" : "Save changes"}</button></div>
+        </form>
+      </section>
+    </div>}
+    {progressForEdit && <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!progressEditBusy && event.target === event.currentTarget) setProgressForEdit(null); }}>
+      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="progress-edit-title" key={progressForEdit.id}>
+        <div className="modal-heading"><div><span className="panel-kicker">WORK PROGRESS</span><h2 id="progress-edit-title">Edit progress update</h2></div><button className="icon-button modal-close" type="button" aria-label="Close dialog" disabled={progressEditBusy} onClick={() => setProgressForEdit(null)}>×</button></div>
+        <p>{progressForEdit.project} · Uploaded by {progressForEdit.actor}</p>
+        {(progressForEdit.attachments?.length || progressForEdit.attachment) && <ImageAttachments images={progressForEdit.attachments?.length ? progressForEdit.attachments : [progressForEdit.attachment!]} label={`${progressForEdit.project} progress photos`} />}
+        <form onSubmit={(event) => void submitProgressEdit(event)}>
+          <label>What did you complete?<textarea name="description" rows={3} defaultValue={progressForEdit.description ?? ""} maxLength={2000} required /></label>
+          <label>Progress stage<select name="stage" defaultValue={progressForEdit.stage ?? "Progress"}><option value="Start">Start</option><option value="Progress">Progress</option><option value="Completion">Completion</option></select></label>
+          <label>Project completion percentage (optional)<input name="progress" type="number" min="0" max="100" step="1" value={progressEditValue} onChange={(event) => setProgressEditValue(event.currentTarget.value)} /></label>
+          {progressEditValue !== "" && Number(progressEditValue) === 100 && <label>Completion summary (required at 100%)<textarea name="completionSummary" rows={3} defaultValue={progressForEdit.completionSummary ?? ""} maxLength={2000} required /></label>}
+          <label>Replace progress photos (optional)<input name="attachments" type="file" accept="image/*" multiple disabled={progressEditBusy} /><small>Choose up to five new photos. Leave empty to keep the current photos.</small></label>
+          <div className="modal-actions"><button className="button button-outline" type="button" disabled={progressEditBusy} onClick={() => setProgressForEdit(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={progressEditBusy}>{progressEditBusy ? "Saving…" : "Save changes"}</button></div>
         </form>
       </section>
     </div>}

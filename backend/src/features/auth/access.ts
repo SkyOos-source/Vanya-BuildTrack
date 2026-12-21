@@ -118,6 +118,15 @@ function sameName(value: unknown, name: string) {
   return typeof value === "string" && value.toLowerCase() === name.toLowerCase();
 }
 
+function progressUpdateForUploader(id: string, session: AuthenticatedSession) {
+  const activity = activities.find((item) => item.id === id && item.kind === "progress");
+  if (!activity) return undefined;
+  const uploaderMatches = activity.submittedByEmail
+    ? activity.submittedByEmail.toLowerCase() === session.email.toLowerCase()
+    : sameName(activity.actor, session.name);
+  return uploaderMatches ? activity : undefined;
+}
+
 function assignedProjectNames(session: AuthenticatedSession) {
   if (session.role === "project_manager") {
     return new Set(projects.map((project) => project.name));
@@ -177,6 +186,13 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
   const projectNames = assignedProjectNames(session);
 
   if (session.role === "owner") {
+    if (method === "PATCH" && /^\/api\/progress\/[^/]+$/.test(path)) {
+      const id = path.slice("/api/progress/".length);
+      if (!progressUpdateForUploader(id, session)) {
+        return { allowed: false, status: 403, error: "You can only edit progress updates you submitted." };
+      }
+      return { allowed: true };
+    }
     if (method === "POST" && path === "/api/site-visits") {
       if (body.action !== "check-in" || body.createProject === true || body.createProject === "true") {
         return { allowed: false, status: 403, error: "Owners can check in at existing sites but cannot schedule engineer site visits." };
@@ -240,6 +256,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
     if (method === "POST" && path === "/api/progress") {
       body.actor = session.name;
       body.submittedBy = session.name;
+      body.submittedByEmail = session.email;
     }
     if (method === "POST" && path === "/api/payments") {
       body.recordedBy = session.name;
@@ -282,6 +299,14 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
   }
 
   if (session.role === "project_manager") {
+    if (method === "PATCH" && /^\/api\/progress\/[^/]+$/.test(path)) {
+      const id = path.slice("/api/progress/".length);
+      const update = progressUpdateForUploader(id, session);
+      if (!update || !projectNames.has(update.project)) {
+        return { allowed: false, status: 403, error: "You can only edit your own progress updates for assigned projects." };
+      }
+      return { allowed: true };
+    }
     const completionExportRoute = method === "POST"
       ? /^\/api\/projects\/([^/]+)\/completion-export(?:\/[^/]+\/cleanup)?$/.exec(path)
       : null;
@@ -403,6 +428,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       }
       body.actor = session.name;
       body.submittedBy = session.name;
+      body.submittedByEmail = session.email;
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/material-categories") {
@@ -602,12 +628,22 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
     }
     if (method === "POST" && path === "/api/progress") {
       body.actor = session.name;
+      body.submittedBy = session.name;
+      body.submittedByEmail = session.email;
     }
     return { allowed: true };
   }
   if (path === "/api/push/subscriptions" && (method === "POST" || method === "DELETE")) return { allowed: true };
 
   if (session.role === "employee") {
+    if (method === "PATCH" && /^\/api\/progress\/[^/]+$/.test(path)) {
+      const id = path.slice("/api/progress/".length);
+      const update = progressUpdateForUploader(id, session);
+      if (!update || !projectNames.has(update.project)) {
+        return { allowed: false, status: 403, error: "You can only edit your own progress updates for assigned projects." };
+      }
+      return { allowed: true };
+    }
     if (method === "PATCH" && /^\/api\/expenses\/allocations\/[^/]+$/.test(path)) {
       const allocation = expenseAllocations.find((item) =>
         item.id === path.slice("/api/expenses/allocations/".length)
@@ -709,6 +745,7 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       if (path === "/api/progress") {
         body.actor = session.name;
         body.submittedBy = session.name;
+        body.submittedByEmail = session.email;
       } else if (path === "/api/materials") {
         body.submittedBy = session.name;
       } else if (path === "/api/material-requests") {

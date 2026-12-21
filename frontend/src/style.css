@@ -596,7 +596,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .feature-intro { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 20px; }
 .feature-intro h2 { margin: 5px 0 0; font: 700 16px "Manrope", sans-serif; }
 .feature-intro p, .feature-subtitle { color: #89827b; font-size: 10px; }
-.progress-update-row { display: grid; grid-template-columns: 45px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 16px 0; border-top: 1px solid #f0eeeb; }
+.progress-update-row { position: relative; display: grid; grid-template-columns: 45px minmax(0, 1fr); gap: 12px; align-items: start; padding: 16px 0; border-top: 1px solid #f0eeeb; }
 .update-date { display: grid; width: 41px; height: 44px; align-content: center; justify-items: center; border: 1px solid var(--border); border-radius: 5px; background: var(--orange-soft); }
 .update-date strong { color: #433c36; font: 700 16px "Manrope", sans-serif; }
 .update-date small { color: var(--orange-dark); font-size: 8px; font-weight: 700; }
@@ -618,6 +618,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .client-work-progress-row:focus-visible { outline: 2px solid rgba(233, 79, 11, .45); outline-offset: 2px; }
 .client-work-progress-meta { display: block; margin-top: 6px; color: #a09992; font-size: 8px; }
 .client-work-progress-meta strong { color: #6f6861; font-weight: 800; }
+.progress-update-edit { position: absolute; top: 12px; right: 0; width: 28px; height: 28px; color: #000; }
+.progress-update-edit svg { width: 15px; height: 15px; fill: currentColor; }
 .client-progress-gallery-caption small strong { color: #443e38; font-weight: 800; }
 .client-work-progress-thumbnail { display: block; width: min(100%, 300px); max-height: 150px; margin-top: 10px; border-radius: 5px; object-fit: cover; }
 .client-work-progress-photo-button { display: block; max-width: min(100%, 300px); padding: 0; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }

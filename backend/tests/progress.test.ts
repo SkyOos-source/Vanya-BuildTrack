@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activities, projects, type Project } from "../src/data/store";
-import { createProgress, listProgress } from "../src/features/progress/service";
+import { activities, people, projects, type Activity, type Project } from "../src/data/store";
+import type { Request } from "express";
+import { authorizeApiRequest } from "../src/features/auth/access";
+import type { AuthenticatedSession } from "../src/features/auth/session";
+import { createProgress, listProgress, updateProgress } from "../src/features/progress/service";
+
+function request(method: string, path: string, body: Record<string, unknown> = {}) {
+  return { method, path, body, query: {} } as unknown as Request;
+}
 
 test("100% progress updates require and retain a completion summary", async () => {
   const photo = "data:image/jpeg;base64,/9j/4AAQ";
@@ -95,6 +102,106 @@ test("progress updates retain the authenticated uploader name", async () => {
     assert.equal((saved.body as { record: { actor: string } }).record.actor, "Engineer One");
   } finally {
     activities.splice(0, activities.length, ...previousActivities);
+  }
+});
+
+test("the uploader can edit their own progress update on a completed project", async () => {
+  const project: Project = {
+    id: "PRJ-COMPLETED-EDIT",
+    name: "Completed project edit test",
+    site: "Test site",
+    client: "Test client",
+    engineer: "Test engineer",
+    status: "Completed",
+    progress: 100,
+    budget: 0,
+    spent: 0,
+    dueDate: "",
+    image: ""
+  };
+  const activity: Activity = {
+    id: "PROGRESS-COMPLETED-EDIT",
+    actor: "Engineer One",
+    submittedByEmail: "engineer@example.com",
+    action: "submitted a progress update: Original description",
+    description: "Original description",
+    project: project.name,
+    time: "Just now",
+    kind: "progress",
+    stage: "Progress",
+    attachment: "https://images.example.test/original.jpg"
+  };
+  const previousProjects = [...projects];
+  const previousActivities = [...activities];
+  const uploader: AuthenticatedSession = { name: "Engineer One", email: "engineer@example.com", role: "employee" };
+  const otherUser: AuthenticatedSession = { name: "Engineer Two", email: "other@example.com", role: "employee" };
+
+  try {
+    projects.push(project);
+    activities.unshift(activity);
+    const denied = await updateProgress(activity.id, { description: "Not yours" }, otherUser);
+    assert.equal(denied.status, 403);
+    assert.equal(activity.description, "Original description");
+
+    const updated = await updateProgress(activity.id, {
+      description: "Corrected work description",
+      stage: "Completion",
+      completionSummary: "Final inspection completed."
+    }, uploader, async () => "https://images.example.test/photo.jpg", async () => {});
+    assert.equal(updated.status, 200);
+    assert.equal(activity.description, "Corrected work description");
+    assert.equal(activity.stage, "Completion");
+    assert.equal(activity.attachment, "https://images.example.test/original.jpg");
+    assert.equal(project.status, "Completed");
+    assert.equal(project.progress, 100);
+  } finally {
+    projects.splice(0, projects.length, ...previousProjects);
+    activities.splice(0, activities.length, ...previousActivities);
+  }
+});
+
+test("progress edit authorization is limited to the uploader", () => {
+  const project: Project = {
+    id: "PRJ-PROGRESS-AUTH",
+    name: "Progress authorization test",
+    site: "Test site",
+    client: "Test client",
+    engineer: "Engineer One",
+    status: "Completed",
+    progress: 100,
+    budget: 0,
+    spent: 0,
+    dueDate: "",
+    image: ""
+  };
+  const activity: Activity = {
+    id: "PROGRESS-AUTH-TEST",
+    actor: "Engineer One",
+    submittedByEmail: "engineer@example.com",
+    action: "submitted a progress update",
+    project: project.name,
+    time: "Just now",
+    kind: "progress"
+  };
+  const previousProjects = [...projects];
+  const previousActivities = [...activities];
+  const previousPeople = [...people];
+  const uploader: AuthenticatedSession = { name: "Engineer One", email: "engineer@example.com", role: "employee" };
+  const otherUser: AuthenticatedSession = { name: "Engineer Two", email: "other@example.com", role: "employee" };
+
+  try {
+    projects.push(project);
+    activities.unshift(activity);
+    people.push(
+      { id: "progress-uploader", name: uploader.name, email: uploader.email, role: "Site Engineer", project: project.name },
+      { id: "progress-other", name: otherUser.name, email: otherUser.email, role: "Site Engineer", project: project.name }
+    );
+    assert.equal(authorizeApiRequest(request("PATCH", `/api/progress/${activity.id}`, { description: "Updated" }), uploader).allowed, true);
+    assert.equal(authorizeApiRequest(request("PATCH", `/api/progress/${activity.id}`, { description: "Updated" }), otherUser).allowed, false);
+  } finally {
+    projects.splice(0, projects.length, ...previousProjects);
+    activities.splice(0, activities.length, ...previousActivities);
+    people.splice(0, people.length, ...previousPeople);
   }
 });
 
