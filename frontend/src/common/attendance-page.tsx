@@ -754,9 +754,11 @@ export function AttendancePage({ data, role, currentUser, onSubmit, onRegularize
     {captureOpen && <div className="attendance-preview-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) closeCapture(); }}>
       <section className="attendance-capture-dialog" role="dialog" aria-modal="true" aria-labelledby="attendance-capture-title">
         <div className="attendance-preview-heading"><strong id="attendance-capture-title">{action === "check-in" ? "Check In Selfie" : "Check Out Selfie"}</strong><button type="button" aria-label="Close photo capture" disabled={submitting} onClick={closeCapture}>×</button></div>
-        <div className="camera-facing-options" role="group" aria-label="Choose camera">
-          <button className="button button-outline" type="button" aria-pressed={cameraFacingMode === "user"} disabled={submitting || cameraLoading} onClick={() => void openCamera("user")}>Front camera</button>
-          <button className="button button-outline" type="button" aria-pressed={cameraFacingMode === "environment"} disabled={submitting || cameraLoading} onClick={() => void openCamera("environment")}>Back camera</button>
+        <div className="camera-facing-options" role="group" aria-label="Camera controls">
+          <span className="camera-facing-hint">Tap the icon to switch cameras</span>
+          <button className="icon-button camera-facing-toggle" type="button" aria-label={`Switch to ${cameraFacingMode === "user" ? "back" : "front"} camera`} title={`Switch to ${cameraFacingMode === "user" ? "back" : "front"} camera`} disabled={submitting || cameraLoading} onClick={() => void openCamera(cameraFacingMode === "user" ? "environment" : "user")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7"><path d="M7 3h10m-3-3 3 3-3 3M17 21H7m3-3-3 3 3 3"/><path d="M6 9h3l1-2h4l1 2h3v8H6z"/><circle cx="12" cy="13" r="2.2"/></g></svg>
+          </button>
         </div>
         {cameraLoading && <p>Opening {cameraFacingMode === "user" ? "front" : "back"} camera…</p>}
         {cameraOpen && <div className="attendance-live-camera">
