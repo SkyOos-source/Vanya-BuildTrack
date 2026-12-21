@@ -1011,6 +1011,12 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
     setToast(message);
     window.setTimeout(() => setToast(""), 3200);
   };
+  const notifyCheckInStatus = (message: string) => {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(120);
+    }
+    showToast(message);
+  };
 
   const readFileDataUrl = (file: FormDataEntryValue | null) => {
     if (!(file instanceof File) || !file.size) return Promise.resolve(undefined);
@@ -1698,7 +1704,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
       }
       if (!response.ok || !result.record) throw new Error(result.error || `Site visit update failed (${response.status})`);
       setData((current) => ({ ...current, siteVisits: current.siteVisits.map((item) => item.id === visit.id ? result.record! : item) }));
-      showToast(`Site visit ${action === "check-in" ? "check-in" : "check-out"} saved.`);
+      notifyCheckInStatus(`Site visit ${action === "check-in" ? "check-in" : "check-out"} successful.`);
     } catch (error) {
       console.error("Unable to update site visit:", error);
       const message = withRetryGuidance(error instanceof Error ? error.message : "Could not update site visit.");
@@ -1745,7 +1751,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
           ? [result.project, ...current.projects.filter((item) => item.id !== result.project!.id)]
           : current.projects
       }));
-      showToast(`Checked in at ${result.record.project}.`);
+      notifyCheckInStatus(`Site visit check-in successful at ${result.record.project}.`);
     } catch (error) {
       console.error("Unable to check in for site visit:", error);
       const message = withRetryGuidance(error instanceof Error ? error.message : "Could not check in at the site.");
@@ -1905,7 +1911,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
           )
         ]
       }));
-      showToast(`${action === "check-in" ? "Check-in" : "Check-out"} recorded with photo and location.`);
+      notifyCheckInStatus(`Attendance ${action === "check-in" ? "check-in" : "check-out"} successful.`);
     } catch (error) {
       console.error("Unable to submit attendance:", error);
       throw error;
