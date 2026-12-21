@@ -1066,7 +1066,9 @@ export function scopeApiResponse(pathname: string, body: unknown, session?: Auth
     const project = typeof query?.project === "string" ? query.project : "";
     const date = typeof query?.date === "string" ? query.date : "";
     const visibleVisits = siteVisits.filter((visit) =>
-      (visit.siteOnly
+      (session.role === "project_manager"
+        ? true
+        : visit.siteOnly
         ? sameName(visit.engineer, session.name)
         : projectNames.has(visit.project)) &&
       (!engineer || engineer === "All" || visit.engineer === engineer) &&
