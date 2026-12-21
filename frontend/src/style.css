@@ -1797,6 +1797,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 @media print {
   @page { margin: 14mm; }
   .sidebar, .topbar, .page-heading, .footer, .completion-report-toolbar .toolbar-actions, .monthly-report-actions, .monthly-report-caption, .monthly-report-filters, .notification-drawer, .toast { display: none !important; }
+  .monthly-report-no-pagination .attendance-request-pagination { display: none !important; }
   body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .main-shell { margin: 0 !important; }
   .content-area { width: 100%; padding: 0 !important; }

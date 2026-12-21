@@ -167,6 +167,7 @@ function ReportSummary({ report, records, materialFilter }: { report: MonthlyRep
 
 export function ReportsPage({ role }: { role: Role }) {
   const recordsPerPage = useResponsivePageSize(5, 10);
+  const showAllReportRecords = role === "Owner" || role === "ProjectManager";
   const [searchParams, setSearchParams] = useSearchParams();
   const [month, setMonth] = useState(() => isMonthValue(searchParams.get("month")) ? searchParams.get("month")! : currentMonthKey());
   const requestedReportType = isReportType(searchParams.get("report")) ? searchParams.get("report") : null;
@@ -257,7 +258,7 @@ export function ReportsPage({ role }: { role: Role }) {
     return true;
   });
   const currentReportPage = Math.min(reportPage, Math.max(1, Math.ceil(filteredRecords.length / recordsPerPage)));
-  const reportPageRecords = filteredRecords.slice(
+  const reportPageRecords = showAllReportRecords ? filteredRecords : filteredRecords.slice(
     (currentReportPage - 1) * recordsPerPage,
     currentReportPage * recordsPerPage
   );
@@ -286,7 +287,7 @@ export function ReportsPage({ role }: { role: Role }) {
     </>;
   }
 
-  return <section className="panel monthly-report-page">
+  return <section className={`panel monthly-report-page${showAllReportRecords ? " monthly-report-no-pagination" : ""}`}>
     <header className="monthly-report-brand"><ReportBrand /></header>
     <header className="list-toolbar monthly-report-toolbar">
       <div><span className="panel-kicker">{activeCard?.kicker}</span><h2 className="list-title">{activeCard?.title} · {formatMonthLabel(month)}</h2></div>
@@ -365,7 +366,7 @@ export function ReportsPage({ role }: { role: Role }) {
         </tr>)}</tbody>
       </table></div>}
       {filteredRecords.length === 0 && <div className="inline-empty">No records match the selected filters.</div>}
-      <RecordPagination page={currentReportPage} totalItems={filteredRecords.length} pageSize={recordsPerPage} onPageChange={setReportPage} />
+      {!showAllReportRecords && <RecordPagination page={currentReportPage} totalItems={filteredRecords.length} pageSize={recordsPerPage} onPageChange={setReportPage} />}
       <small className="monthly-report-generated">Generated {new Date(report.generatedAt).toLocaleString()}</small>
     </>}
   </section>;
