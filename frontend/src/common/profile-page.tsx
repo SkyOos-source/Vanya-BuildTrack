@@ -209,7 +209,7 @@ function ProfileDetails({ profile, qrCode, editable, onProfileImageChange, onPro
         <span className="account-profile-avatar-camera" aria-hidden="true">{savingPhoto ? "…" : "📷"}</span>
       </button> : <span className="account-profile-avatar">{displayedImage ? <img src={displayedImage} alt={`${profile.name} profile`} /> : initials(profile.name)}</span>}
       {editable && <input ref={photoInput} className="account-profile-photo-input" type="file" accept="image/*" aria-label="Choose profile photo" onChange={(event) => void selectPhoto(event.currentTarget.files?.[0])} />}
-      <div><span className="panel-kicker">BUILDTRACK PROFILE</span><h2>{name}</h2><span className="account-profile-role">{profile.role}</span></div>
+      <div className="account-profile-identity-copy"><span className="panel-kicker">BUILDTRACK PROFILE</span><h2>{name}</h2><span className="account-profile-role">{profile.role}</span></div>
       {editable && !editingProfile && <button className="button button-outline account-profile-edit-button" type="button" onClick={() => {
         setName(profile.name);
         setEmail(profile.email);
