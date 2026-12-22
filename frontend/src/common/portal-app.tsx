@@ -119,6 +119,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
   const [pageDataRetry, setPageDataRetry] = useState(0);
   const dashboardDataLoaded = useRef(false);
   const dashboardDataRequestInFlight = useRef(false);
+  const dashboardDataRefreshRequested = useRef(false);
   const [financialMonth, setFinancialMonth] = useState(currentMonthKey());
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsLoadError, setProjectsLoadError] = useState("");
@@ -387,6 +388,11 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
       } finally {
         dashboardDataRequestInFlight.current = false;
         setDashboardDataLoading(false);
+        if (dashboardDataRefreshRequested.current) {
+          dashboardDataRefreshRequested.current = false;
+          dashboardDataLoaded.current = false;
+          setDashboardDataRetry((retry) => retry + 1);
+        }
       }
     };
     void load();
@@ -2084,6 +2090,20 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
   };
 
   const currentUser = userName;
+  const handleProfileIdentityChange = (identity: { name: string; email: string }) => {
+    setProfileName(identity.name);
+    setProfileEmail(identity.email);
+    const session = readSession();
+    if (session?.role === roleId(role) && session.email.toLowerCase() === userEmail.toLowerCase()) {
+      localStorage.setItem("buildtrack-session", JSON.stringify({ ...session, ...identity }));
+    }
+    if (dashboardDataRequestInFlight.current) {
+      dashboardDataRefreshRequested.current = true;
+      return;
+    }
+    dashboardDataLoaded.current = false;
+    setDashboardDataRetry((retry) => retry + 1);
+  };
   const pageDescription: Record<string, string> = {
     Dashboard: role === "Owner" ? "Here's your construction overview." : role === "Employee" ? "A clear view of your sites and today's priorities." : "Stay close to every detail of your project.",
     "Projects & Sites": "Manage active projects, sites, teams, and delivery dates.",
@@ -2202,7 +2222,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
             <button className="text-link" onClick={() => setPageDataRetry((retry) => retry + 1)}>Retry</button>
           </div>}
 
-          {page === "Profile" && <AccountProfilePage role={role} email={userEmail} onProfileImageChange={setProfileImage} onProfileIdentityChange={(identity) => { setProfileName(identity.name); setProfileEmail(identity.email); }} />}
+          {page === "Profile" && <AccountProfilePage role={role} email={userEmail} onProfileImageChange={setProfileImage} onProfileIdentityChange={handleProfileIdentityChange} />}
           {page === "Dashboard" && role === "Owner" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} showFinancialOverview />}
           {page === "Dashboard" && role === "ProjectManager" && <OwnerDashboard data={data} selectedMonth={financialMonth} onMonthChange={setFinancialMonth} onNavigate={navigateToPage} onCreate={setModal} onOpenProject={(project) => { setSearch(project.name); navigateToPage("Projects & Sites"); }} showFinancialOverview={false} />}
           {page === "Dashboard" && role === "Employee" && <EngineerDashboard data={data} currentUser={currentUser} onNavigate={navigateToPage} />}

@@ -1,21 +1,37 @@
 import * as yup from "yup";
 import QRCode from "qrcode";
 import {
+  activities,
+  attendance,
+  attendanceLeaveRequests,
+  attendanceRegularizationRequests,
   clearLoginAttemptLockout,
+  expenseAllocations,
+  expenses,
+  materialAllocations,
+  materialCategories,
+  materialRequests,
+  materialUsageLogs,
+  materials,
   findOwnerAccount,
   ownerProfiles,
   ownerAccounts,
+  ownerAuditLogs,
+  paymentRequests,
+  payments,
   people,
   pushSubscriptions,
   readCompressedImage,
   readText,
   saveStore,
+  siteVisits,
   updateClientCredential,
   updateEmployeeCredential,
   updateOwnerCredential,
   verifyClientCredential,
   verifyEmployeeCredential,
-  verifyOwnerCredential
+  verifyOwnerCredential,
+  workRequests
 } from "../../data/store";
 import { failure, result } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
@@ -44,6 +60,44 @@ type PublicProfile = {
   phone: string;
   image: string | null;
 };
+
+function renameOwnerReferences(previousName: string, nextName: string) {
+  const rename = (name: string) => name.toLowerCase() === previousName.toLowerCase() ? nextName : name;
+  activities.forEach((item) => { item.actor = rename(item.actor); });
+  attendanceLeaveRequests.forEach((item) => { if (item.reviewedBy) item.reviewedBy = rename(item.reviewedBy); });
+  attendanceRegularizationRequests.forEach((item) => { if (item.reviewedBy) item.reviewedBy = rename(item.reviewedBy); });
+  attendance.forEach((item) => {
+    if (item.checkoutRegularization) item.checkoutRegularization.regularizedBy = rename(item.checkoutRegularization.regularizedBy);
+  });
+  expenseAllocations.forEach((item) => {
+    item.assignedBy = rename(item.assignedBy);
+    if (item.editedBy) item.editedBy = rename(item.editedBy);
+  });
+  expenses.forEach((item) => { item.submittedBy = rename(item.submittedBy); });
+  materialAllocations.forEach((item) => {
+    item.assignedBy = rename(item.assignedBy);
+    if (item.editedBy) item.editedBy = rename(item.editedBy);
+    if (item.returnedBy) item.returnedBy = rename(item.returnedBy);
+  });
+  materialCategories.forEach((item) => { if (item.createdBy) item.createdBy = rename(item.createdBy); });
+  materialRequests.forEach((item) => {
+    item.requestedBy = rename(item.requestedBy);
+    if (item.reviewedBy) item.reviewedBy = rename(item.reviewedBy);
+  });
+  materialUsageLogs.forEach((item) => { if (item.loggedBy) item.loggedBy = rename(item.loggedBy); });
+  materials.forEach((item) => { if (item.submittedBy) item.submittedBy = rename(item.submittedBy); });
+  ownerAuditLogs.forEach((item) => { item.ownerName = rename(item.ownerName); });
+  paymentRequests.forEach((item) => {
+    item.requestedBy = rename(item.requestedBy);
+    if (item.editedBy) item.editedBy = rename(item.editedBy);
+  });
+  payments.forEach((item) => {
+    item.recordedBy = rename(item.recordedBy);
+    if (item.editedBy) item.editedBy = rename(item.editedBy);
+  });
+  siteVisits.forEach((item) => { item.engineer = rename(item.engineer); });
+  workRequests.forEach((item) => { if (item.reviewedBy) item.reviewedBy = rename(item.reviewedBy); });
+}
 
 function findProfile(role: string, email: string): PublicProfile | undefined {
   const normalizedEmail = email.trim().toLowerCase();
@@ -139,6 +193,7 @@ export async function updateMyProfile(
       const ownerAccount = findOwnerAccount(profile.email);
       if (!ownerAccount) return failure(404, "Account credentials not found.");
       const previousEmail = ownerAccount.email;
+      const previousName = ownerAccount.name;
       if (previousEmail !== nextEmail) {
         const profileExtras = ownerProfiles[previousEmail];
         delete ownerProfiles[previousEmail];
@@ -146,6 +201,7 @@ export async function updateMyProfile(
         ownerAccount.email = nextEmail;
       }
       ownerAccount.name = nextName;
+      renameOwnerReferences(previousName, nextName);
     } else {
       const personUpdate = updatePerson(profile.id, { name: nextName, email: nextEmail });
       if (personUpdate.status && personUpdate.status >= 400) return personUpdate;
