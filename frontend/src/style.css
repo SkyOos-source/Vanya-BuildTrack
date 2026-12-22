@@ -620,6 +620,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .client-work-progress-meta strong { color: #6f6861; font-weight: 800; }
 .progress-update-edit { position: absolute; top: 12px; right: 0; width: 28px; height: 28px; color: #000; }
 .progress-update-edit svg { width: 15px; height: 15px; fill: currentColor; }
+.progress-update-delete { position: absolute; top: 12px; right: 34px; width: 28px; height: 28px; color: #b9382d; }
+.progress-update-delete svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .client-progress-gallery-caption small strong { color: #443e38; font-weight: 800; }
 .client-work-progress-thumbnail { display: block; width: min(100%, 300px); max-height: 150px; margin-top: 10px; border-radius: 5px; object-fit: cover; }
 .client-work-progress-photo-button { display: block; max-width: min(100%, 300px); padding: 0; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }

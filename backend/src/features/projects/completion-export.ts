@@ -616,7 +616,8 @@ export async function createProjectCompletionArchive(projectId: string, session:
 export async function cleanupProjectCompletionArchive(
   projectId: string,
   exportId: string,
-  session: AuthenticatedSession
+  session: AuthenticatedSession,
+  persistStore: typeof saveStore = saveStore
 ) {
   pruneExpiredJobs();
   const job = exportJobs.get(exportId);
@@ -656,8 +657,8 @@ export async function cleanupProjectCompletionArchive(
     }
   }
   const owner = session.role === "owner" ? findOwnerAccount(session.email) : undefined;
-  if (owner) recordOwnerAction(owner, "Removed project image and quotation PDF files", "Project", job.projectId);
-  if (changedReferences || owner) await saveStore();
+  if (owner) recordOwnerAction(owner, "Completed project and removed image and quotation PDF files", "Project", job.projectId);
+  if (changedReferences || owner) await persistStore();
   if (changedReferences) {
     for (const resource of ["progress", "expenses", "payments", "attendance", "workRequests", "quotations"] as const) {
       publishWorkspaceUpdate({ resource, project: job.projectName });
@@ -694,6 +695,21 @@ export async function cleanupProjectCompletionArchive(
     preservedSharedPdfs,
     failedPdfs: failedPdfs.length
   };
-  if (!failedImages.length && !failedPdfs.length) job.cleanupResult = cleanupResult;
+  if (!failedImages.length && !failedPdfs.length) {
+    const previousStatus = project.status;
+    const previousCompletionConfirmed = project.completionConfirmed;
+    project.status = "Completed";
+    project.completionConfirmed = true;
+    try {
+      await persistStore();
+    } catch (error) {
+      project.status = previousStatus;
+      if (previousCompletionConfirmed === undefined) delete project.completionConfirmed;
+      else project.completionConfirmed = previousCompletionConfirmed;
+      throw error;
+    }
+    publishWorkspaceUpdate({ resource: "progress", project: project.name });
+    job.cleanupResult = cleanupResult;
+  }
   return cleanupResult;
 }

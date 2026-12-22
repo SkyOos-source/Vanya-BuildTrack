@@ -46,6 +46,25 @@ export function listProgress(options: { offset?: number; limit?: number; project
     : matchingUpdates.slice(offset, offset + options.limit);
 }
 
+function syncProjectProgress(projectName: string) {
+  const project = projects.find((item) => item.name === projectName);
+  if (!project || project.completionConfirmed) return;
+  const latestProgressUpdate = activities
+    .filter((item) =>
+      item.kind === "progress" &&
+      item.project === projectName &&
+      typeof item.progress === "number"
+    )
+    .sort((left, right) => {
+      const leftTime = left.createdAt ? Date.parse(left.createdAt) : Number.NaN;
+      const rightTime = right.createdAt ? Date.parse(right.createdAt) : Number.NaN;
+      if (Number.isFinite(leftTime) && Number.isFinite(rightTime) && leftTime !== rightTime) return rightTime - leftTime;
+      if (Number.isFinite(leftTime) !== Number.isFinite(rightTime)) return Number.isFinite(rightTime) ? 1 : -1;
+      return activities.indexOf(left) - activities.indexOf(right);
+    })[0];
+  project.progress = latestProgressUpdate?.progress ?? 0;
+}
+
 export async function createProgress(body: any, uploadImage: typeof uploadBase64Image = uploadBase64Image) {
   const validation = validateWithYup(progressBodySchema, body);
   if (validation.error) return failure(400, validation.error);
@@ -87,6 +106,7 @@ export async function createProgress(body: any, uploadImage: typeof uploadBase64
   if (hasProgressValue && !assignedProject) {
     return failure(400, "A valid project is required to update completion.");
   }
+  const recordedProgress = completionProgress ?? assignedProject?.progress ?? null;
   const activity = {
     id: nextId("progress"),
     actor: readText(body?.submittedBy) ?? readText(body?.actor) ?? "Arjun Mehta",
@@ -97,7 +117,7 @@ export async function createProgress(body: any, uploadImage: typeof uploadBase64
     stage,
     description,
     ...(completionSummary ? { completionSummary } : {}),
-    ...(completionProgress !== null ? { progress: completionProgress } : {}),
+    ...(recordedProgress !== null ? { progress: recordedProgress } : {}),
     ...(typeof body?.submittedByEmail === "string" ? { submittedByEmail: body.submittedByEmail } : {}),
     attachment: uploadedAttachments[0] ?? (attachment?.startsWith("data:") ? undefined : attachment) ?? undefined,
     ...(uploadedAttachments.length ? { attachments: uploadedAttachments } : {}),
@@ -105,13 +125,8 @@ export async function createProgress(body: any, uploadImage: typeof uploadBase64
   };
   activities.unshift(activity);
   if (assignedProject) {
-    if (completionProgress === 100) {
-      assignedProject.progress = 100;
-      assignedProject.status = "Completed";
-    } else {
-      if (hasProgressValue && completionProgress !== null) assignedProject.progress = completionProgress;
-      if (assignedProject.status === "Planning") assignedProject.status = "In progress";
-    }
+    if (recordedProgress !== null) assignedProject.progress = recordedProgress;
+    if (assignedProject.status === "Planning") assignedProject.status = "In progress";
   }
   const push = {
     title: "Work update from Vanya BuildTrack",
@@ -140,6 +155,8 @@ export async function updateProgress(
     ? activity.submittedByEmail.toLowerCase() === session.email.toLowerCase()
     : activity.actor.toLowerCase() === session.name.toLowerCase();
   if (!uploaderMatches) return failure(403, "You can only edit progress updates you submitted.");
+  const project = projects.find((item) => item.name === activity.project);
+  if (project?.completionConfirmed) return failure(409, "Progress updates for completed projects cannot be edited.");
 
   const validation = validateWithYup<{
     description?: unknown;
@@ -194,8 +211,47 @@ export async function updateProgress(
     activity.attachments = uploadedAttachments;
     activity.attachment = uploadedAttachments[0];
   }
+  syncProjectProgress(activity.project);
   activity.editedAt = new Date().toISOString();
   await persistStore();
   publishWorkspaceUpdate({ resource: "progress", project: activity.project });
-  return result({ record: activity });
+  return result({
+    record: activity,
+    projectProgress: project ? { id: project.id, progress: project.progress } : undefined
+  });
+}
+
+export async function deleteProgress(
+  id: string,
+  session: AuthenticatedSession | undefined,
+  persistStore: typeof saveStore = saveStore
+) {
+  if (!session) return failure(401, "Sign-in is required to delete progress updates.");
+  const activityIndex = activities.findIndex((item) => item.id === id && item.kind === "progress");
+  if (activityIndex < 0) return failure(404, "Progress update not found.");
+  const activity = activities[activityIndex];
+  const uploaderMatches = activity.submittedByEmail
+    ? activity.submittedByEmail.toLowerCase() === session.email.toLowerCase()
+    : activity.actor.toLowerCase() === session.name.toLowerCase();
+  if (!uploaderMatches) return failure(403, "You can only delete progress updates you submitted.");
+  const project = projects.find((item) => item.name === activity.project);
+  if (project?.completionConfirmed) {
+    return failure(409, "Progress updates for completed projects cannot be deleted.");
+  }
+
+  const previousProjectProgress = project?.progress;
+  activities.splice(activityIndex, 1);
+  syncProjectProgress(activity.project);
+  try {
+    await persistStore();
+  } catch (error) {
+    activities.splice(activityIndex, 0, activity);
+    if (project && previousProjectProgress !== undefined) project.progress = previousProjectProgress;
+    throw error;
+  }
+  publishWorkspaceUpdate({ resource: "progress", project: activity.project });
+  return result({
+    status: "deleted",
+    projectProgress: project ? { id: project.id, progress: project.progress } : undefined
+  });
 }

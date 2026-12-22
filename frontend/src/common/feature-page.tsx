@@ -17,6 +17,7 @@ import { RecordPagination, useResponsivePageSize } from "./pagination";
 type FeaturePageBaseProps = { page: string; role: Role; currentUser: string; currentUserEmail: string; data: DashboardData; projects: Project[]; search: string; setSearch: (value: string) => void; filter: string; setFilter: (value: string) => void; onCreate: (modal: RecordModalType | null, project?: Project, paymentRequest?: PaymentRequest) => void; onEditProject?: (project: Project) => void; onCreatePerson: (role: "Site Engineer" | "Client" | "Project Manager") => void; onAttendanceSubmit: (action: "check-in" | "check-out", date: string, proof: AttendanceProof) => Promise<void>; onAttendanceRegularize: (record: Attendance, capturedAt: string, reason: string) => Promise<void>; onAttendanceRequestReview: (requestId: string, decision: "Approved" | "Declined") => Promise<AttendanceRegularizationRequest>; onAttendanceLeaveReview: (requestId: string, decision: "Approved" | "Declined") => Promise<{ request: AttendanceLeaveRequest; record?: Attendance }>; onExpenseStatus: (expense: Expense, status: "Approved" | "Declined" | "Paid", receipt?: string, paymentMethod?: "Cash" | "Online") => Promise<boolean>; onExpenseEdit: (expense: Expense, changes: { project: string; description: string; amount: number; attachments?: string[] }) => Promise<boolean>; onPaymentEdit: (payment: Payment, changes: { project: string; amount: number; method: "Cash" | "Online"; note: string; proofImage?: string }) => Promise<boolean>; onPaymentRequestEdit: (request: PaymentRequest, changes: { project: string; amount: number; dueDate: string; note: string }) => Promise<boolean>; onExpenseAllocationEdit: (allocation: ExpenseAllocation, changes: { assignee: string; assigneeRole: "Site Engineer" | "Project Manager"; project: string; amount: number; paymentMethod: "Cash" | "Online"; receipt?: string }) => Promise<boolean>; onMaterialAllocationEdit: (allocation: MaterialAllocation, changes: { material: string; project: string; quantity: number }) => Promise<boolean>; onMaterialRequestStatus: (request: MaterialRequest, status: "Approved" | "Declined", stockAction?: boolean | "record") => void; onMaterialRequestEdit: (request: MaterialRequest, changes: { material: string; project: string; quantity: string; note: string }) => Promise<boolean>; onMaterialUsageEdit: (log: DashboardData["materialUsageLogs"][number], changes: { quantity: number; note: string }) => Promise<boolean>; onVisitStatus: (visit: SiteVisit, action: SiteVisitAction, proof: SiteVisitProof) => Promise<void>; onVisitCheckIn: (project: string, site: string, createProject: boolean, proof: SiteVisitProof) => Promise<void>; onUpdatePerson: (person: Person, event: FormEvent<HTMLFormElement>) => Promise<boolean>; onRemovePerson: (person: Person) => void; onUnassignEngineerProject: (engineer: Person, project: Project) => Promise<void>; onUnassignClientProject: (client: Person, project: Project) => Promise<void>; onToast: (message: string) => void; onFeedback: (event: FormEvent<HTMLFormElement>) => Promise<void>; workRequestsRefresh: number };
 export type FeaturePageProps = FeaturePageBaseProps & {
   onProgressEdit: (activity: Activity, changes: { description: string; stage: "Start" | "Progress" | "Completion"; completionSummary: string; progress?: number | ""; attachments?: string[] }) => Promise<Activity | null>;
+  onProgressDelete: (activity: Activity) => Promise<boolean>;
 };
 
 function localDateKey(value?: string) {
@@ -51,7 +52,7 @@ function isAssignedToClient(project: Project, client: Person) {
   return sameAssignmentName(project.client, client.name) || sameAssignmentName(project.name, client.project);
 }
 
-export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onExpenseEdit, onPaymentEdit, onPaymentRequestEdit, onExpenseAllocationEdit, onMaterialAllocationEdit, onMaterialRequestEdit, onMaterialUsageEdit, onProgressEdit, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
+export function FeaturePage({ page, role, currentUser, currentUserEmail, data, projects, search, setSearch, filter, setFilter, onCreate, onEditProject, onCreatePerson, onAttendanceSubmit, onAttendanceRegularize, onAttendanceRequestReview, onAttendanceLeaveReview, onExpenseStatus, onExpenseEdit, onPaymentEdit, onPaymentRequestEdit, onExpenseAllocationEdit, onMaterialAllocationEdit, onMaterialRequestEdit, onMaterialUsageEdit, onProgressEdit, onProgressDelete, onVisitStatus, onVisitCheckIn, onUpdatePerson, onRemovePerson, onUnassignEngineerProject, onUnassignClientProject, onToast, onFeedback, workRequestsRefresh }: FeaturePageProps) {
   const recordsPerPage = useResponsivePageSize(5, 10);
   const expenseMaterialPageSize = recordsPerPage;
   const materialRecordsPerPage = useResponsivePageSize(5, 10);
@@ -66,6 +67,8 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
   const [progressForEdit, setProgressForEdit] = useState<Activity | null>(null);
   const [progressEditBusy, setProgressEditBusy] = useState(false);
   const [progressEditValue, setProgressEditValue] = useState("");
+  const [progressForDeletion, setProgressForDeletion] = useState<Activity | null>(null);
+  const [progressDeleteBusy, setProgressDeleteBusy] = useState(false);
   const [paymentForEdit, setPaymentForEdit] = useState<Payment | null>(null);
   const [paymentRequestForEdit, setPaymentRequestForEdit] = useState<PaymentRequest | null>(null);
   const [paymentEditBusy, setPaymentEditBusy] = useState(false);
@@ -206,6 +209,19 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
       onToast(withRetryGuidance(error instanceof Error ? error.message : "Could not prepare the progress photos."));
     } finally {
       setProgressEditBusy(false);
+    }
+  };
+  const confirmProgressDelete = async () => {
+    if (!progressForDeletion || progressDeleteBusy) return;
+    setProgressDeleteBusy(true);
+    try {
+      if (await onProgressDelete(progressForDeletion)) {
+        setWorkProgressPageItems((items) => items.filter((item) => item.id !== progressForDeletion.id));
+        setSelectedWorkProgress((item) => item?.id === progressForDeletion.id ? null : item);
+        setProgressForDeletion(null);
+      }
+    } finally {
+      setProgressDeleteBusy(false);
     }
   };
   const submitPaymentEdit = async (event: FormEvent<HTMLFormElement>) => {
@@ -802,13 +818,16 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     const canEdit = role !== "Client" && (item.submittedByEmail
       ? item.submittedByEmail.toLowerCase() === currentUserEmail.toLowerCase()
       : sameAssignmentName(item.actor, currentUser));
+    const itemProject = projects.find((project) => project.name === item.project);
+    const projectIsCompleted = itemProject?.completionConfirmed === true;
     return <div className="progress-update-row client-work-progress-row" key={item.id}>
       <span className="update-date"><strong>{item.createdAt ? new Date(item.createdAt).getDate() : "—"}</strong><small>{item.createdAt ? new Date(item.createdAt).toLocaleDateString(undefined, { month: "short" }).toUpperCase() : ""}</small></span>
       <span className="update-body"><strong>{item.description || item.action}</strong><span className="client-work-progress-meta">{item.project} · {item.stage ?? "Progress"} · Uploaded by <strong>{item.actor}</strong> · <strong>{uploadedTime}</strong>{item.editedAt && <> · Edited {new Date(item.editedAt).toLocaleString()}</>}</span>{firstPhoto && <button className="client-work-progress-photo-button" type="button" aria-label={`Open progress photos for ${item.project}`} onClick={() => { setSelectedWorkProgress(item); setWorkProgressPhotoIndex(0); }}><img className="client-work-progress-thumbnail" src={firstPhoto} alt={`Progress photo for ${item.project}`} /></button>}</span>
-      {canEdit && <button className="icon-button progress-update-edit" type="button" aria-label="Edit progress update" title="Edit progress update" onClick={() => {
-        setProgressEditValue(item.progress === undefined ? "" : String(item.progress));
+      {canEdit && !projectIsCompleted && <button className="icon-button progress-update-edit" type="button" aria-label="Edit progress update" title="Edit progress update" onClick={() => {
+        setProgressEditValue(String(item.progress ?? projects.find((project) => project.name === item.project)?.progress ?? ""));
         setProgressForEdit(item);
       }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.5V20h3.5L18.8 8.7l-3.5-3.5L4 16.5Zm17.7-10.2a1 1 0 0 0 0-1.4l-2.6-2.6a1 1 0 0 0-1.4 0l-1.7 1.7 4 4 1.7-1.7Z" /></svg></button>}
+      {canEdit && !projectIsCompleted && <button className="icon-button progress-update-delete" type="button" aria-label="Delete progress update" title="Delete progress update" onClick={() => setProgressForDeletion(item)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 3v7m4-7v7" /></svg></button>}
     </div>;
   };
 
@@ -1270,6 +1289,13 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
           <label>Replace progress photos (optional)<input name="attachments" type="file" accept="image/*" multiple disabled={progressEditBusy} /><small>Choose up to five new photos. Leave empty to keep the current photos.</small></label>
           <div className="modal-actions"><button className="button button-outline" type="button" disabled={progressEditBusy} onClick={() => setProgressForEdit(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={progressEditBusy}>{progressEditBusy ? "Saving…" : "Save changes"}</button></div>
         </form>
+      </section>
+    </div>}
+    {progressForDeletion && <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!progressDeleteBusy && event.target === event.currentTarget) setProgressForDeletion(null); }}>
+      <section className="modal-card delete-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="progress-delete-title" aria-describedby="progress-delete-description">
+        <div className="modal-heading"><div><span className="panel-kicker">CONFIRM DELETE</span><h2 id="progress-delete-title">Delete this work progress update?</h2></div><button className="icon-button modal-close" type="button" aria-label="Cancel delete" disabled={progressDeleteBusy} onClick={() => setProgressForDeletion(null)}>×</button></div>
+        <p id="progress-delete-description">This update and its photos will be removed from the project history. This action cannot be undone.</p>
+        <div className="modal-actions"><button className="button button-outline" type="button" disabled={progressDeleteBusy} onClick={() => setProgressForDeletion(null)}>Cancel</button><button className="button button-danger" type="button" disabled={progressDeleteBusy} onClick={() => void confirmProgressDelete()}>{progressDeleteBusy ? "Deleting…" : "Delete update"}</button></div>
       </section>
     </div>}
     {materialRequestForEdit && <div className="modal-scrim" role="presentation" onMouseDown={(event) => { if (!materialEditBusy && event.target === event.currentTarget) setMaterialRequestForEdit(null); }}>

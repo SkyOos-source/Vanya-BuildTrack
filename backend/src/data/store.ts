@@ -15,6 +15,7 @@ export type Project = {
   projectManagers?: string[];
   status: string;
   progress: number;
+  completionConfirmed?: boolean;
   quotationAmount?: number;
   budget: number;
   spent: number;
@@ -267,6 +268,7 @@ export function readProject(value: unknown, id: string): Project | null {
     ...(Array.isArray(input.projectManagers) || projectManagers.length > 0 ? { projectManagers } : {}),
     status: readText(input.status) ?? "Planning",
     progress,
+    ...(input.completionConfirmed === true ? { completionConfirmed: true } : {}),
     quotationAmount,
     budget,
     spent,
@@ -434,7 +436,7 @@ export async function initializeStore() {
   updateSequence = nextSequence(activities, "UPD-", updateSequence);
   let projectStatusNeedSaving = false;
   for (const project of projects) {
-    if (project.progress >= 100) {
+    if (project.completionConfirmed === true) {
       if (project.status !== "Completed") {
         project.status = "Completed";
         projectStatusNeedSaving = true;
@@ -446,6 +448,10 @@ export async function initializeStore() {
       typeof activity.project === "string" &&
       activity.project.toLowerCase() === project.name.toLowerCase()
     );
+    if (project.status === "Completed") {
+      project.status = project.progress > 0 || hasProgressUpdate ? "In progress" : "Planning";
+      projectStatusNeedSaving = true;
+    }
     if (hasProgressUpdate && project.status === "Planning") {
       project.status = "In progress";
       projectStatusNeedSaving = true;

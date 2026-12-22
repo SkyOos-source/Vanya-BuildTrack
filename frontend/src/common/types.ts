@@ -14,6 +14,7 @@ export type Project = {
   projectManagers?: string[];
   status: string;
   progress: number;
+  completionConfirmed?: boolean;
   quotationAmount?: number;
   dueDate: string;
   image: string;

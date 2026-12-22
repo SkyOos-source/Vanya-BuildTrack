@@ -1,4 +1,4 @@
-import { Body, Get, Patch, Path, Post, Query, Request, Res, Route, TsoaResponse } from "tsoa";
+import { Body, Delete, Get, Patch, Path, Post, Query, Request, Res, Route, TsoaResponse } from "tsoa";
 import type { Request as ExpressRequest } from "express";
 import { Readable } from "node:stream";
 import type { Activity } from "../../data/store";
@@ -7,7 +7,7 @@ import { authenticateBearerHeader } from "../auth/session";
 import { scopeApiResponse } from "../auth/access";
 import { R2StorageError, downloadProgressPhoto } from "../../object-storage/r2";
 import { activities } from "./data";
-import { createProgress, listProgress, updateProgress } from "./service";
+import { createProgress, deleteProgress, listProgress, updateProgress } from "./service";
 
 @Route("api/progress")
 export class ProgressController extends ApiController {
@@ -91,5 +91,11 @@ export class ProgressController extends ApiController {
   public async update(@Path() id: string, @Request() request: ExpressRequest, @Body() body: unknown): Promise<any> {
     const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
     return this.respond(await updateProgress(id, body, session));
+  }
+
+  @Delete("{id}")
+  public async delete(@Path() id: string, @Request() request: ExpressRequest): Promise<any> {
+    const session = authenticateBearerHeader(request.get("authorization"), request.get("cookie"));
+    return this.respond(await deleteProgress(id, session));
   }
 }

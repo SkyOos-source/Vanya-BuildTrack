@@ -98,6 +98,12 @@ export async function updateProject(id: string, body: any, uploadImage: typeof u
   body = validation.value;
   const project = projects.find((item) => item.id === id);
   if (!project) return failure(404, "Project not found.");
+  if (body.status?.toLowerCase() === "completed" && !project.completionConfirmed) {
+    return failure(409, "Use the Complete project action to finalize a project.");
+  }
+  if (project.completionConfirmed && body.status !== undefined && body.status.toLowerCase() !== "completed") {
+    return failure(409, "Completed projects cannot be reopened.");
+  }
   const input = { ...project, ...body };
   if (body?.engineers !== undefined || body?.engineer !== undefined) {
     input.engineers = body?.engineers !== undefined ? body.engineers : [body.engineer];

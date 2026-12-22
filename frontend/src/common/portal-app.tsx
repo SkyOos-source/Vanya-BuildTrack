@@ -1372,11 +1372,16 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(changes)
       });
-      const result = await response.json() as { record?: Activity; error?: string };
+      const result = await response.json() as { record?: Activity; projectProgress?: Pick<Project, "id" | "progress">; error?: string };
       if (!response.ok || !result.record) throw new Error(result.error || `Progress update failed (${response.status})`);
       setData((current) => ({
         ...current,
-        activities: current.activities.map((item) => item.id === activity.id ? result.record! : item)
+        activities: current.activities.map((item) => item.id === activity.id ? result.record! : item),
+        projects: result.projectProgress
+          ? current.projects.map((project) => project.id === result.projectProgress!.id
+            ? { ...project, progress: result.projectProgress!.progress }
+            : project)
+          : current.projects
       }));
       showToast("Progress update saved.");
       return result.record;
@@ -1384,6 +1389,33 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
       console.error("Unable to edit progress update:", error);
       showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not update progress."));
       return null;
+    } finally {
+      release();
+    }
+  };
+
+  const deleteProgress = async (activity: Activity): Promise<boolean> => {
+    const release = acquireMutation(`progress:${activity.id}`);
+    if (!release) return false;
+    try {
+      const response = await apiFetch(`/api/progress/${encodeURIComponent(activity.id)}`, { method: "DELETE" });
+      const result = await response.json() as { error?: string; projectProgress?: Pick<Project, "id" | "progress"> };
+      if (!response.ok) throw new Error(result.error || `Progress update deletion failed (${response.status})`);
+      setData((current) => ({
+        ...current,
+        activities: current.activities.filter((item) => item.id !== activity.id),
+        projects: result.projectProgress
+          ? current.projects.map((project) => project.id === result.projectProgress!.id
+            ? { ...project, progress: result.projectProgress!.progress }
+            : project)
+          : current.projects
+      }));
+      showToast("Progress update deleted.");
+      return true;
+    } catch (error) {
+      console.error("Unable to delete progress update:", error);
+      showToast(withRetryGuidance(error instanceof Error ? error.message : "Could not delete progress update."));
+      return false;
     } finally {
       release();
     }
@@ -2141,6 +2173,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
     onEditProject: editProject,
     onCreatePerson: createPerson,
     onProgressEdit: editProgress,
+    onProgressDelete: deleteProgress,
     onExpenseStatus: updateExpense,
     onExpenseEdit: editExpense,
     onPaymentEdit: editPayment,

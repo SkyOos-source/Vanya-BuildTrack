@@ -186,10 +186,10 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
   const projectNames = assignedProjectNames(session);
 
   if (session.role === "owner") {
-    if (method === "PATCH" && /^\/api\/progress\/[^/]+$/.test(path)) {
+    if ((method === "PATCH" || method === "DELETE") && /^\/api\/progress\/[^/]+$/.test(path)) {
       const id = path.slice("/api/progress/".length);
       if (!progressUpdateForUploader(id, session)) {
-        return { allowed: false, status: 403, error: "You can only edit progress updates you submitted." };
+        return { allowed: false, status: 403, error: "You can only edit or delete progress updates you submitted." };
       }
       return { allowed: true };
     }
@@ -299,11 +299,11 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
   }
 
   if (session.role === "project_manager") {
-    if (method === "PATCH" && /^\/api\/progress\/[^/]+$/.test(path)) {
+    if ((method === "PATCH" || method === "DELETE") && /^\/api\/progress\/[^/]+$/.test(path)) {
       const id = path.slice("/api/progress/".length);
       const update = progressUpdateForUploader(id, session);
       if (!update || !projectNames.has(update.project)) {
-        return { allowed: false, status: 403, error: "You can only edit your own progress updates for assigned projects." };
+        return { allowed: false, status: 403, error: "You can only edit or delete your own progress updates for assigned projects." };
       }
       return { allowed: true };
     }
@@ -636,11 +636,11 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
   if (path === "/api/push/subscriptions" && (method === "POST" || method === "DELETE")) return { allowed: true };
 
   if (session.role === "employee") {
-    if (method === "PATCH" && /^\/api\/progress\/[^/]+$/.test(path)) {
+    if ((method === "PATCH" || method === "DELETE") && /^\/api\/progress\/[^/]+$/.test(path)) {
       const id = path.slice("/api/progress/".length);
       const update = progressUpdateForUploader(id, session);
       if (!update || !projectNames.has(update.project)) {
-        return { allowed: false, status: 403, error: "You can only edit your own progress updates for assigned projects." };
+        return { allowed: false, status: 403, error: "You can only edit or delete your own progress updates for assigned projects." };
       }
       return { allowed: true };
     }

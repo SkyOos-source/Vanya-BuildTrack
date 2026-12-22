@@ -246,7 +246,9 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
   const [visitEngineer, setVisitEngineer] = useState(defaultVisitEngineer);
   const [selectedProject, setSelectedProject] = useState(initialProject?.name ?? projects[0]?.name ?? "");
   const [selectedProjectEngineers, setSelectedProjectEngineers] = useState(initialProject ? getProjectEngineers(initialProject) : []);
-  const [progressValue, setProgressValue] = useState("");
+  const [progressValue, setProgressValue] = useState<string | null>(null);
+  const selectedProgressProject = projects.find((project) => project.name === selectedProject) ?? projects[0];
+  const displayedProgressValue = progressValue ?? (selectedProgressProject ? String(selectedProgressProject.progress) : "");
   const [paymentMethod, setPaymentMethod] = useState<"Cash" | "Online">("Online");
   const [expensePaymentMethod, setExpensePaymentMethod] = useState<"Cash" | "Online">("Online");
   const [clientProject, setClientProject] = useState("");
@@ -449,6 +451,7 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
     {(modal === "material-allocation" || modal === "material-request" || modal === "quote" || modal === "expense-log" || modal === "payment" || modal === "payment-request" || modal === "progress" || modal === "visit") && <label>{modal === "material-allocation" || modal === "material-request" && role === "ProjectManager" ? "Site / project" : "Project"}<select name="project" required disabled={projectsLoading || projects.length === 0} value={modal === "visit" ? visitProject : selectedProject || projects[0]?.name || ""} onChange={(event) => {
       if (modal !== "visit") {
         setSelectedProject(event.currentTarget.value);
+        if (modal === "progress") setProgressValue(null);
         return;
       }
       const selected = projects.find((project) => project.name === event.currentTarget.value);
@@ -456,7 +459,7 @@ export function RecordModal({ modal, role, currentUser, isSubmitting, initialPer
       setVisitEngineer(visitEngineers.find((person) => selected && getProjectEngineers(selected).some((name) => name.toLowerCase() === person.name.toLowerCase()))?.name ?? "");
     }}>{projects.length === 0 && <option value="" disabled>{projectOptionMessage}</option>}{projects.map((project) => <option key={project.id} value={project.name}>{project.name}</option>)}</select>{projectsLoadError && !projectsLoading && <small role="alert">{projectsLoadError}</small>}</label>}
     {modal === "progress" && <label>Site photo stage<select name="stage" defaultValue="Progress"><option value="Start">Project start</option><option value="Progress">Progress update</option><option value="Completion">Project completion</option></select></label>}
-    {modal === "progress" && <><label>Overall project completion (%)<input name="progress" type="number" min="0" max="100" step="1" placeholder="Optional, from 0 to 100" value={progressValue} onChange={(event) => setProgressValue(event.currentTarget.value)} /></label>{progressValue !== "" && Number(progressValue) === 100 && <label>Completion summary<textarea name="completionSummary" rows={4} required placeholder="Summarize the completed project work..." /></label>}</>}
+    {modal === "progress" && <><label>Overall project completion (%)<input name="progress" type="number" min="0" max="100" step="1" value={displayedProgressValue} onChange={(event) => setProgressValue(event.currentTarget.value)} /></label>{displayedProgressValue !== "" && Number(displayedProgressValue) === 100 && <label>Completion summary<textarea name="completionSummary" rows={4} required placeholder="Summarize the completed project work..." /></label>}</>}
     {modal === "project" && <>
       <label>Project location<input name="site" defaultValue={initialProject?.site} required placeholder="e.g. Whitefield, Bengaluru" /></label>
       <fieldset className="assignment-checkbox-group" disabled={peopleLoading || visitEngineers.length === 0}>
