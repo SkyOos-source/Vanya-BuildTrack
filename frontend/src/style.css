@@ -616,6 +616,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .client-work-progress-row { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .client-work-progress-row:hover .update-body strong, .client-work-progress-row:focus-visible .update-body strong { color: var(--orange-dark); }
 .client-work-progress-row:focus-visible { outline: 2px solid rgba(233, 79, 11, .45); outline-offset: 2px; }
+.client-work-progress-row .update-body { min-width: 0; padding-right: 70px; overflow-wrap: anywhere; }
 .client-work-progress-meta { display: block; margin-top: 6px; color: #a09992; font-size: 8px; }
 .client-work-progress-meta strong { color: #6f6861; font-weight: 800; }
 .progress-update-edit { position: absolute; top: 12px; right: 0; width: 28px; height: 28px; color: #000; }
