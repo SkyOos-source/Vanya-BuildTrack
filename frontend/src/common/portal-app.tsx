@@ -129,7 +129,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
   const [filter, setFilter] = useState("All");
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState<RecordModalType | null>(null);
-  const [materialApprovalPrompt, setMaterialApprovalPrompt] = useState<{ request: MaterialRequest; availableStock: string } | null>(null);
+  const [materialApprovalPrompt, setMaterialApprovalPrompt] = useState<{ request: MaterialRequest; availableStock: string; stockToAdd: string } | null>(null);
   const [recordSubmissionBusy, setRecordSubmissionBusy] = useState(false);
   const recordSubmissionInFlight = useRef(false);
   const mutationInFlight = useRef(new Set<string>());
@@ -1631,10 +1631,24 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
       );
       const available = inventory?.stock.match(quantityPattern);
       const enoughStock = requested && available &&
-        requested[2].trim().toLowerCase() === available[2].trim().toLowerCase() &&
+        (!requested[2].trim() || requested[2].trim().toLowerCase() === available[2].trim().toLowerCase()) &&
         Math.round(Number(available[1]) * 1000) >= Math.round(Number(requested[1]) * 1000);
       if (!enoughStock) {
-        setMaterialApprovalPrompt({ request, availableStock: inventory?.stock ?? "No stock" });
+        const requestedQuantity = Number(requested?.[1] ?? 0);
+        const availableQuantity = Number(available?.[1] ?? 0);
+        const requestedUnit = requested?.[2].trim() ?? "";
+        const availableUnit = available?.[2].trim() ?? "";
+        const unitsMatch = !available || requestedUnit.toLowerCase() === availableUnit.toLowerCase() ||
+          !requestedUnit || availableQuantity === 0 && !availableUnit;
+        const quantityToAdd = available && unitsMatch
+          ? Math.max(0, requestedQuantity - availableQuantity)
+          : requestedQuantity;
+        const unitToAdd = requestedUnit || availableUnit;
+        setMaterialApprovalPrompt({
+          request,
+          availableStock: inventory?.stock ?? "No stock",
+          stockToAdd: `${quantityToAdd}${unitToAdd ? ` ${unitToAdd}` : ""}`
+        });
         return;
       }
     }
@@ -2229,7 +2243,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
         <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="material-stock-prompt-title">
           <div className="modal-heading"><div><span className="panel-kicker">MATERIAL REQUEST</span><h2 id="material-stock-prompt-title">Material stock is missing or insufficient</h2></div></div>
           <p>{materialApprovalPrompt.request.material}: requested {materialApprovalPrompt.request.quantity}; available {materialApprovalPrompt.availableStock}.</p>
-          <p>Add the requested quantity to company stock before approving? The category will be created if it does not exist. Cancel leaves the request pending.</p>
+          <p>Add {materialApprovalPrompt.stockToAdd} to company stock to cover the shortfall, then assign the full requested quantity to this site? The category will be created if it does not exist. Cancel leaves the request pending.</p>
           <div className="modal-actions">
             <button className="button button-outline" type="button" onClick={() => setMaterialApprovalPrompt(null)}>Cancel</button>
             <button className="button button-primary" type="button" onClick={() => {

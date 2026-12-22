@@ -83,7 +83,7 @@ function parseNonNegativeQuantityText(value: unknown) {
 }
 
 function addQuantityText(left: unknown, right: unknown) {
-  const leftQuantity = parseQuantityText(left);
+  const leftQuantity = parseNonNegativeQuantityText(left);
   const rightQuantity = parseQuantityText(right);
   if (!leftQuantity || !rightQuantity) return null;
   const leftUnit = leftQuantity.unit.toLowerCase();
@@ -475,23 +475,27 @@ export function updateMaterialRequest(id: string, body: any) {
       person.name.toLowerCase() === request.requestedBy.toLowerCase() &&
       (person.role === "Site Engineer" || person.role === "Project Manager")
     );
-    const allocation = buildAllocation(
-      body,
-      request.project,
-      request.material,
-      parsedQuantity.quantity,
-      parsedQuantity.unit,
-      request.id
-    );
-    if (!allocation) return failure(400, "The request site or project no longer exists.");
     const reviewedBy = readText(body?.reviewedBy) ?? "Owner";
     let materialCategory = materialCategories.find((item) => item.name.toLowerCase() === request.material.toLowerCase());
     let inventory = materials.find((item) =>
       (item.category ?? item.material).toLowerCase() === request.material.toLowerCase()
     );
-    let available = inventory && parseQuantityText(inventory.stock);
-    let hasEnoughStock = Boolean(available &&
-      available.unit.toLowerCase() === parsedQuantity.unit.toLowerCase() &&
+    let available = inventory && parseNonNegativeQuantityText(inventory.stock);
+    const assignmentUnit = parsedQuantity.unit || available?.unit || "";
+    const availableMatchesAssignmentUnit = Boolean(available && (
+      available.unit.toLowerCase() === assignmentUnit.toLowerCase() ||
+      available.quantity === 0 && !available.unit
+    ));
+    const allocation = buildAllocation(
+      body,
+      request.project,
+      request.material,
+      parsedQuantity.quantity,
+      assignmentUnit,
+      request.id
+    );
+    if (!allocation) return failure(400, "The request site or project no longer exists.");
+    let hasEnoughStock = Boolean(availableMatchesAssignmentUnit && available &&
       quantityToThousandths(available.quantity) >= quantityToThousandths(parsedQuantity.quantity));
     if (!hasEnoughStock && body?.addStock !== true) {
       return failure(409, "Material stock is missing or insufficient. Add the requested quantity before approving.");
@@ -503,18 +507,21 @@ export function updateMaterialRequest(id: string, body: any) {
         materialCategory = categoryResult.body.record;
       }
       if (!materialCategory) return failure(400, "The material category could not be created.");
+      const quantityToRecord = availableMatchesAssignmentUnit && available
+        ? Math.max(0, parsedQuantity.quantity - available.quantity)
+        : parsedQuantity.quantity;
       const stockResult = createMaterial({
         category: materialCategory.name,
-        received: request.quantity,
+        received: formatQuantity(quantityToRecord, assignmentUnit),
         submittedBy: reviewedBy
       });
       if (stockResult.body.error) return failure(stockResult.status ?? 400, stockResult.body.error);
       inventory = materials.find((item) =>
         (item.category ?? item.material).toLowerCase() === request.material.toLowerCase()
       );
-      available = inventory && parseQuantityText(inventory.stock);
+      available = inventory && parseNonNegativeQuantityText(inventory.stock);
       hasEnoughStock = Boolean(available &&
-        available.unit.toLowerCase() === parsedQuantity.unit.toLowerCase() &&
+        available.unit.toLowerCase() === assignmentUnit.toLowerCase() &&
         quantityToThousandths(available.quantity) >= quantityToThousandths(parsedQuantity.quantity));
     }
     if (!inventory || !available || !hasEnoughStock) {

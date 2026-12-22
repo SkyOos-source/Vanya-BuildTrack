@@ -138,8 +138,8 @@ test("engineers can consume site material and approved requests create site stoc
     });
     const toppedUpApproval = updateMaterialRequest(shortStockRequest.body.record.id, { status: "Approved", addStock: true });
     assert.equal(toppedUpApproval.status, 200);
-    assert.equal(materials.find((item) => item.category === "Cement")?.received, "21 bags");
-    assert.equal(materials.find((item) => item.category === "Cement")?.stock, "4 bags");
+    assert.equal(materials.find((item) => item.category === "Cement")?.received, "17 bags");
+    assert.equal(materials.find((item) => item.category === "Cement")?.stock, "0 bags");
     materialRequests.push({
       id: "legacy-material-request",
       material: "Bricks",
@@ -269,6 +269,72 @@ test("project-manager requests create shared site allocations usable by assigned
       engineer: "Shared Site Engineer",
       quantity: 1
     }).status, 400);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
+test("approving unitless material requests inherits the existing stock unit", () => {
+  const original = snapshotStore();
+  try {
+    projects.push({
+      id: "unit-inheritance-project",
+      name: "Unit Inheritance Project",
+      site: "Unit inheritance site",
+      client: "Unit inheritance client",
+      engineer: "Unit Inheritance Engineer",
+      status: "Active",
+      progress: 0,
+      budget: 0,
+      spent: 0,
+      dueDate: "To be confirmed",
+      image: ""
+    });
+    createMaterialCategory({ name: "Unit Inheritance Cement" });
+    createMaterial({ category: "Unit Inheritance Cement", received: "50 bags" });
+
+    const sufficientStockRequest = createMaterialRequest({
+      material: "Unit Inheritance Cement",
+      project: "Unit Inheritance Project",
+      quantity: "2",
+      requestedBy: "Unit Inheritance Engineer"
+    });
+    const approvedWithExistingStock = updateMaterialRequest(sufficientStockRequest.body.record.id, {
+      status: "Approved"
+    });
+    assert.equal(approvedWithExistingStock.status, 200);
+    assert.equal(approvedWithExistingStock.body.allocation.unit, "bags");
+    assert.equal(materials.find((item) => item.category === "Unit Inheritance Cement")?.stock, "48 bags");
+
+    const insufficientStockRequest = createMaterialRequest({
+      material: "Unit Inheritance Cement",
+      project: "Unit Inheritance Project",
+      quantity: "100",
+      requestedBy: "Unit Inheritance Engineer"
+    });
+    const toppedUpApproval = updateMaterialRequest(insufficientStockRequest.body.record.id, {
+      status: "Approved",
+      addStock: true
+    });
+    assert.equal(toppedUpApproval.status, 200);
+    assert.equal(toppedUpApproval.body.allocation.unit, "bags");
+    assert.equal(toppedUpApproval.body.allocation.remainingQuantity, 100);
+    assert.equal(materials.find((item) => item.category === "Unit Inheritance Cement")?.received, "102 bags");
+    assert.equal(materials.find((item) => item.category === "Unit Inheritance Cement")?.stock, "0 bags");
+
+    const zeroStockRequest = createMaterialRequest({
+      material: "Unit Inheritance Cement",
+      project: "Unit Inheritance Project",
+      quantity: "1",
+      requestedBy: "Unit Inheritance Engineer"
+    });
+    const approvedFromZeroStock = updateMaterialRequest(zeroStockRequest.body.record.id, {
+      status: "Approved",
+      addStock: true
+    });
+    assert.equal(approvedFromZeroStock.status, 200);
+    assert.equal(materials.find((item) => item.category === "Unit Inheritance Cement")?.received, "103 bags");
+    assert.equal(materials.find((item) => item.category === "Unit Inheritance Cement")?.stock, "0 bags");
   } finally {
     restoreStoreSnapshot(original);
   }
