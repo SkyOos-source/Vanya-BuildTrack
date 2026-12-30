@@ -23,7 +23,7 @@ export function attendancePushTargets(engineer: string): PushTarget[] {
   return [
     { role: "owner", url: "/admin/attendance" },
     ...people
-      .filter((person) => person.role === "Project Manager" && person.name.toLowerCase() !== engineer.toLowerCase())
+      .filter((person) => person.role === "Project Manager")
       .map((person) => ({
         role: "project_manager" as const,
         userName: person.name,

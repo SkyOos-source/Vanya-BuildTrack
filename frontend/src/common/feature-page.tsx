@@ -573,6 +573,23 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     summary.remaining += remainingAmount;
     teamFundSummaryMap.set(key, summary);
   }
+  for (const expense of visibleExpenses) {
+    if (!isLoggedExpense(expense) || expense.allocationId) continue;
+    const submitterRole = expense.submittedByRole ??
+      data.people.find((person) => sameAssignmentName(person.name, expense.submittedBy))?.role;
+    if (submitterRole !== "Site Engineer" && submitterRole !== "Project Manager") continue;
+    const key = `${submitterRole}:${expense.submittedBy.toLowerCase()}`;
+    const summary = teamFundSummaryMap.get(key) ?? {
+      name: expense.submittedBy,
+      role: submitterRole,
+      assigned: 0,
+      spent: 0,
+      remaining: 0
+    };
+    summary.spent += expense.amount;
+    summary.remaining -= expense.amount;
+    teamFundSummaryMap.set(key, summary);
+  }
   const teamFundSummaries = Array.from(teamFundSummaryMap.values())
     .sort((left, right) => left.name.localeCompare(right.name) || left.role.localeCompare(right.role));
   const personalExpenseAllocations = role === "ProjectManager"
@@ -623,9 +640,8 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
     return true;
   });
   const totalAssignedFunds = personalExpenseAllocations.reduce((total, allocation) => total + allocation.amount, 0);
-  const allocationIds = new Set(personalExpenseAllocations.map((allocation) => allocation.id));
   const totalLoggedExpenses = visibleExpenses.filter((expense) => isLoggedExpense(expense) &&
-    (role !== "ProjectManager" || Boolean(expense.allocationId && allocationIds.has(expense.allocationId)))
+    (role !== "ProjectManager" || sameAssignmentName(expense.submittedBy, currentUser))
   ).reduce((total, expense) => total + expense.amount, 0);
   const remainingFunds = totalAssignedFunds - totalLoggedExpenses;
   const fundRequests = visibleExpenses.filter((expense) => !isLoggedExpense(expense));
@@ -996,7 +1012,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
             {role === "Employee" && <button className="button button-outline" onClick={() => onCreate("expense-allocation")}>＋ Add funds</button>}
           </div>
         </div>
-        {role === "Employee" && <p className="feature-subtitle">Review the funds assigned to you. Expenses must be logged against your available allocation.</p>}
+        {(role === "Employee" || role === "ProjectManager") && <p className="feature-subtitle">Review your fund balance. You can log expenses without an allocation; this may put your remaining balance below zero.</p>}
         {filteredExpenseAllocations.length ? <div className="project-details-list">{allocationPageRecords.map((allocation) => <article key={allocation.id}>
           <div><strong>{role !== "Employee"
             ? `${allocation.engineer} · ${allocation.assigneeRole ?? "Site Engineer"} · ${formatAllocationTimestamp(allocation)}${allocation.project ? ` · ${allocation.project}` : ""}`

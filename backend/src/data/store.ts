@@ -47,6 +47,7 @@ export type Expense = {
   updatedAt?: string;
   editedAt?: string;
   submittedBy: string;
+  submittedByRole?: "Owner" | "Project Manager" | "Site Engineer";
   status: string;
   attachment?: string;
   attachments?: string[];

@@ -294,7 +294,10 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
       body.reviewedBy = session.name;
       body.reviewedByRole = "Owner";
     }
-    if (method === "POST" && path === "/api/expenses") body.submittedBy = session.name;
+    if (method === "POST" && path === "/api/expenses") {
+      body.submittedBy = session.name;
+      body.submittedByRole = "Owner";
+    }
     return { allowed: true };
   }
 
@@ -335,17 +338,23 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
     if (method === "POST" && path === "/api/expenses") {
       body.submittedBy = session.name;
       if (body.entryType === "log") {
-        const allocation = expenseAllocations.find((item) =>
-          item.id === body.allocationId && item.assigneeRole === "Project Manager" &&
-          sameName(item.engineer, session.name)
-        );
-        if (!allocation) {
-          return { allowed: false, status: 403, error: "You can only log expenses against funds assigned to you." };
+        const allocationId = typeof body.allocationId === "string" ? body.allocationId.trim() : "";
+        if (allocationId) {
+          const allocation = expenseAllocations.find((item) =>
+            item.id === allocationId && item.assigneeRole === "Project Manager" &&
+            sameName(item.engineer, session.name)
+          );
+          if (!allocation) {
+            return { allowed: false, status: 403, error: "You can only log expenses against funds assigned to you." };
+          }
+          body.requireAllocation = true;
+        } else if (!belongsToAssignedProject(session, body.project)) {
+          return { allowed: false, status: 403, error: "You can only log expenses without an allocation for your assigned projects." };
         }
-        body.requireAllocation = true;
       } else if (typeof body.project === "string" && body.project.trim() && !projectNames.has(body.project)) {
         return { allowed: false, status: 403, error: "You can only add expenses to your assigned projects." };
       }
+      body.submittedByRole = "Project Manager";
       return { allowed: true };
     }
     if (method === "POST" && path === "/api/payments") {
@@ -761,15 +770,21 @@ function authorizeMutation(request: Request, session: AuthenticatedSession): Aut
         body.project = allocation.project;
       } else {
         body.submittedBy = session.name;
+        body.submittedByRole = "Site Engineer";
         if (body.entryType === "log") {
-          const allocation = expenseAllocations.find((item) => item.id === body.allocationId &&
-            sameName(item.engineer, session.name) &&
-            (item.assigneeRole ?? "Site Engineer") === "Site Engineer" &&
-            (!item.project || item.project === body.project));
-          if (!allocation) {
-            return { allowed: false, status: 403, error: "You can only log expenses against your own assigned funds." };
+          const allocationId = typeof body.allocationId === "string" ? body.allocationId.trim() : "";
+          if (allocationId) {
+            const allocation = expenseAllocations.find((item) => item.id === allocationId &&
+              sameName(item.engineer, session.name) &&
+              (item.assigneeRole ?? "Site Engineer") === "Site Engineer" &&
+              (!item.project || item.project === body.project));
+            if (!allocation) {
+              return { allowed: false, status: 403, error: "You can only log expenses against your own assigned funds." };
+            }
+            body.requireAllocation = true;
+          } else if (!belongsToAssignedProject(session, body.project)) {
+            return { allowed: false, status: 403, error: "You can only log expenses without an allocation for your assigned projects." };
           }
-          body.requireAllocation = true;
         } else if (typeof body.project === "string" && body.project.trim() && !belongsToAssignedProject(session, body.project)) {
           return { allowed: false, status: 403, error: "You can only add records to your assigned projects." };
         }

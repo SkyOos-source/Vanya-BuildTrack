@@ -174,6 +174,59 @@ test("project managers can assign funds and spend their allocation on any projec
   }
 });
 
+test("project managers can log expenses on assigned sites without a fund allocation", async () => {
+  const original = snapshotStore();
+  try {
+    projects.push({
+      id: "manager-unfunded-site",
+      name: "Manager unfunded site",
+      site: "Unfunded site",
+      engineer: "Engineer One",
+      projectManager: manager.name,
+      client: "Client One",
+      status: "Active",
+      progress: 10,
+      budget: 1000,
+      spent: 0,
+      dueDate: "30 Nov 2026",
+      image: ""
+    });
+    people.push({
+      id: "manager-unfunded-person",
+      name: manager.name,
+      email: manager.email,
+      role: "Project Manager",
+      project: "No assigned sites"
+    });
+    const body: Record<string, unknown> = {
+      project: "Manager unfunded site",
+      entryType: "log",
+      description: "Unfunded site expense",
+      amount: 125,
+      paymentMethod: "Cash"
+    };
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses", body), manager).allowed, true);
+    assert.equal(body.submittedByRole, "Project Manager");
+    assert.equal(body.requireAllocation, undefined);
+
+    const loggedExpense = await createExpense(body);
+    assert.equal(loggedExpense.status, 201);
+    assert.equal(loggedExpense.body.record.allocationId, undefined);
+    assert.equal(loggedExpense.body.record.submittedByRole, "Project Manager");
+    assert.equal(expenseAllocations.length, 0);
+
+    const otherProjectBody = {
+      ...body,
+      project: "Unassigned site",
+      submittedBy: manager.name,
+      submittedByRole: "Project Manager"
+    };
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses", otherProjectBody), manager).allowed, false);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
 test("project managers can review other team members' extra-funds requests and see all expenses", async () => {
   const original = snapshotStore();
   try {

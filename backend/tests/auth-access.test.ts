@@ -841,7 +841,7 @@ test("engineers can read client feedback only for their assigned projects", () =
   }
 });
 
-test("engineers can only log expenses against their own funds and assigned projects", () => {
+test("engineers can log expenses for assigned projects with or without assigned funds", () => {
   const projectsBefore = [...projects];
   const peopleBefore = [...people];
   const allocationsBefore = [...expenseAllocations];
@@ -870,6 +870,16 @@ test("engineers can only log expenses against their own funds and assigned proje
     assert.equal(authorizeApiRequest(request("POST", "/api/expenses", forgedAllocation), employee).allowed, false);
     const unassignedProject = { project: "Beta", entryType: "log", allocationId: "allocation-e1" };
     assert.equal(authorizeApiRequest(request("POST", "/api/expenses", unassignedProject), employee).allowed, false);
+
+    const directLog: Record<string, unknown> = { project: "Alpha", entryType: "log" };
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses", directLog), employee).allowed, true);
+    assert.equal(directLog.submittedBy, employee.name);
+    assert.equal(directLog.submittedByRole, "Site Engineer");
+    assert.equal(directLog.requireAllocation, undefined);
+    assert.equal(authorizeApiRequest(request("POST", "/api/expenses", {
+      project: "Beta",
+      entryType: "log"
+    }), employee).allowed, false);
 
     const validLog = { project: "Alpha", entryType: "log", allocationId: "allocation-e1", submittedBy: "Forged Name" };
     assert.equal(authorizeApiRequest(request("POST", "/api/expenses", validLog), employee).allowed, true);

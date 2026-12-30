@@ -28,6 +28,9 @@ const expenseBodySchema = yup.object({
     value === undefined || value === "Cash" || value === "Online"
   ),
   submittedBy: optionalTextInput,
+  submittedByRole: yup.mixed().test("submitted-by-role", "Submitter role is invalid.", (value) =>
+    value === undefined || value === "Owner" || value === "Project Manager" || value === "Site Engineer"
+  ),
   assignedBy: optionalTextInput,
   editedBy: optionalTextInput,
   status: yup.mixed().test("expense-status", "Expense status is invalid.", (value) =>
@@ -258,6 +261,7 @@ export async function createExpense(body: any, uploadImage: typeof uploadBase64I
     id: nextId("expense"), ...(project ? { project } : {}), category: "Other", description, amount, date,
     createdAt: new Date().toISOString(),
     submittedBy: readText(body?.submittedBy) ?? "Arjun Mehta",
+    ...(body?.submittedByRole ? { submittedByRole: body.submittedByRole } : {}),
     ...(uploadedAttachments.length ? { attachment: uploadedAttachments[0], attachments: uploadedAttachments } : {}),
     status: isLog ? "Logged" : "Pending review",
     entryType: isLog ? "log" as const : "request" as const,

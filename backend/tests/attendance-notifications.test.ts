@@ -3,7 +3,7 @@ import test from "node:test";
 import { people } from "../src/data/store";
 import { attendancePushNotification } from "../src/push";
 
-test("attendance push notifications target owners and other project managers", () => {
+test("attendance push notifications target owners and all project managers", () => {
   const previousPeople = [...people];
   try {
     people.splice(0, people.length,
@@ -18,6 +18,12 @@ test("attendance push notifications target owners and other project managers", (
     assert.equal(message.body, "Manager One recorded a check-in.");
     assert.deepEqual(message.targets, [
       { role: "owner", url: "/admin/attendance" },
+      {
+        role: "project_manager",
+        userName: "Manager One",
+        userEmail: "manager.one@example.com",
+        url: "/project_manager/attendance"
+      },
       {
         role: "project_manager",
         userName: "Manager Two",
