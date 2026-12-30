@@ -465,6 +465,13 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
       if (update.resource === "siteVisits") {
         const visit = update.visit;
         if (!visit || role === "Client") return;
+        const isNotificationTarget = update.push?.targets.some((target) =>
+          target.role === roleId(role) &&
+          (!target.userEmail && !target.userName ||
+            target.userEmail?.toLowerCase() === userEmail.toLowerCase() ||
+            target.userName?.toLowerCase() === userName.toLowerCase())
+        );
+        if (isNotificationTarget && update.push) showToast(update.push.body);
         void (async () => {
           try {
             const response = await apiFetch("/api/site-visits");
@@ -472,9 +479,6 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
             const visits: unknown = await response.json();
             if (!Array.isArray(visits)) throw new Error("Site visit refresh returned invalid data.");
             setData((current) => ({ ...current, siteVisits: visits as DashboardData["siteVisits"] }));
-            if (role === "Employee" && update.action === "scheduled") {
-              showToast(`New site visit scheduled for ${visit.project} on ${visit.date}.`);
-            }
           } catch (error) {
             console.error("Unable to refresh site visits after a real-time update:", error);
           }
@@ -927,23 +931,48 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
     const siteVisitNotifications = data.siteVisits
       .filter((visit) => visit.status !== "Cancelled" &&
         (isManagement || role === "Employee" && isOwnName(visit.engineer)))
-      .map((visit) => ({
-        title: visit.checkOut ? "Site visit completed" : visit.checkIn ? "Site visit check-in" : "Upcoming site visit",
-        detail: `${visit.engineer} · ${visit.project} · ${visit.site}`,
-        time: visit.checkOut?.capturedAt ?? visit.checkIn?.capturedAt ?? visit.createdAt ?? visit.date,
-        icon: "⌖",
-        page: "Site Visits"
-      }));
+      .flatMap((visit) => [
+        ...(visit.checkOut && !((role === "Employee" || role === "ProjectManager") && isOwnName(visit.engineer)) ? [{
+          title: "Site visit completed",
+          detail: `${visit.engineer} · ${visit.project} · ${visit.site}`,
+          time: visit.checkOut.capturedAt,
+          icon: "⌖",
+          page: "Site Visits"
+        }] : []),
+        ...(visit.checkIn && !((role === "Employee" || role === "ProjectManager") && isOwnName(visit.engineer)) ? [{
+          title: "Site visit check-in",
+          detail: `${visit.engineer} · ${visit.project} · ${visit.site}`,
+          time: visit.checkIn.capturedAt,
+          icon: "⌖",
+          page: "Site Visits"
+        }] : []),
+        ...(!visit.checkIn && !visit.checkOut ? [{
+          title: "Upcoming site visit",
+          detail: `${visit.engineer} · ${visit.project} · ${visit.site}`,
+          time: visit.createdAt ?? visit.date,
+          icon: "⌖",
+          page: "Site Visits"
+        }] : [])
+      ]);
     const attendanceNotifications = data.attendance
-      .filter((record) => isManagement || role === "Employee" && isOwnName(record.engineer))
-      .filter((record) => record.checkIn || record.checkOut)
-      .map((record) => ({
-        title: record.checkOut ? "Attendance check-out recorded" : "Attendance check-in recorded",
-        detail: `${record.engineer}${record.project ? ` · ${record.project}` : ""}`,
-        time: record.checkOut?.capturedAt ?? record.checkIn?.capturedAt ?? record.date ?? record.present,
-        icon: "◷",
-        page: "Attendance"
-      }));
+      .filter((record) => role === "Owner" ||
+        role === "ProjectManager" && !isOwnName(record.engineer))
+      .flatMap((record) => [
+        ...(record.checkOut ? [{
+          title: "Attendance check-out recorded",
+          detail: `${record.engineer}${record.project ? ` · ${record.project}` : ""}`,
+          time: record.checkOut.capturedAt,
+          icon: "◷",
+          page: "Attendance"
+        }] : []),
+        ...(record.checkIn ? [{
+          title: "Attendance check-in recorded",
+          detail: `${record.engineer}${record.project ? ` · ${record.project}` : ""}`,
+          time: record.checkIn.capturedAt,
+          icon: "◷",
+          page: "Attendance"
+        }] : [])
+      ]);
     const paymentNotifications = data.payments
       .filter((payment) => isManagement || role === "Client" && clientProjectNames.has(payment.project))
       .map((payment) => ({

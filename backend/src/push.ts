@@ -38,7 +38,9 @@ export function attendancePushNotification(engineer: string, action: "check-in" 
   return {
     title: `Attendance ${actionLabel} recorded`,
     body: `${engineer} recorded a ${actionLabel}.`,
-    targets: attendancePushTargets(engineer)
+    targets: attendancePushTargets(engineer).filter((target) =>
+      target.role !== "project_manager" || target.userName?.toLowerCase() !== engineer.toLowerCase()
+    )
   };
 }
 
@@ -51,12 +53,14 @@ export function siteVisitPushNotification(visit: SiteVisit, action: "scheduled" 
     : action === "check-in"
       ? `${visit.engineer} checked in at ${visit.site} for ${visit.project}.`
       : `${visit.engineer} completed a site visit at ${visit.site} for ${visit.project}.`;
+  const projectManagerTargets = projectManagerPushTargets("/project_manager/site-visits")
+    .filter((target) => action === "scheduled" || target.userName?.toLowerCase() !== visit.engineer.toLowerCase());
   return {
     title,
     body,
     targets: [
       { role: "owner", url: "/admin/site-visits" },
-      ...projectManagerPushTargets("/project_manager/site-visits"),
+      ...projectManagerTargets,
       ...(action === "scheduled"
         ? [{ role: "employee" as const, userName: visit.engineer, url: "/engineer/site-visits" }]
         : [])

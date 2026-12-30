@@ -136,7 +136,7 @@ export function DateInput({ value, defaultValue, onChange, onClear, ...props }: 
   useEffect(() => {
     if (value !== undefined) setHasValue(Boolean(value));
   }, [value]);
-  return <span className={`date-input-wrap ${hasValue ? "" : "date-input-empty"}`}>
+  return <span className="date-input-wrap">
     <input
       {...props}
       ref={inputRef}
@@ -148,7 +148,6 @@ export function DateInput({ value, defaultValue, onChange, onClear, ...props }: 
         onChange?.(event);
       }}
     />
-    <span className="date-input-format" aria-hidden="true">DD/MM/YYYY</span>
     {hasValue && onClear && <button
       className="date-input-clear"
       type="button"
