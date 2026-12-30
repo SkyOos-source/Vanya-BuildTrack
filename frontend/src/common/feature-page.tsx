@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Activity, Attendance, AttendanceLeaveRequest, AttendanceProof, AttendanceRegularizationRequest, DashboardData, Expense, ExpenseAllocation, MaterialAllocation, MaterialRequest, OwnerAuditLog, Payment, PaymentRequest, Project, Quote, RecordModalType, Role, SiteVisit, SiteVisitProof, Person } from "./types";
 import { apiFetch } from "./api";
 import { buildWorkProgressQuery, filterAssignedProgressUpdates } from "./progress-query";
-import { compressImageFile, formatCurrency, initials, isLoggedExpense, toDateInputValue, withRetryGuidance } from "./utils";
+import { compressImageFile, formatCalendarDate, formatCurrency, initials, isLoggedExpense, toDateInputValue, withRetryGuidance } from "./utils";
 import { DateInput, ExpenseRows, ImageAttachments, ProjectCards, StatusBadge } from "./components";
 import { AttendancePage } from "./attendance-page";
 import { ProjectDetails } from "./project-details";
@@ -963,7 +963,7 @@ export function FeaturePage({ page, role, currentUser, currentUserEmail, data, p
         {filteredPayments.length
           ? <div className="payment-history-list">{paymentPageRecords.map((payment: Payment) => <article className="payment-history-row" key={payment.id}>
             <div className="payment-history-amount"><strong>{formatCurrency(payment.amount)}</strong><span>{payment.method}</span></div>
-            <div className="payment-history-project"><strong>{payment.project}</strong><span>{payment.date}{payment.note ? ` · ${payment.note}` : ""}{payment.editedAt && <span className="expense-edited-badge">Edited</span>}</span></div>
+            <div className="payment-history-project"><strong>{payment.project}</strong><span>{formatCalendarDate(payment.date)}{payment.note ? ` · ${payment.note}` : ""}{payment.editedAt && <span className="expense-edited-badge">Edited</span>}</span></div>
             <div className="payment-history-recorder"><strong>{payment.recordedBy}</strong><span>Recorded by {payment.recordedByRole.toLowerCase()}</span></div>
             <div className="payment-history-actions">
               {payment.proofImage && <ImageAttachments images={[payment.proofImage]} label={`Payment proof uploaded by ${payment.recordedBy}`} />}

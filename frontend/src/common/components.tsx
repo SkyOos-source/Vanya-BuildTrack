@@ -55,6 +55,21 @@ export function ImageAttachments({ images, label }: { images: string[]; label: s
 export function ExpenseRows({ expenses, detailed = false, onApprove, onDecline, onEdit, canReview, canEdit }: { expenses: Expense[]; detailed?: boolean; onApprove?: (expense: Expense) => void; onDecline?: (expense: Expense) => void; onEdit?: (expense: Expense) => void; canReview?: (expense: Expense) => boolean; canEdit?: (expense: Expense) => boolean }) {
   if (!expenses.length) return <div className="inline-empty">No expenses to show yet.</div>;
   const formatExpenseTimestamp = (expense: Expense) => {
+    const isLoggedExpense = expense.entryType === "log" || expense.status === "Logged";
+    if (isLoggedExpense) {
+      const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(expense.date);
+      const expenseDate = dateParts
+        ? new Date(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]))
+        : undefined;
+      const formattedDate = expenseDate && Number.isFinite(expenseDate.getTime())
+        ? expenseDate.toLocaleDateString(undefined, { dateStyle: "medium" })
+        : expense.date;
+      const loggedAt = expense.createdAt ?? expense.updatedAt;
+      const formattedTime = loggedAt
+        ? new Date(loggedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+        : "";
+      return formattedTime ? `${formattedDate}, ${formattedTime}` : formattedDate;
+    }
     const timestamp = expense.createdAt ?? expense.updatedAt;
     return timestamp
       ? new Date(timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })

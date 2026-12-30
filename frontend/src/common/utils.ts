@@ -42,6 +42,14 @@ export function toDateInputValue(value?: string) {
   if (Number.isNaN(date.getTime())) return "";
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
+export function formatCalendarDate(value: string) {
+  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!dateParts) return value;
+  const date = new Date(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]));
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleDateString(undefined, { dateStyle: "medium" })
+    : value;
+}
 export const formatMonthLabel = (month: string) => {
   const match = /^(\d{4})-(\d{2})$/.exec(month);
   if (!match) return month;
