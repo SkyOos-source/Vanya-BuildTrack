@@ -2,6 +2,85 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { expenseAllocations, expenses, people, projects, restoreStoreSnapshot, snapshotStore } from "../src/data/store";
 import { createExpense, createExpenseAllocation, editExpenseAllocation, listExpenseAllocations, updateExpense } from "../src/features/expenses/service";
+import { today } from "../src/features/shared";
+
+test("logged expenses support past dates while extra-funds requests use today's date", async () => {
+  const original = snapshotStore();
+  try {
+    projects.push({
+      id: "expense-date-project",
+      name: "Expense Date Project",
+      site: "Date test site",
+      client: "Date test client",
+      engineer: "Expense Test Engineer",
+      status: "Active",
+      progress: 0,
+      budget: 0,
+      spent: 0,
+      dueDate: "To be confirmed",
+      image: ""
+    });
+    const created = await createExpense({
+      project: "Expense Date Project",
+      description: "Historical logged expense",
+      amount: 125,
+      submittedBy: "Expense Test Engineer",
+      entryType: "log",
+      paymentMethod: "Cash",
+      date: "2025-03-14"
+    });
+    assert.equal(created.status, 201);
+    const expense = created.body.record as { id: string; date: string };
+    assert.equal(expense.date, "2025-03-14");
+
+    const invalidDate = await createExpense({
+      description: "Invalid expense date",
+      amount: 20,
+      submittedBy: "Expense Test Engineer",
+      project: "Expense Date Project",
+      entryType: "log",
+      paymentMethod: "Cash",
+      date: "2025-02-30"
+    });
+    assert.equal(invalidDate.status, 400);
+
+    const edited = await updateExpense(expense.id, {
+      project: "Expense Date Project",
+      description: "Corrected historical expense",
+      amount: 130,
+      date: "2025-03-12"
+    });
+    assert.equal(edited.status, 200);
+    assert.equal((edited.body.record as { date: string }).date, "2025-03-12");
+
+    const invalidEdit = await updateExpense(expense.id, {
+      project: "Expense Date Project",
+      description: "Invalid expense date",
+      amount: 130,
+      date: "2025-02-30"
+    });
+    assert.equal(invalidEdit.status, 400);
+
+    const request = await createExpense({
+      description: "Extra funds request",
+      amount: 50,
+      submittedBy: "Expense Test Engineer",
+      entryType: "request",
+      date: "2025-03-14"
+    });
+    assert.equal(request.status, 201);
+    assert.equal((request.body.record as { date: string }).date, today());
+    const requestEdit = await updateExpense((request.body.record as { id: string }).id, {
+      description: "Updated extra funds request",
+      amount: 55,
+      date: "2025-03-12"
+    });
+    assert.equal(requestEdit.status, 200);
+    assert.equal((requestEdit.body.record as { date: string }).date, today());
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
 
 test("allocated funds are reduced only by logged project expenses", async () => {
   const original = snapshotStore();
@@ -370,15 +449,25 @@ test("editing a fund assignment recalculates its cash balance and protects logge
       dueDate: "To be confirmed",
       image: ""
     });
+    assert.equal((await createExpenseAllocation({
+      engineer: "Fund Edit Engineer",
+      assigneeRole: "Site Engineer",
+      project: "Fund Edit Project",
+      amount: 100,
+      paymentMethod: "Cash",
+      date: "2025-02-30"
+    })).status, 400);
     const created = await createExpenseAllocation({
       engineer: "Fund Edit Engineer",
       assigneeRole: "Site Engineer",
       project: "Fund Edit Project",
       amount: 100,
-      paymentMethod: "Cash"
+      paymentMethod: "Cash",
+      date: "2025-03-14"
     });
     assert.equal(created.status, 201);
-    const allocation = created.body.record as { id: string };
+    const allocation = created.body.record as { id: string; assignedAt: string };
+    assert.equal(allocation.assignedAt, "2025-03-14");
     const expense = await createExpense({
       project: "Fund Edit Project",
       description: "Cash purchase",
@@ -396,12 +485,14 @@ test("editing a fund assignment recalculates its cash balance and protects logge
       project: "Fund Edit Project",
       amount: 80,
       paymentMethod: "Cash",
+      date: "2025-03-12",
       editedBy: "Owner"
     });
     assert.equal(edited.status, 200);
     assert.equal(edited.body.record.spentAmount, 25);
     assert.equal(edited.body.record.remainingAmount, 55);
     assert.equal(edited.body.record.amount, 80);
+    assert.equal(edited.body.record.assignedAt, "2025-03-12");
     assert.equal(edited.body.record.editedBy, "Owner");
     assert.ok(Number.isFinite(Date.parse(edited.body.record.editedAt)));
 
@@ -411,6 +502,14 @@ test("editing a fund assignment recalculates its cash balance and protects logge
       project: "Fund Edit Project",
       amount: 20,
       paymentMethod: "Cash"
+    })).status, 400);
+    assert.equal((await editExpenseAllocation(allocation.id, {
+      assignee: "Fund Edit Engineer",
+      assigneeRole: "Site Engineer",
+      project: "Fund Edit Project",
+      amount: 80,
+      paymentMethod: "Cash",
+      date: "2025-02-30"
     })).status, 400);
     assert.equal((await editExpenseAllocation(allocation.id, {
       assignee: "Fund Edit Engineer Two",

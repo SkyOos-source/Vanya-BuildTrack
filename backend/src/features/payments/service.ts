@@ -1,6 +1,6 @@
 import * as yup from "yup";
 import { nextId, paymentRequests, payments, projects, readAmount, readCompressedImage, readText } from "../../data/store";
-import { failure, result, today } from "../shared";
+import { failure, isValidCalendarDate, result, today } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 import { publishWorkspaceUpdate } from "../../realtime";
 import { commonRecordFields, optionalNumberInput, optionalPayloadInput, optionalTextInput, validateWithYup } from "../../security/validation";
@@ -39,8 +39,12 @@ export async function editPayment(
   const method = body?.method;
   const proofImage = readCompressedImage(body?.proofImage);
   const note = readText(body?.note);
+  const date = body?.date === undefined ? payment.date : readText(body.date);
   if (!project || !projects.some((item) => item.name === project)) {
     return failure(400, "Select an existing project for this payment.");
+  }
+  if (!date || body?.date !== undefined && !isValidCalendarDate(date)) {
+    return failure(400, "Enter a valid payment date.");
   }
   if (amount === null || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 100)) ||
     Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) {
@@ -72,6 +76,7 @@ export async function editPayment(
   const now = new Date().toISOString();
   payment.project = project;
   payment.amount = Math.round(amount * 100) / 100;
+  payment.date = date;
   payment.method = method;
   payment.note = note ? note.slice(0, 500) : undefined;
   if (method === "Cash") delete payment.proofImage;
@@ -104,8 +109,12 @@ export async function createPayment(body: any, uploadImage: typeof uploadBase64I
   const recordedByRole = body?.recordedByRole;
   const note = readText(body?.note);
   const requestId = readText(body?.requestId);
+  const date = body?.date === undefined ? today() : readText(body.date);
   if (!project || !projects.some((item) => item.name === project)) {
     return failure(400, "Select an existing project for this payment.");
+  }
+  if (!date || body?.date !== undefined && !isValidCalendarDate(date)) {
+    return failure(400, "Enter a valid payment date.");
   }
   if (amount === null || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 100)) ||
     Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) {
@@ -147,7 +156,7 @@ export async function createPayment(body: any, uploadImage: typeof uploadBase64I
     method,
     recordedBy,
     recordedByRole,
-    date: today(),
+    date,
     createdAt: new Date().toISOString(),
     ...(note ? { note: note.slice(0, 500) } : {}),
     ...(proofImage ? { proofImage: uploadedProof } : {})

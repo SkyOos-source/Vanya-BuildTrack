@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import webpush, { type PushSubscription } from "web-push";
-import { people, pushSubscriptions, saveStore, type AccountRole, type PushSubscriptionRecord } from "./data/store";
+import { people, pushSubscriptions, saveStore, type AccountRole, type PushSubscriptionRecord, type SiteVisit } from "./data/store";
 
 export type PushTarget = { role: AccountRole; userName?: string; userEmail?: string; url: string };
 export type PushMessage = { title: string; body: string; targets: PushTarget[] };
@@ -17,6 +17,51 @@ export function projectManagerPushTargets(url: string): PushTarget[] {
       userEmail: manager.email,
       url
     }));
+}
+
+export function attendancePushTargets(engineer: string): PushTarget[] {
+  return [
+    { role: "owner", url: "/admin/attendance" },
+    ...people
+      .filter((person) => person.role === "Project Manager" && person.name.toLowerCase() !== engineer.toLowerCase())
+      .map((person) => ({
+        role: "project_manager" as const,
+        userName: person.name,
+        userEmail: person.email,
+        url: "/project_manager/attendance"
+      }))
+  ];
+}
+
+export function attendancePushNotification(engineer: string, action: "check-in" | "check-out"): PushMessage {
+  const actionLabel = action === "check-in" ? "check-in" : "check-out";
+  return {
+    title: `Attendance ${actionLabel} recorded`,
+    body: `${engineer} recorded a ${actionLabel}.`,
+    targets: attendancePushTargets(engineer)
+  };
+}
+
+export function siteVisitPushNotification(visit: SiteVisit, action: "scheduled" | "check-in" | "check-out"): PushMessage {
+  const title = action === "scheduled"
+    ? "New site visit scheduled"
+    : action === "check-in" ? "Site visit check-in" : "Site visit completed";
+  const body = action === "scheduled"
+    ? `${visit.project} is scheduled for ${new Date(`${visit.date}T00:00:00`).toLocaleDateString()}.`
+    : action === "check-in"
+      ? `${visit.engineer} checked in at ${visit.site} for ${visit.project}.`
+      : `${visit.engineer} completed a site visit at ${visit.site} for ${visit.project}.`;
+  return {
+    title,
+    body,
+    targets: [
+      { role: "owner", url: "/admin/site-visits" },
+      ...projectManagerPushTargets("/project_manager/site-visits"),
+      ...(action === "scheduled"
+        ? [{ role: "employee" as const, userName: visit.engineer, url: "/engineer/site-visits" }]
+        : [])
+    ]
+  };
 }
 
 function getVapidConfiguration(): VapidConfiguration {

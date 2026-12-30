@@ -1328,7 +1328,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
 
   const editExpense = async (
     expense: Expense,
-    changes: { project: string; description: string; amount: number; attachments?: string[] }
+    changes: { project: string; description: string; amount: number; date?: string; attachments?: string[] }
   ): Promise<boolean> => {
     const release = acquireMutation(`expense:${expense.id}`);
     if (!release) return false;
@@ -1423,7 +1423,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
 
   const editPayment = async (
     payment: Payment,
-    changes: { project: string; amount: number; method: "Cash" | "Online"; note: string; proofImage?: string }
+    changes: { project: string; amount: number; method: "Cash" | "Online"; note: string; date: string; proofImage?: string }
   ): Promise<boolean> => {
     const release = acquireMutation(`payment:${payment.id}`);
     if (!release) return false;
@@ -1486,7 +1486,7 @@ export function PortalApp({ role, userName: initialUserName, userEmail: initialU
 
   const editExpenseAllocation = async (
     allocation: ExpenseAllocation,
-    changes: { assignee: string; assigneeRole: "Site Engineer" | "Project Manager"; project: string; amount: number; paymentMethod: "Cash" | "Online"; receipt?: string }
+    changes: { assignee: string; assigneeRole: "Site Engineer" | "Project Manager"; project: string; amount: number; date: string; paymentMethod: "Cash" | "Online"; receipt?: string }
   ): Promise<boolean> => {
     const release = acquireMutation(`expense-allocation:${allocation.id}`);
     if (!release) return false;

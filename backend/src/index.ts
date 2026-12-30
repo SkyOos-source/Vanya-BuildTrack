@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { RegisterRoutes } from "./generated/routes";
 import { findOwnerAccount, getProjectEngineers, getProjectManagers, initializeStore, ownerAuditLogs, people, projects, recordOwnerAction, restoreStoreSnapshot, saveStore, snapshotStore, type Expense, type ExpenseAllocation, type MaterialAllocation, type Payment, type PaymentRequest, type SiteVisit } from "./data/store";
-import { getPushPublicKey, isPushSubscription, projectManagerPushTargets, pushConfigured, removePushSubscription, savePushSubscription } from "./push";
+import { attendancePushNotification, attendancePushTargets, getPushPublicKey, isPushSubscription, projectManagerPushTargets, pushConfigured, removePushSubscription, savePushSubscription, siteVisitPushNotification } from "./push";
 import { publishWorkspaceUpdate, subscribeToWorkspaceUpdates } from "./realtime";
 import { authenticateBearerHeader, clearedSessionCookieHeaders, parseCookies, sessionCookieHeaders, validateCsrfCookie, validateCsrfToken } from "./features/auth/session";
 import { isAllowedOrigin } from "./security/origin";
@@ -19,20 +19,6 @@ import { validatePathSegments, validateQueryInput, validateRequestInput, validat
 const app = express();
 const port = Number(process.env.PORT ?? 3001);
 let workspaceRequestQueue: Promise<void> = Promise.resolve();
-
-function attendanceReviewTargets(requester: string) {
-  return [
-    { role: "owner" as const, url: "/admin/attendance" },
-    ...people
-      .filter((person) => person.role === "Project Manager" && person.name.toLowerCase() !== requester.toLowerCase())
-      .map((person) => ({
-        role: "project_manager" as const,
-        userName: person.name,
-        userEmail: person.email,
-        url: "/project_manager/attendance"
-      }))
-  ];
-}
 
 function materialRequestReviewTargets(requester: string) {
   return [
@@ -263,10 +249,21 @@ app.use((request, response, next) => {
           });
         }
       } else if (request.method === "POST" && request.path === "/api/attendance") {
-        const attendanceRecord = (body as { record?: { engineer?: unknown } } | null)?.record;
+        const attendanceResponse = body as {
+          record?: { engineer?: unknown };
+        } | null;
+        const attendanceRecord = attendanceResponse?.record;
+        const action = request.body && typeof request.body === "object"
+          ? (request.body as { action?: unknown }).action
+          : undefined;
+        const attendanceAction = action === "check-in" || action === "check-out" ? action : undefined;
+        const engineer = typeof attendanceRecord?.engineer === "string" ? attendanceRecord.engineer : undefined;
+        const push = attendanceAction && engineer ? attendancePushNotification(engineer, attendanceAction) : undefined;
         publishWorkspaceUpdate({
           resource: "attendance",
-          ...(typeof attendanceRecord?.engineer === "string" ? { engineer: attendanceRecord.engineer } : {})
+          ...(engineer ? { engineer } : {}),
+          ...(attendanceAction ? { action: attendanceAction } : {}),
+          ...(push ? { push } : {})
         });
       } else if (request.method === "POST" && request.path === "/api/attendance/regularization-requests") {
         const requestRecord = (body as { request?: { engineer?: unknown } } | null)?.request;
@@ -277,7 +274,7 @@ app.use((request, response, next) => {
           push: {
             title: "Attendance regularization requested",
             body: `${requester} requested a missed check-out correction.`,
-            targets: attendanceReviewTargets(requester)
+            targets: attendancePushTargets(requester)
           }
         });
       } else if (request.method === "POST" && request.path === "/api/attendance/leave-requests") {
@@ -293,7 +290,7 @@ app.use((request, response, next) => {
           push: {
             title: "Team member leave requested",
             body: `${requester} requested leave from ${date}${endDate}.`,
-            targets: attendanceReviewTargets(requester)
+            targets: attendancePushTargets(requester)
           }
         });
       } else if (request.method === "PATCH" && /^\/api\/attendance\/(leave|regularization)-requests\/[^/]+$/.test(request.path)) {
@@ -610,9 +607,10 @@ app.use((request, response, next) => {
       if (request.path === "/api/site-visits" || /^\/api\/site-visits\/[^/]+$/.test(request.path)) {
         const visit = (body as { record?: SiteVisit } | null)?.record;
         if (visit) {
-          const action = request.method === "POST" ? "scheduled" : request.body?.action;
+          const action = request.method === "POST"
+            ? request.body?.action === "check-in" ? "check-in" : "scheduled"
+            : request.body?.action;
           if (action === "scheduled" || action === "check-in" || action === "check-out") {
-            const isScheduled = action === "scheduled";
             publishWorkspaceUpdate({
               resource: "siteVisits",
               visit: {
@@ -626,13 +624,7 @@ app.use((request, response, next) => {
                 status: visit.status
               },
               action,
-              ...(isScheduled ? {
-                push: {
-                  title: "New site visit scheduled",
-                  body: `${visit.project} is scheduled for ${new Date(`${visit.date}T00:00:00`).toLocaleDateString()}.`,
-                  targets: [{ role: "employee" as const, userName: visit.engineer, url: "/engineer/site-visits" }]
-                }
-              } : {})
+              push: siteVisitPushNotification(visit, action)
             });
           }
         }

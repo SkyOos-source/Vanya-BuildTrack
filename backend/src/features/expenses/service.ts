@@ -1,7 +1,7 @@
 import * as yup from "yup";
 import { nextId, people, projects, readAmount, readCompressedImage, readText, type ExpenseAllocation } from "../../data/store";
 import { expenses, expenseAllocations } from "./data";
-import { failure, result, today } from "../shared";
+import { failure, isValidCalendarDate, result, today } from "../shared";
 import { R2StorageError, uploadBase64Image } from "../../object-storage/r2";
 import { commonRecordFields, optionalBooleanInput, optionalNumberInput, optionalPayloadInput, optionalTextInput, validateWithYup } from "../../security/validation";
 
@@ -73,10 +73,14 @@ export async function createExpenseAllocation(body: any) {
   const engineer = readText(body?.assignee) ?? readText(body?.engineer);
   const assigneeRole = body?.assigneeRole ?? "Site Engineer";
   const amount = readPositiveCurrencyAmount(body?.amount);
+  const date = body?.date === undefined ? today() : readText(body.date);
   const receipt = readCompressedImage(body?.receipt);
   const paymentMethod = body?.paymentMethod ?? (receipt ? "Online" : "Cash");
   if ((assigneeRole !== "Site Engineer" && assigneeRole !== "Project Manager") || !engineer || amount === null) {
     return failure(400, "Select a team member and enter a positive allocation amount with no more than two decimal places.");
+  }
+  if (!date || body?.date !== undefined && !isValidCalendarDate(date)) {
+    return failure(400, "Enter a valid fund assignment date.");
   }
   if (body?.receipt && !receipt) {
     return failure(400, "Upload a valid image receipt.");
@@ -109,7 +113,7 @@ export async function createExpenseAllocation(body: any) {
     ...(project ? { project } : {}),
     amount,
     paymentMethod,
-    assignedAt: today(),
+    assignedAt: date,
     createdAt: new Date().toISOString(),
     assignedBy: readText(body?.assignedBy) ?? "Owner",
     ...(uploadedReceipt ? { receipt: uploadedReceipt } : {})
@@ -131,11 +135,15 @@ export async function editExpenseAllocation(
   const engineer = readText(body?.assignee);
   const assigneeRole = body?.assigneeRole;
   const amount = readPositiveCurrencyAmount(body?.amount);
+  const date = body?.date === undefined ? allocation.assignedAt : readText(body.date);
   const project = readText(body?.project);
   const paymentMethod = body?.paymentMethod ?? allocation.paymentMethod ?? "Cash";
   const receipt = readCompressedImage(body?.receipt);
   if (!engineer || (assigneeRole !== "Site Engineer" && assigneeRole !== "Project Manager") || amount === null) {
     return failure(400, "Select a team member and enter a positive allocation amount with no more than two decimal places.");
+  }
+  if (!date || body?.date !== undefined && !isValidCalendarDate(date)) {
+    return failure(400, "Enter a valid fund assignment date.");
   }
   if (body?.receipt && !receipt) return failure(400, "Upload a valid image receipt.");
   if (project && !projects.some((item) => item.name === project)) {
@@ -180,6 +188,7 @@ export async function editExpenseAllocation(
   if (project) allocation.project = project;
   else delete allocation.project;
   allocation.amount = amount;
+  allocation.assignedAt = date;
   allocation.paymentMethod = paymentMethod;
   if (uploadedReceipt) allocation.receipt = uploadedReceipt;
   allocation.editedAt = new Date().toISOString();
@@ -194,13 +203,17 @@ export async function createExpense(body: any, uploadImage: typeof uploadBase64I
   const description = readText(body?.description);
   const project = readText(body?.project);
   const amount = readPositiveCurrencyAmount(body?.amount);
+  const isLog = body?.entryType === "log";
+  const date = isLog && body?.date !== undefined ? readText(body.date) : today();
   const attachmentValues = body?.attachments === undefined
     ? body?.attachment ? [body.attachment] : []
     : body.attachments;
-  const isLog = body?.entryType === "log";
   const paymentMethod = isLog ? body?.paymentMethod ?? "Online" : undefined;
   if ((project && !projects.some((item) => item.name === project)) || (isLog && !project)) {
     return failure(400, "Select an existing project for this expense.");
+  }
+  if (!date || isLog && body?.date !== undefined && !isValidCalendarDate(date)) {
+    return failure(400, "Enter a valid expense date.");
   }
   if (isLog && paymentMethod === "Online" && Array.isArray(attachmentValues) && attachmentValues.length === 0) {
     return failure(400, "Attach at least one receipt image for online expenses.");
@@ -242,7 +255,7 @@ export async function createExpense(body: any, uploadImage: typeof uploadBase64I
     if (!isLog) return failure(400, "Expense requests cannot be charged to an allocation.");
   }
   const expense = {
-    id: nextId("expense"), ...(project ? { project } : {}), category: "Other", description, amount, date: today(),
+    id: nextId("expense"), ...(project ? { project } : {}), category: "Other", description, amount, date,
     createdAt: new Date().toISOString(),
     submittedBy: readText(body?.submittedBy) ?? "Arjun Mehta",
     ...(uploadedAttachments.length ? { attachment: uploadedAttachments[0], attachments: uploadedAttachments } : {}),
@@ -271,8 +284,12 @@ export async function updateExpense(id: string, body: any, uploadImage: typeof u
     const description = readText(body?.description);
     const amount = readPositiveCurrencyAmount(body?.amount);
     const project = (body?.project === undefined ? expense.project : readText(body.project)) ?? undefined;
+    const date = isLog && body?.date !== undefined ? readText(body.date) : expense.date;
     if (!description || amount === null) {
       return failure(400, "Expense description and a positive amount with no more than two decimal places are required.");
+    }
+    if (!date || isLog && body?.date !== undefined && !isValidCalendarDate(date)) {
+      return failure(400, "Enter a valid expense date.");
     }
     if ((project && !projects.some((item) => item.name === project)) || (isLog && !project)) {
       return failure(400, "Select an existing project for this expense.");
@@ -318,6 +335,7 @@ export async function updateExpense(id: string, body: any, uploadImage: typeof u
     expense.description = description;
     expense.amount = amount;
     expense.project = project;
+    expense.date = date;
     if (paymentMethod) expense.paymentMethod = paymentMethod;
     expense.updatedAt = new Date().toISOString();
     expense.editedAt = expense.updatedAt;

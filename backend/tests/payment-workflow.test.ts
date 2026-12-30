@@ -33,6 +33,53 @@ function project(id: string, name: string, assignedClient: string): Project {
   };
 }
 
+test("payments can be recorded and edited with valid past dates", async () => {
+  const original = snapshotStore();
+  try {
+    projects.push(project("payment-date-project", "Payment Date Project", "Payment Client"));
+    const created = await createPayment({
+      project: "Payment Date Project",
+      amount: 50,
+      method: "Cash",
+      recordedBy: owner.name,
+      recordedByRole: "Owner",
+      date: "2025-04-10"
+    });
+    assert.equal(created.status, 201);
+    const payment = created.body.record as { id: string; date: string };
+    assert.equal(payment.date, "2025-04-10");
+
+    const invalidDate = await createPayment({
+      project: "Payment Date Project",
+      amount: 25,
+      method: "Cash",
+      recordedBy: owner.name,
+      recordedByRole: "Owner",
+      date: "2025-02-30"
+    });
+    assert.equal(invalidDate.status, 400);
+
+    const edited = await editPayment(payment.id, {
+      project: "Payment Date Project",
+      amount: 50,
+      method: "Cash",
+      date: "2025-04-08"
+    });
+    assert.equal(edited.status, 200);
+    assert.equal((edited.body.record as { date: string }).date, "2025-04-08");
+
+    const invalidEdit = await editPayment(payment.id, {
+      project: "Payment Date Project",
+      amount: 50,
+      method: "Cash",
+      date: "2025-02-30"
+    });
+    assert.equal(invalidEdit.status, 400);
+  } finally {
+    restoreStoreSnapshot(original);
+  }
+});
+
 test("owners and assigned clients can record project payments with online proof", async () => {
   const original = snapshotStore();
   try {
